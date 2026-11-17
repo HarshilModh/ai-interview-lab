@@ -1,4 +1,6 @@
 import type { Report as ReportData, ReportArea } from "../api";
+import { CountUp } from "./CountUp";
+import { CheckIcon, HelpIcon, MinusIcon } from "./Icons";
 
 interface Props {
   report: ReportData;
@@ -16,15 +18,15 @@ function Pips({ score }: { score: number }) {
   return (
     <span className="pips" aria-hidden="true">
       {[1, 2, 3, 4].map((i) => (
-        <span key={i} className={i <= score ? "on" : ""} />
+        <span key={i} className={i <= score ? "on" : ""} style={{ "--p": i } as React.CSSProperties} />
       ))}
     </span>
   );
 }
 
-function AreaRow({ area }: { area: ReportArea }) {
+function AreaRow({ area, index }: { area: ReportArea; index: number }) {
   return (
-    <tr className={area.score === null ? "not-scored" : ""}>
+    <tr className={area.score === null ? "not-scored" : ""} style={{ "--i": index } as React.CSSProperties}>
       <th scope="row">{area.label}</th>
       <td className="area-score">
         {area.score === null ? (
@@ -58,8 +60,8 @@ export function Report({ report, onFiles, onBack }: Props) {
       <div className="report-inner">
         <header className="report-head">
           <div>
-            <p className="eyebrow">{report.outcome === "abandoned" ? "Abandoned attempt" : "Finished attempt"}</p>
             <h2>{report.challenge.title}</h2>
+            <p className="muted report-sub">{report.outcome === "abandoned" ? "Abandoned" : "Finished"} attempt</p>
           </div>
           <div className="report-actions">
             <button onClick={onFiles}>Browse files</button>
@@ -70,14 +72,18 @@ export function Report({ report, onFiles, onBack }: Props) {
         </header>
 
         <section className="report-summary" aria-label="Summary">
-          <div>
-            <span className="label">Bugs fixed</span>
-            <strong className="big">{score}</strong>
+          <div className="summary-main">
+            <h3 className="summary-line">
+              <span className="num">{report.finalScore ? <CountUp to={report.finalScore.passed} /> : "–"}</span>
+              <span className="of"> of {report.finalScore?.total ?? report.tickets.length} bugs fixed</span>
+            </h3>
+            <span className={`band band-${report.band.replace(" ", "-")}`}>{BAND_TEXT[report.band]}</span>
           </div>
-          <div>
-            <span className="label">Readiness</span>
-            <strong className={`band band-${report.band.replace(" ", "-")}`}>{BAND_TEXT[report.band]}</strong>
-          </div>
+          <ol className="strip" aria-label="Tickets">
+            {report.tickets.map((t, i) => (
+              <li key={t.id} className={`seg ${t.status}`} style={{ "--i": i } as React.CSSProperties} title={`${t.id}: ${t.status}`} />
+            ))}
+          </ol>
           <p className="band-rule">{report.bandRule}</p>
         </section>
 
@@ -98,8 +104,8 @@ export function Report({ report, onFiles, onBack }: Props) {
               </tr>
             </thead>
             <tbody>
-              {report.areas.map((a) => (
-                <AreaRow key={a.key} area={a} />
+              {report.areas.map((a, i) => (
+                <AreaRow key={a.key} area={a} index={i} />
               ))}
             </tbody>
           </table>
@@ -109,9 +115,12 @@ export function Report({ report, onFiles, onBack }: Props) {
         <section aria-labelledby="tickets-h">
           <h3 id="tickets-h">Tickets</h3>
           <ol className="report-tickets">
-            {report.tickets.map((t) => (
-              <li key={t.id} className={`rt ${t.status}`}>
+            {report.tickets.map((t, i) => (
+              <li key={t.id} className={`rt ${t.status}`} style={{ "--i": Math.min(i, 8) } as React.CSSProperties}>
                 <div className="rt-head">
+                  <span className={`rt-mark ${t.status}`} aria-hidden="true">
+                    {t.status === "fixed" ? <CheckIcon width={12} height={12} /> : t.status === "missed" ? <MinusIcon width={12} height={12} /> : <HelpIcon width={12} height={12} />}
+                  </span>
                   <span className="ticket-id">{t.id}</span>
                   <span className={`badge ${t.status === "fixed" ? "ok" : t.status === "missed" ? "bad" : "warn"}`}>{t.status === "fixed" ? "Fixed" : t.status === "missed" ? "Missed" : "Not known"}</span>
                   <span className="muted">{t.category}</span>

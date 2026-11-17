@@ -1,4 +1,5 @@
 import Editor, { type OnMount } from "@monaco-editor/react";
+import { CloseIcon, FileIcon } from "./Icons";
 import { useEffect, useRef } from "react";
 import { languageFor } from "../monaco";
 import type { ThemeName } from "../theme/tokens";
@@ -68,7 +69,7 @@ export function EditorTabs({ attemptId, tabs, activePath, buffers, readOnly, onS
                 )}
               </button>
               <button className="tab-close" aria-label={`Close ${p}`} onClick={() => onClose(p)}>
-                ×
+                <CloseIcon />
               </button>
             </div>
           );
@@ -97,7 +98,16 @@ export function EditorTabs({ attemptId, tabs, activePath, buffers, readOnly, onS
             }}
           />
         ) : (
-          <div className="empty">Open a file from the tree to start.</div>
+          <div className="empty-editor">
+            <FileIcon />
+            <p>Open a file from the tree to start.</p>
+            <ul>
+              <li>
+                <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl"}</kbd> <kbd>S</kbd> saves the open file
+              </li>
+              <li>Run tests scores your work; the terminal runs anything else</li>
+            </ul>
+          </div>
         )}
       </div>
     </section>

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { TreeNode } from "../api";
+import { ChevronIcon, PlusIcon, RefreshIcon } from "./Icons";
 
 interface Props {
   tree: TreeNode[];
@@ -44,10 +45,10 @@ export function FileTree({ tree, activePath, dirty, readOnly, onOpen, onCreate, 
       n.type === "dir" ? (
         <li key={n.path}>
           <button className="tree-row dir" style={{ paddingLeft: 8 + depth * 14 }} onClick={() => toggle(n.path)}>
-            <span className="caret">{collapsed.has(n.path) ? "▸" : "▾"}</span>
+            <span className={`caret ${collapsed.has(n.path) ? "" : "open"}`}><ChevronIcon width={12} height={12} /></span>
             {n.name}
           </button>
-          {!collapsed.has(n.path) && <ul>{render(n.children ?? [], depth + 1)}</ul>}
+          {!collapsed.has(n.path) && <ul className="tree-children">{render(n.children ?? [], depth + 1)}</ul>}
         </li>
       ) : (
         <li key={n.path}>
@@ -69,12 +70,12 @@ export function FileTree({ tree, activePath, dirty, readOnly, onOpen, onCreate, 
       <div className="panel-head">
         <span>Files</span>
         <span className="head-actions">
-          <button className="small" onClick={onRefresh} title="Refresh files" aria-label="Refresh files">
-            ↻
+          <button className="small icon" onClick={onRefresh} title="Refresh files" aria-label="Refresh files">
+            <RefreshIcon />
           </button>
           {!readOnly && (
-            <button className="small" onClick={() => setAdding((a) => !a)} title="New file">
-              + New
+            <button className="small" onClick={() => setAdding((a) => !a)} title="New file" aria-expanded={adding}>
+              <PlusIcon width={12} height={12} /> New
             </button>
           )}
         </span>

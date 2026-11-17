@@ -37,6 +37,7 @@ export function TestsPanel({ running, output, result, error }: Props) {
 
   return (
     <section className="tests-pane" aria-label="Tests">
+      {running && <div className="run-bar" aria-hidden="true" />}
       <div className="panel-head">
         <div className="seg">
           <button className={view === "results" ? "on" : ""} onClick={() => setView("results")}>
@@ -46,7 +47,7 @@ export function TestsPanel({ running, output, result, error }: Props) {
             Output
           </button>
         </div>
-        <span className="muted">
+        <span className="muted" role="status" aria-live="polite">
           {running ? "Running tests…" : result ? `Last run took ${(result.durationMs / 1000).toFixed(1)} s` : ""}
         </span>
       </div>
@@ -86,8 +87,8 @@ export function TestsPanel({ running, output, result, error }: Props) {
               <pre>{f.message}</pre>
             </details>
           ))}
-          {failed.map((t) => (
-            <div key={t.name} className="test failed">
+          {failed.map((t, i) => (
+            <div key={t.name} className="test failed" style={{ "--i": Math.min(i, 12) } as React.CSSProperties}>
               <button className="test-row" onClick={() => toggle(t.name)} aria-expanded={open.has(t.name)}>
                 <span className="mark">Fail</span> {t.name}
                 {result?.status === "scored" && regressions.has(t.name) && (
@@ -99,8 +100,8 @@ export function TestsPanel({ running, output, result, error }: Props) {
               {open.has(t.name) && <pre>{t.message}</pre>}
             </div>
           ))}
-          {passed.map((t) => (
-            <div key={t.name} className="test passed">
+          {passed.map((t, i) => (
+            <div key={t.name} className="test passed" style={{ "--i": Math.min(failed.length + i, 12) } as React.CSSProperties}>
               <div className="test-row">
                 <span className="mark">Pass</span> {t.name}
               </div>

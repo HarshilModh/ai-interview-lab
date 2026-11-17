@@ -49,7 +49,7 @@ export function TopBar({ attempt, engineUp, running, theme, onToggleTheme, onRun
               <span key={i} className={i < passed ? "on" : ""} />
             ))}
           </span>
-          <strong aria-label={score ? `${passed} of ${total} fixed` : "not scored yet"}>
+          <strong key={score ? `${passed}/${total}` : "none"} className="tick" aria-label={score ? `${passed} of ${total} fixed` : "not scored yet"}>
             {score ? `${passed} / ${total}` : `– / ${total}`}
           </strong>
         </span>

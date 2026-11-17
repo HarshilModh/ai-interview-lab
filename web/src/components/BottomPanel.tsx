@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { RunResult } from "../api";
+import { CloseIcon, PlusIcon } from "./Icons";
 import { TerminalPanel } from "./TerminalPanel";
 import { TestsPanel } from "./TestsPanel";
 import type { ThemeName } from "../theme/tokens";
@@ -62,13 +63,13 @@ export function BottomPanel(props: Props) {
                   Terminal {id}
                 </button>
                 <button className="tab-close" aria-label={`Close terminal ${id}`} onClick={() => closeTerminal(id)}>
-                  ×
+                  <CloseIcon />
                 </button>
               </span>
             ))}
             {terminals.length > 0 && terminals.length < MAX_TERMINALS && nextId && (
               <button className="add" aria-label="Open another terminal" title="Open another terminal" onClick={() => openTerminal(nextId)}>
-                +
+                <PlusIcon />
               </button>
             )}
           </>

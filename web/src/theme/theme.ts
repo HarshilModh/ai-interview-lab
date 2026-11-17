@@ -57,6 +57,11 @@ export function useTheme(): { theme: ThemeName; toggle: () => void } {
 
   const toggle = useCallback(() => {
     const next: ThemeName = theme === "dark" ? "light" : "dark";
+    // Fade colours for a moment so the switch does not flash; removed again so
+    // ordinary hover and focus transitions are not slowed.
+    const root = document.documentElement;
+    root.classList.add("theme-fade");
+    window.setTimeout(() => root.classList.remove("theme-fade"), 400);
     setChoice(next);
     try {
       window.localStorage.setItem(THEME_KEY, next);

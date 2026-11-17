@@ -408,7 +408,15 @@ export function App() {
   if (!attempt) {
     return (
       <>
-        <div className="empty full">{notice ?? "Loading attempt…"}</div>
+        {notice ? (
+          <div className="empty full">{notice}</div>
+        ) : (
+          <div className="boot" role="status" aria-label="Loading attempt">
+            <span className="skeleton w40" />
+            <span className="skeleton w60" />
+            <span className="skeleton w50" />
+          </div>
+        )}
         {blocked && <BlockingNotice health={health} error={healthError} />}
       </>
     );
@@ -459,7 +467,11 @@ export function App() {
         ) : report ? (
           <Report report={report} onFiles={() => setBrowsingFiles(true)} onBack={() => (window.location.hash = "")} />
         ) : (
-          <div className="empty">Preparing your report…</div>
+          <div className="report-loading" role="status" aria-label="Preparing your report">
+            <span className="skeleton w50" />
+            <span className="skeleton w100 tall" />
+            <span className="skeleton w100 tall" />
+          </div>
         )
       ) : (
       <div className="workarea">

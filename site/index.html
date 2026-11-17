@@ -46,59 +46,79 @@
 
   <main>
 
-  <section id="top" style="position: relative; overflow: hidden">
-    <div aria-hidden="true" class="dotgrid" style="position: absolute; inset: 0"></div>
-    <div style="position: relative; max-width: 1200px; margin: 0 auto; padding: 88px 24px 80px; display: flex; flex-wrap: wrap; align-items: center; gap: 56px">
-    <div style="flex: 1 1 420px; min-width: 0">
-      <h1 class="rise" style="margin: 0; font-size: 60px; line-height: 1.04; font-weight: 700; letter-spacing: -0.035em; text-wrap: balance">Practise the coding round where the AI sits next to you.</h1>
-      <p class="rise" style="margin: 24px 0 0; max-width: 34em; font-size: 18px; color: var(--text-2); animation-delay: 90ms">A real repository with seeded bugs, a sandboxed terminal, tests that cannot be gamed, and a report on how you worked, not only what you fixed.</p>
-      <div class="rise" style="margin-top: 32px; max-width: 520px; animation-delay: 180ms">
-        <label for="install-cmd" style="display: block; font-size: 13px; color: var(--muted); padding-bottom: 8px">Runs on your machine. You need Node 22 and Docker.</label>
-        <div style="display: flex; align-items: stretch; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); overflow: hidden; box-shadow: 0 1px 2px rgba(27, 28, 31, 0.05)">
-          <input id="install-cmd" readonly="readonly" value="npm install &amp;&amp; npm run setup &amp;&amp; npm run dev" style="flex: 1 1 auto; min-width: 0; border: 0; background: transparent; color: var(--ink); font-family: 'Geist Mono', monospace; font-size: 14px; padding: 0 16px; min-height: 48px">
-          <button type="button" id="copy-btn" class="lab-btn" style="flex-shrink: 0; border: 0; background: var(--ink); color: var(--on-ink); font: inherit; font-size: 14px; font-weight: 500; padding: 0 18px; min-width: 96px; min-height: 48px; cursor: pointer">Copy</button>
+  <section id="top" class="hero">
+    <div aria-hidden="true" class="dotgrid hero-grid"></div>
+    <div class="hero-in">
+      <h1 class="rise">Practise the coding round where the AI sits next to you.</h1>
+      <p class="rise lede" style="animation-delay: 90ms">A real repository with seeded bugs, a sandboxed terminal, tests that cannot be gamed, and a report on how you worked, not only what you fixed.</p>
+      <div class="rise cta" style="animation-delay: 180ms">
+        <label for="install-cmd" class="cta-label">Runs on your machine. You need Node 22 and Docker.</label>
+        <div class="cmd">
+          <input id="install-cmd" readonly="readonly" value="npm install &amp;&amp; npm run setup &amp;&amp; npm run dev">
+          <button type="button" id="copy-btn" class="lab-btn">Copy</button>
         </div>
-        <p style="margin: 12px 0 0; font-size: 14px; color: var(--muted)">Then open <code style="font-family: 'Geist Mono', monospace; font-size: 13px; color: var(--ink)">127.0.0.1:5173</code> and start the first challenge.</p>
+        <p class="cta-note">Then open <code>127.0.0.1:5173</code> and start the first challenge.</p>
       </div>
     </div>
 
-    <div class="rise" style="flex: 1 1 520px; min-width: 0; position: relative; animation-delay: 260ms">
-      <div aria-hidden="true" class="chip" style="position: absolute; left: -26px; top: -38px; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 7px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; box-shadow: 0 10px 24px -12px rgba(27, 28, 31, 0.3); font-size: 13px; white-space: nowrap"><span style="width: 7px; height: 7px; border-radius: 50%; background: var(--pass)"></span>Sandbox running, no network</div>
-      <div aria-hidden="true" class="chip" style="position: absolute; right: -22px; top: 44%; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 7px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; box-shadow: 0 10px 24px -12px rgba(27, 28, 31, 0.3); font-size: 13px; white-space: nowrap; animation-delay: -2s"><svg width="13" height="13" viewBox="0 0 16 16" fill="none"><rect x="3" y="7" width="10" height="7" rx="1.5" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 015 0v2" stroke="currentColor" stroke-width="1.5"/></svg>Scored with the original tests</div>
-      <div aria-hidden="true" class="chip" style="position: absolute; left: 36px; bottom: -40px; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 7px 12px; background: var(--ink); color: var(--bg); border-radius: 999px; box-shadow: 0 10px 24px -12px rgba(27, 28, 31, 0.45); font-size: 13px; white-space: nowrap; animation-delay: -4s"><span style="font-family: 'Geist Mono', monospace; font-size: 12px; color: var(--on-ink-accent)">T5</span>fixed at 12:10</div>
-    <figure aria-label="A fix in progress: a status code is corrected, the test passes and the score goes from 0 to 1 of 6" class="lab-demo spot tilt" style="margin: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 30px 70px -28px rgba(27, 28, 31, 0.28), 0 2px 6px rgba(27, 28, 31, 0.06); overflow: hidden; font-size: 13px">
-      <div style="display: flex; align-items: center; gap: 12px; padding: 0 14px; min-height: 42px; border-bottom: 1px solid var(--line); background: var(--sunken)">
-        <span style="font-weight: 600; flex-grow: 1">Movie Watchlist</span>
-        <span style="color: var(--muted)">Score</span>
-        <span class="lab-stack" style="font-variant-numeric: tabular-nums; font-weight: 600; min-width: 34px"><span class="s0">0 / 6</span><span class="s1">1 / 6</span></span>
-        <span class="press" style="display: inline-flex; align-items: center; padding: 5px 11px; border-radius: 7px; background: var(--ink); color: var(--on-ink); font-weight: 500">Run tests</span>
-      </div>
-      <div aria-hidden="true" style="display: flex; gap: 3px; padding: 8px 14px; border-bottom: 1px solid var(--line)">
-        <span style="flex: 1; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden"><span class="seg" style="display: block; height: 100%; background: var(--pass)"></span></span>
-        <span style="flex: 1; height: 4px; border-radius: 2px; background: var(--line)"></span>
-        <span style="flex: 1; height: 4px; border-radius: 2px; background: var(--line)"></span>
-        <span style="flex: 1; height: 4px; border-radius: 2px; background: var(--line)"></span>
-        <span style="flex: 1; height: 4px; border-radius: 2px; background: var(--line)"></span>
-        <span style="flex: 1; height: 4px; border-radius: 2px; background: var(--line)"></span>
-      </div>
-      <div style="padding: 6px 0; font-family: 'Geist Mono', monospace; font-size: 12.5px; line-height: 1.75; color: var(--code)">
-        <div style="padding: 0 14px; color: var(--lineno)">routes/lists.ts</div>
-        <div style="padding: 0 14px"><span style="color: var(--lineno)">11</span>  router.<span style="color: var(--syn-fn)">post</span>(<span style="color: var(--green-2)">'/'</span>, (req, res) =&gt; {</div>
-        <div style="padding: 0 14px"><span style="color: var(--lineno)">12</span>    <span style="color: var(--syn-kw)">const</span> list = lists.<span style="color: var(--syn-fn)">createList</span>(req.body?.name);</div>
-        <div class="hl" style="padding: 0 14px; display: flex"><span style="color: var(--lineno)">13</span><span style="white-space: pre">    </span><span class="lab-stack"><span class="before">res.<span style="color: var(--syn-fn)">json</span>(list);<span class="caret" style="display: inline-block; width: 7px; height: 15px; margin-left: 1px; vertical-align: -2px; background: var(--accent)"></span></span><span class="after">res.<span style="color: var(--syn-fn)">status</span>(<span style="color: var(--warn)">201</span>).<span style="color: var(--syn-fn)">json</span>(list);</span></span></div>
-        <div style="padding: 0 14px"><span style="color: var(--lineno)">14</span>  });</div>
-      </div>
-      <div style="border-top: 1px solid var(--line)">
-        <div style="position: relative; display: flex; align-items: center; gap: 10px; padding: 0 14px; min-height: 34px; border-bottom: 1px solid var(--line); background: var(--sunken); color: var(--muted)">
-          Tests
-          <span aria-hidden="true" class="run" style="position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--accent)"></span>
+    <div class="stage-wrap rise" style="animation-delay: 300ms">
+      <figure class="stage spot tilt" aria-label="A round in fast forward: a status code is fixed, tests are run, more fixes follow, the attempt is finished and the report shows 4 of 6 bugs fixed">
+        <div class="st-bar">
+          <svg aria-hidden="true" class="st-logo" width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M6.5 20V4.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M15.4 17.2L18.4 20.6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M6.5 4.5H12a4.75 4.75 0 0 1 0 9.5H10.2" stroke="currentColor" style="color: var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.2 11.9L10.2 14L12.2 16.1" stroke="currentColor" style="color: var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="st-title">Movie Watchlist</span>
+          <span class="st-clock lab-stack" aria-hidden="true"><span class="c0">00:41</span><span class="c1">12:10</span><span class="c2">26:48</span><span class="c3">41:02</span></span>
+          <span class="st-status lab-stack" aria-hidden="true"><span class="sb0"><i class="d ok"></i>Sandbox running</span><span class="sb1"><i class="d off"></i>Sandbox removed</span></span>
+          <span class="st-pips" aria-hidden="true"><i class="p1"></i><i class="p2"></i><i class="p3"></i><i class="p4"></i><i></i><i></i></span>
+          <span class="st-score lab-stack" aria-hidden="true"><span class="s0">0 / 6</span><span class="s1">1 / 6</span><span class="s2">2 / 6</span><span class="s3">4 / 6</span></span>
+          <span class="st-btn press-run">Run tests</span>
+          <span class="st-btn ghost press-fin">Finish</span>
         </div>
-        <div style="display: flex; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--line-soft)"><span class="lab-stack" style="min-width: 32px; font-weight: 600"><span class="fail" style="color: var(--fail)">Fail</span><span class="pass" style="color: var(--pass)">Pass</span></span>lists creating a list responds with 201 Created</div>
-        <div style="display: flex; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--line-soft)"><span style="min-width: 32px; font-weight: 600; color: var(--fail)">Fail</span>list items a removed movie no longer appears</div>
-        <div style="display: flex; gap: 10px; padding: 8px 14px; color: var(--muted)"><span style="min-width: 32px; font-weight: 600; color: var(--pass)">Pass</span>movies fetches one movie by id</div>
-      </div>
-    </figure>
-    </div>
+        <div class="st-body" aria-hidden="true">
+          <div class="st-tree">
+            <div class="st-pane-head">Files</div>
+            <div class="tr dir">routes</div>
+            <div class="tr file act">lists.ts</div>
+            <div class="tr file">movies.ts</div>
+            <div class="tr dir">services</div>
+            <div class="tr file">listService.ts</div>
+            <div class="tr file">recommendationService.ts</div>
+            <div class="tr dir">repositories</div>
+            <div class="tr file">itemRepository.ts</div>
+            <div class="tr dir">tests</div>
+          </div>
+          <div class="st-editor">
+            <div class="st-tab">lists.ts</div>
+            <div class="code">
+              <div><i>9</i>  router.<b class="fn">get</b>(<b class="str">'/:id'</b>, (req, res) =&gt; {</div>
+              <div><i>10</i>    res.<b class="fn">json</b>(lists.<b class="fn">getList</b>(<b class="fn">Number</b>(req.params.id)));</div>
+              <div><i>11</i>  });</div>
+              <div><i>12</i>  router.<b class="fn">post</b>(<b class="str">'/'</b>, (req, res) =&gt; {</div>
+              <div class="hl"><i>13</i><span class="lab-stack"><span class="before">    res.<b class="fn">json</b>(lists.<b class="fn">createList</b>(req.body?.name));<u class="caret"></u></span><span class="after">    res.<b class="fn">status</b>(<b class="num">201</b>).<b class="fn">json</b>(lists.<b class="fn">createList</b>(req.body?.name));</span></span></div>
+              <div><i>14</i>  });</div>
+            </div>
+            <div class="veil"><span><svg width="12" height="12" viewBox="0 0 16 16" fill="none"><rect x="3" y="7" width="10" height="7" rx="1.5" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 015 0v2" stroke="currentColor" stroke-width="1.5"/></svg>Frozen. Final run on the original tests.</span></div>
+          </div>
+          <div class="st-side">
+            <div class="st-pane-head">Tickets</div>
+            <p><b>T5</b>Creating a watchlist works, but the response says plain success instead of created.</p>
+            <p><b>T2</b>The same movie can be added to a watchlist more than once.</p>
+            <p><b>T3</b>After removing a movie, it still shows on the list.</p>
+          </div>
+          <div class="st-report">
+            <div class="rp-title"><b>4 of 6 fixed.</b> <span>On track</span></div>
+            <div class="rp-strip"><i class="g"></i><i class="g"></i><i class="r"></i><i class="g"></i><i class="g"></i><i class="r"></i></div>
+            <div class="rp-row"><span>Reproduce before fixing</span><em>4 / 4</em></div>
+            <div class="rp-row"><span>Task breakdown</span><em>3 / 4</em></div>
+            <div class="rp-row"><span>Code quality</span><em>4 / 4</em></div>
+          </div>
+        </div>
+        <div class="st-tests" aria-hidden="true">
+          <div class="st-pane-head">Tests<span class="run"></span></div>
+          <div class="trow"><span class="lab-stack mark"><span class="fail f1">Fail</span><span class="pass p1x">Pass</span></span>lists creating a list responds with 201 Created</div>
+          <div class="trow"><span class="lab-stack mark"><span class="fail f2">Fail</span><span class="pass p2x">Pass</span></span>list items adding the same movie twice returns 409</div>
+          <div class="trow dim"><span class="mark"><span class="pass" style="opacity:1">Pass</span></span>movies fetches one movie by id</div>
+        </div>
+      </figure>
     </div>
   </section>
 

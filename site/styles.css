@@ -1,0 +1,92 @@
+/* Rehearse landing page. Colours are the Paper tokens (light on :root, dark on [data-theme="dark"]). */
+@font-face{font-family:"Geist";font-style:normal;font-weight:100 900;font-display:swap;src:url("fonts/geist-latin-wght-normal.woff2") format("woff2-variations")}
+@font-face{font-family:"Geist Mono";font-style:normal;font-weight:100 900;font-display:swap;src:url("fonts/geist-mono-latin-wght-normal.woff2") format("woff2-variations")}
+html{scroll-behavior:smooth;scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Geist,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:16px;line-height:1.55;-webkit-font-smoothing:antialiased;transition:background-color 300ms ease-out,color 300ms ease-out}
+input{font:inherit}
+@media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}body{transition:none}}
+:root{--bg:#FBFBFA;--surface:#FFFFFF;--sunken:#F6F6F4;--band:#F3F3F0;--line:#E4E4E0;--line-soft:#EFEFEC;--line-strong:#D5D5D0;--dot:#D6D6D0;--ink:#1B1C1F;--on-ink:#FFFFFF;--ink-hover:#33353A;--text-2:#3A3D43;--muted:#5C6068;--lineno:#696D76;--code:#24262B;--accent:#2F5BEA;--accent-strong:#1E3FB0;--accent-soft:#E8EDFD;--selection:#CCD8FB;--pass:#1E7F52;--green-2:#17703F;--fail:#C4313D;--warn:#9A5300;--syn-fn:#1F55C9;--syn-kw:#8B2FC9;--on-ink-muted:#C9CBC4;--on-ink-accent:#9FB6FF;--band-pre-bg:#24262B;--band-pre-line:#3A3D43;--header-bg:rgba(251,251,250,0.86);color-scheme:light;transition:background-color 300ms ease-out,color 300ms ease-out}
+:root[data-theme="dark"]{--bg:#141413;--surface:#1C1C1A;--sunken:#181816;--band:#171715;--line:#2E2E2B;--line-soft:#262624;--line-strong:#3C3C38;--dot:#33332F;--ink:#F2F2EE;--on-ink:#141413;--ink-hover:#DCDCD6;--text-2:#C9C9C2;--muted:#A3A39B;--lineno:#8E8E86;--code:#DDDDD6;--accent:#8CA6FF;--accent-strong:#B3C4FF;--accent-soft:#232A4A;--selection:#2E3D73;--pass:#5CC08A;--green-2:#6FCB97;--fail:#FF8085;--warn:#E9A84B;--syn-fn:#8FB0FF;--syn-kw:#C79BF2;--on-ink-muted:#4A4A45;--on-ink-accent:#2F5BEA;--band-pre-bg:#E4E4DE;--band-pre-line:#CFCFC8;--header-bg:rgba(20,20,19,0.86);color-scheme:dark}
+.lab-theme{transition:background-color 150ms ease-out,border-color 150ms ease-out}
+.lab-theme:hover{border-color:var(--line-strong);background-color:var(--sunken)}
+.lab-theme svg{transition:transform 400ms cubic-bezier(.16,1,.3,1)}
+.lab-theme:active svg{transform:rotate(-30deg) scale(0.9)}
+a{color:var(--accent);text-underline-offset:3px}a:hover{color:var(--accent-strong)}
+::selection{background:var(--selection);color:var(--ink)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.lab-btn{transition:background-color 150ms ease-out, transform 150ms ease-out}
+.lab-btn:hover{background-color:var(--ink-hover)}
+.lab-btn:active{transform:scale(0.97)}
+.lab-stack{display:grid}
+.lab-stack > *{grid-area:1/1}
+.lab-demo .before{animation:lab-out 11s cubic-bezier(.16,1,.3,1) infinite}
+.lab-demo .after{animation:lab-in 11s cubic-bezier(.16,1,.3,1) infinite}
+.lab-demo .fail{animation:lab-fail 11s cubic-bezier(.16,1,.3,1) infinite}
+.lab-demo .pass{animation:lab-pass 11s cubic-bezier(.16,1,.3,1) infinite}
+.lab-demo .s0{animation:lab-s0 11s cubic-bezier(.16,1,.3,1) infinite}
+.lab-demo .s1{animation:lab-s1 11s cubic-bezier(.16,1,.3,1) infinite}
+.lab-demo .seg{transform-origin:left center;animation:lab-fill 11s cubic-bezier(.16,1,.3,1) infinite}
+.lab-demo .press{animation:lab-press 11s ease-out infinite}
+.lab-demo .run{transform-origin:left center;animation:lab-run 11s cubic-bezier(.16,1,.3,1) infinite}
+.lab-demo .hl{animation:lab-hl 11s ease-out infinite}
+.lab-demo .caret{animation:lab-caret 1s steps(1) infinite}
+@keyframes lab-out{0%,20%{opacity:1;filter:blur(0)}25%,93%{opacity:0;filter:blur(3px)}100%{opacity:1;filter:blur(0)}}
+@keyframes lab-in{0%,20%{opacity:0;filter:blur(3px)}25%,93%{opacity:1;filter:blur(0)}100%{opacity:0;filter:blur(3px)}}
+@keyframes lab-hl{0%,12%{background-color:transparent}16%,28%{background-color:rgba(47,91,234,0.10)}34%,100%{background-color:transparent}}
+@keyframes lab-press{0%,37%{transform:scale(1)}39%{transform:scale(0.94)}42%,100%{transform:scale(1)}}
+@keyframes lab-run{0%,39%{transform:scaleX(0);opacity:1}52%{transform:scaleX(1);opacity:1}56%,100%{transform:scaleX(1);opacity:0}}
+@keyframes lab-fail{0%,52%{opacity:1}55%,93%{opacity:0}100%{opacity:1}}
+@keyframes lab-pass{0%,52%{opacity:0;transform:translateY(4px)}55%,93%{opacity:1;transform:translateY(0)}100%{opacity:0}}
+@keyframes lab-s0{0%,58%{opacity:1;transform:translateY(0)}61%,93%{opacity:0;transform:translateY(-6px)}100%{opacity:1}}
+@keyframes lab-s1{0%,58%{opacity:0;transform:translateY(6px)}61%,93%{opacity:1;transform:translateY(0)}100%{opacity:0}}
+@keyframes lab-fill{0%,58%{transform:scaleX(0)}66%,93%{transform:scaleX(1)}100%{transform:scaleX(0)}}
+@keyframes lab-caret{0%{opacity:1}50%{opacity:0}}
+.dotgrid{background-image:radial-gradient(circle at 1px 1px,var(--dot) 1px,transparent 0);background-size:22px 22px;-webkit-mask-image:radial-gradient(ellipse 55% 75% at 74% 45%,#000 15%,transparent 75%);mask-image:radial-gradient(ellipse 55% 75% at 74% 45%,#000 15%,transparent 75%)}
+.rise{animation:lab-rise 900ms cubic-bezier(.16,1,.3,1) both}
+@keyframes lab-rise{from{opacity:0;transform:translateY(14px);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
+.chip{animation:lab-float 6s ease-in-out infinite alternate}
+@keyframes lab-float{from{transform:translateY(-5px)}to{transform:translateY(5px)}}
+@media (max-width: 1000px){.chip{display:none}}
+.term > span{display:block;clip-path:inset(0 100% 0 0)}
+.term .t1{animation:lab-t1 11s linear infinite}.term .t2{animation:lab-t2 11s linear infinite}.term .t3{animation:lab-t3 11s linear infinite}.term .t4{animation:lab-t4 11s linear infinite}.term .t5{animation:lab-t5 11s linear infinite}.term .t6{animation:lab-t6 11s linear infinite}.term .t7{animation:lab-t7 11s linear infinite}
+@keyframes lab-t1{0%,2%{clip-path:inset(0 100% 0 0)}8%,92%{clip-path:inset(0 0 0 0)}96%,100%{clip-path:inset(0 100% 0 0)}}
+@keyframes lab-t2{0%,10%{clip-path:inset(0 100% 0 0)}11%,92%{clip-path:inset(0 0 0 0)}96%,100%{clip-path:inset(0 100% 0 0)}}
+@keyframes lab-t3{0%,18%{clip-path:inset(0 100% 0 0)}24%,92%{clip-path:inset(0 0 0 0)}96%,100%{clip-path:inset(0 100% 0 0)}}
+@keyframes lab-t4{0%,30%{clip-path:inset(0 100% 0 0)}36%,92%{clip-path:inset(0 0 0 0)}96%,100%{clip-path:inset(0 100% 0 0)}}
+@keyframes lab-t5{0%,38%{clip-path:inset(0 100% 0 0)}39%,92%{clip-path:inset(0 0 0 0)}96%,100%{clip-path:inset(0 100% 0 0)}}
+@keyframes lab-t6{0%,50%{clip-path:inset(0 100% 0 0)}56%,92%{clip-path:inset(0 0 0 0)}96%,100%{clip-path:inset(0 100% 0 0)}}
+@keyframes lab-t7{0%,62%{clip-path:inset(0 100% 0 0)}63%,92%{clip-path:inset(0 0 0 0)}96%,100%{clip-path:inset(0 100% 0 0)}}
+.chat .a1{animation:lab-a1 10s cubic-bezier(.16,1,.3,1) infinite}
+.chat .dots{animation:lab-dots 10s linear infinite}
+.chat .a2{animation:lab-a2 10s cubic-bezier(.16,1,.3,1) infinite}
+.chat .a3{animation:lab-a3 10s cubic-bezier(.16,1,.3,1) infinite}
+.chat .dot{animation:lab-bounce 1s ease-in-out infinite}
+@keyframes lab-a1{0%,4%{opacity:0;transform:translateY(8px)}9%,92%{opacity:1;transform:none}97%,100%{opacity:0}}
+@keyframes lab-dots{0%,12%{opacity:0}15%,30%{opacity:1}33%,100%{opacity:0}}
+@keyframes lab-a2{0%,31%{opacity:0;transform:translateY(8px)}37%,92%{opacity:1;transform:none}97%,100%{opacity:0}}
+@keyframes lab-a3{0%,40%{opacity:0}46%,92%{opacity:1}97%,100%{opacity:0}}
+@keyframes lab-bounce{0%,80%,100%{transform:translateY(0);opacity:.45}40%{transform:translateY(-3px);opacity:1}}
+.flow{animation:lab-flow 2.4s cubic-bezier(.45,0,.55,1) infinite}
+@keyframes lab-flow{0%{transform:translateX(-100%);opacity:0}15%,85%{opacity:1}100%{transform:translateX(0);opacity:0}}
+@supports (animation-timeline: view()){
+.reveal{animation:lab-reveal linear both;animation-timeline:view();animation-range:entry 5% entry 70%}
+.rail-fill{animation:lab-rail linear both;animation-timeline:view();animation-range:cover 15% cover 85%}
+.node{animation:lab-node linear both;animation-timeline:view();animation-range:entry 60% entry 100%}
+.bar{animation:lab-bar linear both;animation-timeline:view();animation-range:entry 30% cover 45%}
+}
+@keyframes lab-reveal{from{opacity:0;transform:translateY(28px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes lab-rail{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+@keyframes lab-node{from{background-color:var(--bg);box-shadow:0 0 0 0 rgba(47,91,234,0)}to{background-color:var(--accent);box-shadow:0 0 0 5px rgba(47,91,234,.14)}}
+@keyframes lab-bar{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+tbody tr{transition:background-color 150ms ease-out}
+tbody tr:hover{background-color:var(--sunken)}
+@media (prefers-reduced-motion: reduce){
+.lab-demo *,.rise,.chip,.term > span,.chat *,.flow,.reveal,.rail-fill,.node,.bar{animation:none !important}
+.lab-demo .before,.lab-demo .fail,.lab-demo .s0{display:none}
+.lab-demo .seg{transform:scaleX(1)}
+.lab-demo .run{opacity:0}
+.term > span{clip-path:none}
+.chat .dots,.flow{display:none}
+}
+
+@media (max-width: 640px){.nav-link{display:none}}

@@ -12,7 +12,8 @@
     "dev": "concurrently -k -n server,web -c blue,green \"npm run dev -w server\" \"npm run dev -w web\"",
     "setup": "node scripts/setup.mjs",
     "test": "npm test -w server && npm test -w web",
-    "verify-challenges": "node scripts/verify-challenges.mjs"
+    "verify-challenges": "node scripts/verify-challenges.mjs",
+    "site": "node scripts/serve-site.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.1.0"

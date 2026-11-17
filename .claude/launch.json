@@ -9,6 +9,14 @@
         "dev"
       ],
       "port": 5173
+    },
+    {
+      "name": "site",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "scripts/serve-site.mjs"
+      ],
+      "port": 5180
     }
   ]
 }

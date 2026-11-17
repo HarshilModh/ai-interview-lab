@@ -1,6 +1,6 @@
-# AI Interview Lab: final plan (candidate-side practice platform)
+# Rehearse: final plan (candidate-side practice platform)
 
-Working name only. No company name appears in the product, the repo or the marketing; formats are described as "bug-fix round" and "staged round". The name, logo and domain must also avoid Claude, Claude Code, Anthropic, Google, Gemini and Antigravity (Anthropic's terms forbid their names in a product name or logo); plain-text statements such as "works with your Claude API key" are fine. See `docs/findings/terms.md`.
+The product is called Rehearse. No company name appears in the product, the repo or the marketing; formats are described as "bug-fix round" and "staged round". The name, logo and domain must also avoid Claude, Claude Code, Anthropic, Google, Gemini and Antigravity (Anthropic's terms forbid their names in a product name or logo); plain-text statements such as "works with your Claude API key" are fine. See `docs/findings/terms.md`.
 
 ## 1. What it is
 
@@ -81,7 +81,7 @@ Templates shipped in phase 1:
 ### Repo layout
 
 ```
-ai-interview-lab/
+rehearse/                      # (repository folder is still ai-interview-lab/)
   package.json                 # workspaces + dev / setup / verify scripts
   .env.example                 # AI_PROVIDER, API keys, SANDBOX=docker|e2b, model tiers
   templates/*.json             # round templates (section 3)

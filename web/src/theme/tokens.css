@@ -1,0 +1,101 @@
+/*
+ * Paper design system tokens. Light on :root, dark on [data-theme="dark"].
+ * Colours are mirrored in tokens.ts for the code editor and terminal;
+ * tokens.test.ts checks that both files agree.
+ */
+:root {
+  --bg: #FBFBFA;
+  --surface: #FFFFFF;
+  --sunken: #F6F6F4;
+  --band: #F3F3F0;
+  --line: #E4E4E0;
+  --line-soft: #EFEFEC;
+  --line-strong: #D5D5D0;
+  --control-border: #8A8E96;
+  --ink: #1B1C1F;
+  --on-ink: #FFFFFF;
+  --ink-hover: #33353A;
+  --text-2: #3A3D43;
+  --muted: #5C6068;
+  --lineno: #696D76;
+  --code: #24262B;
+  --accent: #2F5BEA;
+  --accent-strong: #1E3FB0;
+  --accent-soft: #E8EDFD;
+  --selection: #CCD8FB;
+  --pass: #1E7F52;
+  --pass-soft: #EEF8F2;
+  --fail: #C4313D;
+  --fail-soft: #FBEAEC;
+  --warn: #9A5300;
+  --warn-soft: #FBF0E1;
+  --syn-kw: #8B2FC9;
+  --syn-fn: #1F55C9;
+  --syn-str: #17703F;
+  --syn-num: #9A5300;
+  --syn-comment: #696D76;
+  --shadow-sm: 0 1px 2px rgba(27, 28, 31, 0.06);
+  --shadow-md: 0 12px 32px -18px rgba(27, 28, 31, 0.28);
+  --shadow-lg: 0 24px 60px -24px rgba(27, 28, 31, 0.35);
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --bg: #141413;
+  --surface: #1C1C1A;
+  --sunken: #181816;
+  --band: #171715;
+  --line: #2E2E2B;
+  --line-soft: #262624;
+  --line-strong: #3C3C38;
+  --control-border: #77776F;
+  --ink: #F2F2EE;
+  --on-ink: #141413;
+  --ink-hover: #DCDCD6;
+  --text-2: #C9C9C2;
+  --muted: #A3A39B;
+  --lineno: #8E8E86;
+  --code: #DDDDD6;
+  --accent: #8CA6FF;
+  --accent-strong: #B3C4FF;
+  --accent-soft: #232A4A;
+  --selection: #2E3D73;
+  --pass: #5CC08A;
+  --pass-soft: #17291F;
+  --fail: #FF8085;
+  --fail-soft: #331C1E;
+  --warn: #E9A84B;
+  --warn-soft: #2D2416;
+  --syn-kw: #C79BF2;
+  --syn-fn: #8FB0FF;
+  --syn-str: #6FCB97;
+  --syn-num: #E9A84B;
+  --syn-comment: #8E8E86;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 12px 32px -18px rgba(0, 0, 0, 0.7);
+  --shadow-lg: 0 24px 60px -24px rgba(0, 0, 0, 0.8);
+  color-scheme: dark;
+}
+
+:root {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, Menlo, monospace;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+  --text-2xl: 26px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}

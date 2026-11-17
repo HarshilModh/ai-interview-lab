@@ -3,6 +3,19 @@ import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
+import { ansi, colors, type ThemeName } from "../theme/tokens";
+
+function xtermTheme(name: ThemeName) {
+  const c = colors[name];
+  return {
+    background: c.surface,
+    foreground: c.code,
+    cursor: c.accent,
+    cursorAccent: c.surface,
+    selectionBackground: c.selection,
+    ...ansi[name],
+  };
+}
 
 interface Props {
   attemptId: string;
@@ -10,11 +23,12 @@ interface Props {
   visible: boolean;
   /** Called when a command finishes in the shell (files may have changed). */
   onCommand: () => void;
+  theme: ThemeName;
 }
 
 type State = { kind: "connecting" } | { kind: "open" } | { kind: "closed"; message: string };
 
-export function TerminalPanel({ attemptId, visible, onCommand }: Props) {
+export function TerminalPanel({ attemptId, visible, onCommand, theme }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
@@ -27,11 +41,11 @@ export function TerminalPanel({ attemptId, visible, onCommand }: Props) {
   // The terminal widget lives as long as the component.
   useEffect(() => {
     const term = new Terminal({
-      fontFamily: "ui-monospace, Menlo, monospace",
+      fontFamily: '"Geist Mono Variable", ui-monospace, Menlo, monospace',
       fontSize: 12.5,
       cursorBlink: true,
       scrollback: 5000,
-      theme: { background: "#16181d", foreground: "#dfe3ea", cursor: "#dfe3ea", selectionBackground: "#4f8cff55" },
+      theme: xtermTheme(theme),
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
@@ -94,6 +108,11 @@ export function TerminalPanel({ attemptId, visible, onCommand }: Props) {
       if (wsRef.current === ws) wsRef.current = null;
     };
   }, [attemptId, generation]);
+
+  // Switching theme repaints the terminal in place: the session and scrollback stay.
+  useEffect(() => {
+    if (termRef.current) termRef.current.options.theme = xtermTheme(theme);
+  }, [theme]);
 
   useEffect(() => {
     if (visible) {

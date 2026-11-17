@@ -1,7 +1,10 @@
+import "@fontsource-variable/geist";
+import "@fontsource-variable/geist-mono";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import "./monaco";
-import "./styles.css";
+import "./theme/tokens.css";
+import "./theme/components.css";
 import { App } from "./App";
 
 createRoot(document.getElementById("root")!).render(

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">
+  <style>
+    .tile { fill: #1B1C1F; }
+    .ink { stroke: #FBFBFA; }
+    .loop { stroke: #8CA6FF; }
+  </style>
+  <rect class="tile" width="24" height="24" rx="6"/>
+  <g transform="translate(1.6 1.4) scale(0.86)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+    <path class="ink" d="M6.5 20V4.5"/>
+    <path class="ink" d="M15.4 17.2L18.4 20.6"/>
+    <path class="loop" d="M6.5 4.5H12a4.75 4.75 0 0 1 0 9.5H10.2"/>
+    <path class="loop" d="M12.2 11.9L10.2 14L12.2 16.1"/>
+  </g>
+</svg>

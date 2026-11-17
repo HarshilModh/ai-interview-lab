@@ -1,0 +1,85 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { ansi, colors, type ThemeName } from "./tokens";
+
+const css = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "tokens.css"), "utf8");
+
+function cssBlock(selector: string): Record<string, string> {
+  const start = css.indexOf(selector + " {");
+  const body = css.slice(start, css.indexOf("}", start));
+  return Object.fromEntries([...body.matchAll(/--([a-z0-9-]+):\s*(#[0-9A-Fa-f]{6});/g)].map((m) => [m[1], m[2].toUpperCase()]));
+}
+
+function luminance(hex: string): number {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+export function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+describe("tokens.css and tokens.ts agree", () => {
+  it.each([
+    ["light", ":root"],
+    ["dark", ':root[data-theme="dark"]'],
+  ] as const)("%s", (theme, selector) => {
+    expect(cssBlock(selector)).toEqual(colors[theme]);
+  });
+});
+
+/** [foreground, background, minimum ratio, what it is] */
+type Pair = [keyof (typeof colors)["light"], keyof (typeof colors)["light"], number, string];
+const TEXT = 4.5;
+const NON_TEXT = 3;
+const pairs: Pair[] = [
+  ["ink", "bg", TEXT, "body text on page"],
+  ["ink", "surface", TEXT, "body text on panels"],
+  ["ink", "sunken", TEXT, "text on tab strips and the tree"],
+  ["ink", "accent-soft", TEXT, "selected file name"],
+  ["text-2", "surface", TEXT, "secondary text"],
+  ["text-2", "bg", TEXT, "secondary text on page"],
+  ["muted", "bg", TEXT, "labels on page"],
+  ["muted", "surface", TEXT, "labels on panels"],
+  ["muted", "sunken", TEXT, "labels on tab strips"],
+  ["lineno", "surface", TEXT, "editor line numbers"],
+  ["code", "surface", TEXT, "code"],
+  ["on-ink", "ink", TEXT, "primary button text"],
+  ["accent", "bg", TEXT, "links on page"],
+  ["accent", "surface", TEXT, "links on panels"],
+  ["accent-strong", "accent-soft", TEXT, "notice text"],
+  ["pass", "surface", TEXT, "pass label"],
+  ["pass", "pass-soft", TEXT, "pass badge"],
+  ["fail", "surface", TEXT, "fail label"],
+  ["fail", "fail-soft", TEXT, "fail badge"],
+  ["fail", "sunken", TEXT, "fail label on strips"],
+  ["warn", "surface", TEXT, "warning label"],
+  ["warn", "warn-soft", TEXT, "warning notice"],
+  ["syn-kw", "surface", TEXT, "keywords"],
+  ["syn-fn", "surface", TEXT, "functions"],
+  ["syn-str", "surface", TEXT, "strings"],
+  ["syn-num", "surface", TEXT, "numbers"],
+  ["syn-comment", "surface", TEXT, "comments"],
+  ["accent", "surface", NON_TEXT, "focus ring"],
+  ["accent", "bg", NON_TEXT, "focus ring on page"],
+  ["control-border", "surface", NON_TEXT, "input borders"],
+  ["control-border", "bg", NON_TEXT, "input borders on page"],
+  ["pass", "sunken", NON_TEXT, "sandbox status dot"],
+];
+
+describe.each(["light", "dark"] as ThemeName[])("contrast in the %s theme", (theme) => {
+  const c = colors[theme];
+  it.each(pairs.map((p) => [p[3], ...p] as const))("%s", (_label, fg, bg, min) => {
+    expect(contrast(c[fg], c[bg]), `${fg} on ${bg}`).toBeGreaterThanOrEqual(min);
+  });
+  it.each(
+    (["red", "green", "yellow", "blue", "magenta", "cyan", "white", "brightRed", "brightGreen", "brightYellow", "brightBlue", "brightMagenta", "brightCyan", "brightWhite"] as const).map((k) => [k]),
+  )("terminal %s", (k) => {
+    expect(contrast(ansi[theme][k], c.surface)).toBeGreaterThanOrEqual(TEXT);
+  });
+  it("terminal dim text", () => {
+    expect(contrast(ansi[theme].brightBlack, c.surface)).toBeGreaterThanOrEqual(NON_TEXT);
+  });
+});

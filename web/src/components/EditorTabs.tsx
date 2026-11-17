@@ -1,6 +1,7 @@
 import Editor, { type OnMount } from "@monaco-editor/react";
 import { useEffect, useRef } from "react";
 import { languageFor } from "../monaco";
+import type { ThemeName } from "../theme/tokens";
 
 export interface Buffer {
   saved: string;
@@ -22,9 +23,10 @@ interface Props {
   onChange: (path: string, value: string) => void;
   onSave: () => void;
   onPaste: (path: string, chars: number, lines: number) => void;
+  theme: ThemeName;
 }
 
-export function EditorTabs({ attemptId, tabs, activePath, buffers, readOnly, onSelect, onClose, onChange, onSave, onPaste }: Props) {
+export function EditorTabs({ attemptId, tabs, activePath, buffers, readOnly, onSelect, onClose, onChange, onSave, onPaste, theme }: Props) {
   // The editor command is registered once; keep it pointing at the latest handler.
   const saveRef = useRef(onSave);
   useEffect(() => {
@@ -79,13 +81,16 @@ export function EditorTabs({ attemptId, tabs, activePath, buffers, readOnly, onS
             path={`${attemptId}/${activePath}`}
             defaultLanguage={languageFor(activePath)}
             defaultValue={active.current}
-            theme="vs-dark"
+            theme={`rehearse-${theme}`}
             onMount={onMount}
             onChange={(v) => onChange(activePath, v ?? "")}
             options={{
               readOnly,
               minimap: { enabled: false },
               fontSize: 13,
+              fontFamily: '"Geist Mono Variable", ui-monospace, Menlo, monospace',
+              lineHeight: 20,
+              renderLineHighlight: "line",
               scrollBeyondLastLine: false,
               automaticLayout: true,
               tabSize: 2,

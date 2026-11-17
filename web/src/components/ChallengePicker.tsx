@@ -1,7 +1,17 @@
 import { useEffect, useState } from "react";
 import { api, type ChallengeInfo } from "../api";
+import type { ThemeName } from "../theme/tokens";
+import { Wordmark } from "./Logo";
+import { ThemeToggle } from "./ThemeToggle";
 
-export function ChallengePicker({ disabled, onStart }: { disabled: boolean; onStart: (id: string) => Promise<void> }) {
+interface Props {
+  disabled: boolean;
+  theme: ThemeName;
+  onToggleTheme: () => void;
+  onStart: (id: string) => Promise<void>;
+}
+
+export function ChallengePicker({ disabled, theme, onToggleTheme, onStart }: Props) {
   const [challenges, setChallenges] = useState<ChallengeInfo[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState<string | null>(null);
@@ -23,9 +33,14 @@ export function ChallengePicker({ disabled, onStart }: { disabled: boolean; onSt
   };
 
   return (
+    <>
+    <header className="picker-bar">
+      <Wordmark size={24} />
+      <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+    </header>
     <main className="picker">
-      <h1>AI Interview Lab</h1>
-      <p className="muted">Pick a challenge. You get a repository with seeded bugs, a task, and a test suite.</p>
+      <h1>Pick a challenge</h1>
+      <p className="lede">You get a repository with seeded bugs, tickets written as user complaints, and a test suite. Fix what you can; the report shows how you worked.</p>
       {error && <div className="error-banner">{error}</div>}
       {challenges === null && !error && <p className="muted">Loading challenges…</p>}
       {challenges?.length === 0 && <p className="muted">No challenges are installed.</p>}
@@ -45,5 +60,6 @@ export function ChallengePicker({ disabled, onStart }: { disabled: boolean; onSt
         ))}
       </ul>
     </main>
+    </>
   );
 }

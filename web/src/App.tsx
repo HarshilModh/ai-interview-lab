@@ -8,6 +8,7 @@ import { FileTree } from "./components/FileTree";
 import { TaskPanel } from "./components/TaskPanel";
 import { TopBar } from "./components/TopBar";
 import { monaco } from "./monaco";
+import { useTheme } from "./theme/theme";
 
 const attemptIdFromHash = () => /^#\/attempt\/([a-z0-9]+)$/.exec(window.location.hash)?.[1] ?? null;
 
@@ -18,6 +19,7 @@ function setModelValue(attemptId: string, path: string, value: string) {
 }
 
 export function App() {
+  const { theme, toggle: toggleTheme } = useTheme();
   const [health, setHealth] = useState<Health | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
   const [attemptId, setAttemptId] = useState<string | null>(attemptIdFromHash);
@@ -317,7 +319,7 @@ export function App() {
   if (!attemptId) {
     return (
       <>
-        <ChallengePicker disabled={!engineUp} onStart={startAttempt} />
+        <ChallengePicker disabled={!engineUp} theme={theme} onToggleTheme={toggleTheme} onStart={startAttempt} />
         {blocked && <BlockingNotice health={health} error={healthError} />}
       </>
     );
@@ -336,6 +338,8 @@ export function App() {
     <div className="ide">
       <TopBar
         attempt={attempt}
+        theme={theme}
+        onToggleTheme={toggleTheme}
         engineUp={engineUp}
         running={running}
         onRun={runTests}
@@ -383,6 +387,7 @@ export function App() {
             onChange={(path, value) => setBuffers((b) => (b[path] ? { ...b, [path]: { ...b[path], current: value } } : b))}
             onSave={saveActive}
             onPaste={(path, chars, lines) => api.reportEvent(attempt.id, "paste", { path, chars, lines })}
+            theme={theme}
           />
           <BottomPanel
             attemptId={attempt.id}
@@ -393,6 +398,7 @@ export function App() {
             runError={runError}
             showTestsSignal={showTestsSignal}
             onTerminalCommand={scheduleRefresh}
+            theme={theme}
           />
         </div>
         <TaskPanel attempt={attempt} />

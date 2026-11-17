@@ -1,6 +1,6 @@
-# AI Interview Lab
+# Rehearse
 
-A local practice environment for AI-assisted coding interviews. You get a realistic multi-file repository with seeded bugs, a browser editor, and a sandboxed test runner that scores how many bugs you have fixed.
+Rehearse is a local practice environment for AI-assisted coding interviews. You get a realistic multi-file repository with seeded bugs, a browser editor, and a sandboxed test runner that scores how many bugs you have fixed.
 
 This is an early version: one challenge, a terminal, and a recorded session log, but no AI assistant yet. See `PLAN.md` for where it is going.
 
@@ -28,7 +28,7 @@ npm run setup
 npm run dev
 ```
 
-Then open http://127.0.0.1:5173. The API server listens on 127.0.0.1:4310 only (override with `API_PORT`).
+Then open http://127.0.0.1:5173. The interface follows your system's light or dark setting; the button in the top bar switches it. The API server listens on 127.0.0.1:4310 only (override with `API_PORT`).
 
 ## How scoring stays honest
 

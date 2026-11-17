@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { RunResult } from "../api";
 import { TerminalPanel } from "./TerminalPanel";
 import { TestsPanel } from "./TestsPanel";
+import type { ThemeName } from "../theme/tokens";
 
 interface Props {
   attemptId: string;
@@ -13,12 +14,13 @@ interface Props {
   /** Bumped by the parent to bring the Tests tab forward (a run started). */
   showTestsSignal: number;
   onTerminalCommand: () => void;
+  theme: ThemeName;
 }
 
 const MAX_TERMINALS = 2;
 
 export function BottomPanel(props: Props) {
-  const { attemptId, ended, showTestsSignal, onTerminalCommand } = props;
+  const { attemptId, ended, showTestsSignal, onTerminalCommand, theme } = props;
   const [tab, setTab] = useState<"tests" | number>("tests");
   const [terminals, setTerminals] = useState<number[]>([]); // ids of opened terminals
   const [seenSignal, setSeenSignal] = useState(showTestsSignal);
@@ -80,7 +82,7 @@ export function BottomPanel(props: Props) {
           tab !== "tests" && <div className="empty">The terminal is closed because this attempt has ended.</div>
         ) : (
           // Terminals stay mounted while hidden so their sessions and scrollback survive tab switches.
-          terminals.map((id) => <TerminalPanel key={id} attemptId={attemptId} visible={tab === id} onCommand={onTerminalCommand} />)
+          terminals.map((id) => <TerminalPanel key={id} attemptId={attemptId} visible={tab === id} onCommand={onTerminalCommand} theme={theme} />)
         )}
       </div>
     </section>

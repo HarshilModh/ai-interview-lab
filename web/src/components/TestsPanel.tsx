@@ -73,7 +73,7 @@ export function TestsPanel({ running, output, result, error }: Props) {
       )}
       {view === "output" ? (
         <pre className="output" ref={outRef}>
-          {output.replace(ANSI, "") || (running ? "" : "Press Run Tests to run the suite in the sandbox.")}
+          {output.replace(ANSI, "") || (running ? "" : "Press Run tests to run the suite in the sandbox.")}
         </pre>
       ) : (
         <div className="results">
@@ -81,7 +81,7 @@ export function TestsPanel({ running, output, result, error }: Props) {
           {result?.fileErrors.map((f) => (
             <details key={f.file} className="test failed" open>
               <summary>
-                <span className="mark">!</span> {f.file} could not run
+                <span className="mark">Error</span> {f.file} could not run
               </summary>
               <pre>{f.message}</pre>
             </details>
@@ -89,7 +89,7 @@ export function TestsPanel({ running, output, result, error }: Props) {
           {failed.map((t) => (
             <div key={t.name} className="test failed">
               <button className="test-row" onClick={() => toggle(t.name)} aria-expanded={open.has(t.name)}>
-                <span className="mark">✕</span> {t.name}
+                <span className="mark">Fail</span> {t.name}
                 {result?.status === "scored" && regressions.has(t.name) && (
                   <span className="badge bad" title="This test passed at the start of the attempt">
                     regression
@@ -102,7 +102,7 @@ export function TestsPanel({ running, output, result, error }: Props) {
           {passed.map((t) => (
             <div key={t.name} className="test passed">
               <div className="test-row">
-                <span className="mark">✓</span> {t.name}
+                <span className="mark">Pass</span> {t.name}
               </div>
             </div>
           ))}

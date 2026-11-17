@@ -8,6 +8,7 @@ import { HttpError } from "./errors.js";
 import { getHealth } from "./health.js";
 import { diffTrees, listFiles } from "./protected.js";
 import type { Sandbox, SandboxSpec } from "./sandbox/Sandbox.js";
+import { finalRunMissing, fixedBugIds } from "./grading/outcome.js";
 import type { AttemptRecord, Score, Store } from "./store/Store.js";
 
 export interface Deps {
@@ -15,7 +16,7 @@ export interface Deps {
   store: Store;
   /** Overrides the configured test time limit (used by tests). */
   testTimeoutMs?: number;
-  /** Called when an attempt ends, so its terminals can be closed first. */
+  /** Called when an attempt is finished or ends, so its terminals can be closed first. */
   onAttemptEnd?: (attemptId: string) => Promise<void> | void;
 }
 
@@ -25,12 +26,23 @@ export interface AttemptView {
   challengeId: string;
   title: string;
   stack: string;
-  status: "active" | "ended";
+  status: "active" | "finishing" | "ended";
   sandbox: "running" | "missing";
   score: Score | null;
   bugCount: number;
   task: string;
   tickets: { id: string; text: string }[];
+  /** Nominal time limit in minutes. Shown to the candidate; no countdown yet. */
+  timeLimitMin: number;
+  /** Set once the attempt has ended. */
+  outcome: "finished" | "abandoned" | null;
+  /**
+   * Only while finishing: the tickets whose bugs are fixed, so the explain step
+   * knows what to ask. Says nothing about where a bug was or how to fix it.
+   */
+  fixedTickets: string[] | null;
+  /** Only while finishing: the final run has not been recorded yet. */
+  finalRunPending: boolean;
 }
 
 const ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
@@ -139,6 +151,7 @@ export async function requireAttempt(store: Store, id: string): Promise<{ rec: A
 }
 
 export function requireActive(rec: AttemptRecord): void {
+  if (rec.status === "finishing") throw new HttpError(409, "this attempt has been finished and can no longer be changed");
   if (rec.status !== "active") throw new HttpError(409, "this attempt has ended");
 }
 
@@ -156,6 +169,7 @@ export async function startAttempt({ sandbox, store }: Deps, challengeId: unknow
     challengeId: challenge.id,
     bugIds: bugs.map((b) => b.id),
     targetTests: [...new Set(bugs.flatMap((b) => b.tests))],
+    bugTests: Object.fromEntries(bugs.map((b) => [b.id, b.tests])),
     status: "active",
     createdAt: new Date().toISOString(),
     endedAt: null,
@@ -188,6 +202,14 @@ export async function viewAttempt({ sandbox, store }: Deps, rec: AttemptRecord, 
       state = await sandbox.status(rec.id);
     }
   }
+  let fixedTickets: string[] | null = null;
+  let finalRunPending = false;
+  if (rec.status === "finishing") {
+    const events = await store.readEvents(rec.id);
+    finalRunPending = finalRunMissing(events);
+    const fixed = fixedBugIds(rec, c, events);
+    fixedTickets = rec.bugIds.flatMap((b, i) => (fixed.includes(b) ? [`T${i + 1}`] : []));
+  }
   return {
     id: rec.id,
     challengeId: c.id,
@@ -199,18 +221,9 @@ export async function viewAttempt({ sandbox, store }: Deps, rec: AttemptRecord, 
     bugCount: rec.bugIds.length,
     task: taskText(c),
     tickets: rec.bugIds.map((b, i) => ({ id: `T${i + 1}`, text: loadBug(c, b).ticket })),
+    timeLimitMin: c.timeLimitMin,
+    outcome: rec.status === "ended" ? (rec.outcome ?? "finished") : null,
+    fixedTickets,
+    finalRunPending,
   };
-}
-
-export async function endAttempt(deps: Deps, rec: AttemptRecord): Promise<AttemptRecord> {
-  const { sandbox, store } = deps;
-  await deps.onAttemptEnd?.(rec.id);
-  await sandbox.stop(rec.id);
-  if (rec.status === "ended") return rec;
-  const ended = await store.update(rec.id, { status: "ended", endedAt: new Date().toISOString() });
-  await logEvent(store, rec.id, "attempt-end", {
-    finalScore: ended.lastScore,
-    changedFiles: await changedManifest(store, rec.id).catch(() => []),
-  });
-  return ended;
 }

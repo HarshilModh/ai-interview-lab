@@ -3,6 +3,7 @@
   "title": "Movie Watchlist & Recommendations",
   "stack": "Express + TypeScript + Jest (SQLite)",
   "mode": "bugfix",
+  "timeLimitMin": 60,
   "testCmd": "node_modules/.bin/jest --ci --json --outputFile=/out/jest.json --cacheDirectory=/tmp/jest-cache",
   "reportParser": "jest-json",
   "reportFile": "jest.json",

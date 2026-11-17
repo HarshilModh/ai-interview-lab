@@ -55,6 +55,10 @@ export function TaskPanel({ attempt }: { attempt: Attempt }) {
         </button>
       </div>
       <div className="task-body">
+        <p className="time-limit">
+          Nominal time limit: <strong>{attempt.timeLimitMin} minutes</strong>. There is no countdown; it is used to place the time-management
+          marks in your report.
+        </p>
         <Markdown text={attempt.task} />
         <h3>Tickets</h3>
         <ol className="tickets">

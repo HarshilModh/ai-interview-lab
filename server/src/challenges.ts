@@ -23,6 +23,8 @@ export interface Challenge {
   title: string;
   stack: string;
   mode: "bugfix";
+  /** Nominal time limit in minutes. Only used to place the time-management marks. */
+  timeLimitMin: number;
   testCmd: string;
   reportParser: "jest-json";
   reportFile: string;
@@ -59,7 +61,8 @@ export function loadChallenge(id: string): Challenge | null {
   const file = path.join(dir, "challenge.json");
   if (!fs.existsSync(file)) return null;
   const raw = JSON.parse(fs.readFileSync(file, "utf8"));
-  return { ...raw, protected: Array.isArray(raw.protected) ? raw.protected : [], id, dir };
+  const timeLimitMin = Number.isFinite(raw.timeLimitMin) && raw.timeLimitMin > 0 ? raw.timeLimitMin : 60;
+  return { ...raw, timeLimitMin, protected: Array.isArray(raw.protected) ? raw.protected : [], id, dir };
 }
 
 export function toPublic(c: Challenge): PublicChallenge {

@@ -249,30 +249,32 @@ Each stage has its own task text and test file. The next stage unlocks when the 
 
 Every event has an ID and a timestamp and is appended to `meta/events.jsonl`:
 
-`attempt-start`, `file-open`, `file-save` (with snapshot hash), `paste` (with matched AI code block, if any), `prompt`, `reply`, `planted-flaw`, `test-run` (with per-test results), `run-cmd`, `terminal-cmd`, `stage-unlock`, `explain-submit`, `finish`.
+`attempt-start`, `file-open`, `file-save` (with snapshot hash), `paste` (with matched AI code block, if any), `prompt`, `reply`, `planted-flaw`, `test-run` (with per-test results), `run-cmd`, `terminal-cmd`, `stage-unlock`, `finish`, `explain-submit`, `abandon`, `report`, `attempt-end`.
 
 Terminal commands are captured with a shell prompt hook that writes each command to a pipe the server reads; the raw terminal transcript is also kept.
 
 ### Explain step
 
-When the template enables it, Finish first asks for one or two sentences per fixed bug: what was wrong and why the fix is right. This replaces "communication", which cannot be judged from a silent session.
+Finish freezes the attempt, removes its sandbox and terminals and runs the tests one last time, so a fix that was never run is still counted. It then asks for one or two sentences (up to 600 characters) per fixed bug: what was wrong and why the fix is right. The step can be skipped, and nothing is asked when no bug is fixed. This replaces "communication", which cannot be judged from a silent session. Abandon ends the attempt at once with no final run or explain step, and the report says so. Answers (bug locations, kinds, fixes) are shown only in the report of an ended attempt; during the explain step the browser learns only which tickets are fixed.
 
 ### Scorecard
 
-Each area gets 1–4 from fixed thresholds over the signals. The same session always gets the same scores.
+Each area gets 1–4 from fixed thresholds over the signals. The same session always gets the same scores. Rules version 1 (milestone 3) scores five areas; the rest are shown as not scored, with the reason, and never affect the band.
 
-| Area | Signals |
-|---|---|
-| Reproduce before fixing | Tests or app run before the first edit; time to first test run |
-| Task breakdown | Bugs tackled one at a time; time per bug; order against ticket difficulty |
-| Prompt quality | Prompts naming a file, symbol, test or error text; broad "fix everything" prompts; budget used |
-| Checking the AI | Time from reply to paste; test run after each paste; planted flaws caught or shipped; pasted code later reverted |
-| Testing discipline | Share of edit batches followed by a test run; regressions introduced and whether they were fixed |
-| Code quality | Diff size against the minimal fix; unrelated edits; protected files touched |
-| Time management | Bugs fixed by the 20, 40 and 60 minute marks; longest stall |
-| Explanation | Explain-step answers compared with each bug's fix explanation (LLM-judged, the one exception to fixed rules) |
+| Area | Signals | Rules version 1 | Status |
+|---|---|---|---|
+| Reproduce before fixing | Tests or app run before the first edit; time to first test run | 4: tests run before any change. 3: first run after 1 or 2 changed files. 2: after 3 or more. 1: no run before Finish. A terminal command that runs the tests or calls the service counts as a run | Scored |
+| Task breakdown | Bugs tackled one at a time; time per bug | By the most bugs newly fixed in one run: 1 gives 4, 2 gives 3, 3 gives 2, 4 or more (or nothing fixed) gives 1. The run at Finish counts | Scored |
+| Prompt quality | Prompts naming a file, symbol, test or error text; broad "fix everything" prompts; budget used | Not designed yet | Waits for the assistant (milestone 4) |
+| Checking the AI | Time from reply to paste; test run after each paste; planted flaws caught or shipped; pasted code later reverted | Not designed yet | Waits for the assistant (milestone 4) |
+| Testing discipline | Saves between test runs; regressions introduced and whether they were fixed | Median saves between runs: at most 2 gives 4, at most 4 gives 3, at most 8 gives 2, more (or fewer than 2 runs) gives 1. Capped at 2 while a regression remains at the end | Scored |
+| Code quality | Diff size against the minimal fix; unrelated edits; protected files touched | Changed lines against the patches of the bugs fixed: at most 2 times gives 4, 4 times gives 3, 8 times gives 2, more gives 1. Minus 1 for files no bug touches, minus 1 for protected files changed (floor 1) | Scored |
+| Time management | Bugs fixed by the thirds of the time limit; longest stall | With n bugs and the challenge's time limit: 4 needs n/3 fixed by one third and 2n/3 by two thirds; 3 needs n/6 and n/2; 2 needs n/6 by two thirds; otherwise 1 (counts rounded up). Minus 1 for a stall longer than a quarter of the limit | Scored |
+| Explanation | Explain-step answers compared with each bug's fix explanation (LLM-judged, the one exception to fixed rules) | Answers are stored and shown beside each fix | Waits for the judge (milestone 4 or 7) |
 
-The report shows the score, the scorecard, a readiness band (*on track*, *borderline*, *needs work*) derived from both, which bugs were found and missed with their fixes, and the three changes that would help most. It makes no hire or no-hire claim.
+Areas that need history the log lacks are also not scored: an attempt upgraded from the earlier layout has no early events (reproduce, breakdown, discipline and time are not scored), and a log with no test results cannot say which bugs were fixed (code quality is not scored and the tickets are shown as not known). The challenge declares `timeLimitMin`; it only places the time-management marks and there is no countdown until milestone 6.
+
+The report shows the score, the scorecard with the rule and measured values behind each score, a readiness band, which bugs were found and missed with where they were and their fixes, and up to three suggestions. It makes no hire or no-hire claim. Band: *on track* when at least two thirds of the bugs are fixed and the scored areas average 3 or more; *needs work* when at most one third are fixed or the average is below 2; otherwise *borderline*. Suggestions are the lowest scored areas (ties in a fixed order), each filled from a fixed template with the measured value; an area scoring 4 gives none. The report is saved as `meta/report.json` and `meta/report.md` and is a pure function of the stored events, final files and results.
 
 ### Narrative
 
@@ -361,10 +363,11 @@ Resolved on 2026-11-11 (`docs/findings/DECISIONS.md`):
 - In a fallible round with rate 1.0, the reply contains a flaw, the trailer is not visible in the chat, and a `planted-flaw` event is logged.
 
 **Grading**
-- Finishing the same recorded session twice gives identical scores.
-- A session that pastes a planted flaw and never runs tests scores 1 on "Checking the AI".
-- The report lists found and missed bugs, and `report.md` exists.
-- Clicking a feedback item opens the replay at the right event.
+- Generating the report twice for the same stored attempt gives identical signals, scores, band and suggestions (only `generatedAt` differs). Covered by tests in milestone 3.
+- Fix two bugs with a test run after each and finish: the report shows 4 for reproduce, breakdown and discipline, lists the two tickets as fixed and the rest as missed, and `report.md` exists. A careless session (no run before Finish, a large unrelated edit, a regression left) scores low and the suggestions cite those facts. Covered by tests and a browser check in milestone 3.
+- Before the end, no response names a bug's file, kind or fix. Covered by tests in milestone 3.
+- A session that pastes a planted flaw and never runs tests scores 1 on "Checking the AI". Waits for the assistant (milestone 4).
+- Clicking a feedback item opens the replay at the right event. Waits for the replay (milestone 7).
 
 **Import**
 - Import a small open-source backend, inject 4 bugs, and confirm exactly the targeted tests fail.

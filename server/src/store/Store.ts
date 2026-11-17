@@ -12,10 +12,15 @@ export interface AttemptRecord {
   bugIds: string[];
   /** Hidden from the candidate: full names of the tests the bugs break. */
   targetTests: string[];
-  status: "active" | "ended";
+  /** active: working. finishing: frozen, waiting for explanations. ended: report exists. */
+  status: "active" | "finishing" | "ended";
   createdAt: string;
   endedAt: string | null;
   lastScore: Score | null;
+  /** Which bug each target test belongs to. Absent on attempts made before reports existed. */
+  bugTests?: Record<string, string[]>;
+  /** How the attempt ended. Set when it ends. */
+  outcome?: "finished" | "abandoned";
 }
 
 /** One entry in an attempt's session log. */
@@ -45,4 +50,8 @@ export interface Store {
   /** Store content addressed by its hash; returns the hash. Identical content is stored once. */
   putSnapshot(id: string, content: string | Buffer): Promise<string>;
   getSnapshot(id: string, hash: string): Promise<Buffer | null>;
+
+  /** Save the report of an ended attempt: machine-readable and readable forms. */
+  putReport(id: string, report: unknown, markdown: string): Promise<void>;
+  getReport(id: string): Promise<unknown | null>;
 }

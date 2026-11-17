@@ -1,9 +1,10 @@
 import express, { type NextFunction, type Request, type Response } from "express";
 import {
-  endAttempt, logEvent, requireActive, requireAttempt, startAttempt, viewAttempt, workspaceDir, type Deps,
+  logEvent, requireActive, requireAttempt, startAttempt, viewAttempt, workspaceDir, type Deps,
 } from "./attempts.js";
 import { listChallenges, toPublic } from "./challenges.js";
 import { HttpError } from "./errors.js";
+import { abandonAttempt, finishAttempt, reportFor, resumeFinalRun, submitExplanations } from "./finish.js";
 import { getHealth } from "./health.js";
 import { isRunning, runTests } from "./runner.js";
 import { readTree, readWorkspaceFile, resolveInside, writeWorkspaceFile } from "./workspace.js";
@@ -23,6 +24,26 @@ function allowClientEvent(attemptId: string): boolean {
     return true;
   }
   return ++w.count <= 30;
+}
+
+/** Server-sent events written lazily, so an error before the first event can still be a normal JSON error. */
+function sseWriter(res: Response) {
+  let open = false;
+  return {
+    opened: () => open,
+    send(event: string, data: unknown) {
+      if (!open) {
+        res.writeHead(200, {
+          "Content-Type": "text/event-stream",
+          "Cache-Control": "no-cache, no-transform",
+          Connection: "keep-alive",
+          "X-Accel-Buffering": "no",
+        });
+        open = true;
+      }
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    },
+  };
 }
 
 export const LOCAL_HOSTS = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/;
@@ -58,13 +79,43 @@ export function createApp(deps: Deps) {
 
   app.get("/api/attempts/:id", wrap(async (req, res) => {
     const { rec, challenge } = await requireAttempt(deps.store, req.params.id);
+    // A final run interrupted by a restart is completed here, in the background.
+    if (rec.status === "finishing") resumeFinalRun(deps, rec, challenge, await deps.store.readEvents(rec.id));
     res.json({ ...(await viewAttempt(deps, rec, challenge)), running: isRunning(rec.id) });
   }));
 
+  // Abandon: end without a final run or explanations.
   app.delete("/api/attempts/:id", wrap(async (req, res) => {
     const { rec, challenge } = await requireAttempt(deps.store, req.params.id);
-    const ended = await endAttempt(deps, rec);
+    const ended = await abandonAttempt(deps, rec, challenge);
     res.json(await viewAttempt(deps, ended, challenge));
+  }));
+
+  // Finish: server-sent events for the final run, like test-runs.
+  app.post("/api/attempts/:id/finish", wrap(async (req, res) => {
+    const { rec, challenge } = await requireAttempt(deps.store, req.params.id);
+    const { send, opened } = sseWriter(res);
+    try {
+      await finishAttempt(deps, rec, challenge, (e) => {
+        if (e.type === "output") send("output", { chunk: e.chunk });
+        else send("result", e);
+      });
+    } catch (e) {
+      if (!opened()) throw e;
+      send("error", { message: e instanceof HttpError ? e.message : "the final test run failed unexpectedly" });
+    }
+    res.end();
+  }));
+
+  app.post("/api/attempts/:id/explanations", wrap(async (req, res) => {
+    const { rec, challenge } = await requireAttempt(deps.store, req.params.id);
+    const ended = await submitExplanations(deps, rec, challenge, req.body);
+    res.json(await viewAttempt(deps, ended, challenge));
+  }));
+
+  app.get("/api/attempts/:id/report", wrap(async (req, res) => {
+    const { rec, challenge } = await requireAttempt(deps.store, req.params.id);
+    res.json(await reportFor(deps, rec, challenge));
   }));
 
   app.get("/api/attempts/:id/tree", wrap(async (req, res) => {
@@ -127,26 +178,14 @@ export function createApp(deps: Deps) {
     const { rec, challenge } = await requireAttempt(deps.store, req.params.id);
     requireActive(rec);
     if (isRunning(rec.id)) throw new HttpError(409, "a test run is already in progress");
-    let open = false;
-    const send = (event: string, data: unknown) => {
-      if (!open) {
-        res.writeHead(200, {
-          "Content-Type": "text/event-stream",
-          "Cache-Control": "no-cache, no-transform",
-          Connection: "keep-alive",
-          "X-Accel-Buffering": "no",
-        });
-        open = true;
-      }
-      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-    };
+    const { send, opened } = sseWriter(res);
     try {
       await runTests(deps, rec, challenge, (e) => {
         if (e.type === "output") send("output", { chunk: e.chunk });
         else send("result", e);
       });
     } catch (e) {
-      if (!open) throw e;
+      if (!opened()) throw e;
       send("error", { message: e instanceof HttpError ? e.message : "the test run failed unexpectedly" });
     }
     res.end();

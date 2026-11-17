@@ -10,15 +10,17 @@ interface Props {
   theme: ThemeName;
   onToggleTheme: () => void;
   onRun: () => void;
-  onEnd: () => void;
+  onFinish: () => void;
   onBack: () => void;
 }
 
-export function TopBar({ attempt, engineUp, running, theme, onToggleTheme, onRun, onEnd, onBack }: Props) {
+export function TopBar({ attempt, engineUp, running, theme, onToggleTheme, onRun, onFinish, onBack }: Props) {
   const ended = attempt.status === "ended";
+  const finishing = attempt.status === "finishing";
+  const frozen = ended || finishing;
   const score = attempt.score;
-  const sandboxUp = !ended && engineUp && attempt.sandbox === "running";
-  const sandboxLabel = ended ? "Sandbox removed" : sandboxUp ? "Sandbox running" : "Sandbox not running";
+  const sandboxUp = !frozen && engineUp && attempt.sandbox === "running";
+  const sandboxLabel = frozen ? "Sandbox removed" : sandboxUp ? "Sandbox running" : "Sandbox not running";
   const total = score?.total ?? attempt.bugCount;
   const passed = score?.passed ?? 0;
   return (
@@ -32,7 +34,7 @@ export function TopBar({ attempt, engineUp, running, theme, onToggleTheme, onRun
       </div>
       <div className="topbar-right">
         <span className="status" title={sandboxLabel}>
-          <span className={`dot ${sandboxUp ? "ok" : ended ? "off" : "bad"}`} aria-hidden />
+          <span className={`dot ${sandboxUp ? "ok" : frozen ? "off" : "bad"}`} aria-hidden />
           <span className="status-label">{sandboxLabel}</span>
         </span>
         {score && score.regressions.length > 0 && (
@@ -41,7 +43,7 @@ export function TopBar({ attempt, engineUp, running, theme, onToggleTheme, onRun
           </span>
         )}
         <span className="score" data-testid="score">
-          <span>{ended ? "Final score" : "Score"}</span>
+          <span>{frozen ? "Final score" : "Score"}</span>
           <span className="score-segs" aria-hidden="true">
             {Array.from({ length: total }, (_, i) => (
               <span key={i} className={i < passed ? "on" : ""} />
@@ -54,13 +56,15 @@ export function TopBar({ attempt, engineUp, running, theme, onToggleTheme, onRun
         <ThemeToggle theme={theme} onToggle={onToggleTheme} />
         {ended ? (
           <button onClick={onBack}>Back to challenges</button>
+        ) : finishing ? (
+          <span className="muted">Explain step</span>
         ) : (
           <>
             <button className="primary" onClick={onRun} disabled={running || !engineUp}>
               {running ? "Running…" : "Run tests"}
             </button>
-            <button onClick={onEnd} disabled={running}>
-              End attempt
+            <button onClick={onFinish} disabled={running || !engineUp}>
+              Finish
             </button>
           </>
         )}

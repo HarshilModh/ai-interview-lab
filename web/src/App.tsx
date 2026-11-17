@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, ApiError, type Attempt, type Health, type RunResult, type TreeNode } from "./api";
+import { api, ApiError, type Attempt, type Health, type Report as ReportData, type RunResult, type TreeNode } from "./api";
 import { BlockingNotice } from "./components/BlockingNotice";
 import { BottomPanel } from "./components/BottomPanel";
 import { ChallengePicker } from "./components/ChallengePicker";
 import { EditorTabs, type Buffer } from "./components/EditorTabs";
+import { ExplainStep } from "./components/ExplainStep";
 import { FileTree } from "./components/FileTree";
+import { Report } from "./components/Report";
 import { TaskPanel } from "./components/TaskPanel";
 import { TopBar } from "./components/TopBar";
 import { monaco } from "./monaco";
@@ -34,6 +36,12 @@ export function App() {
   const [result, setResult] = useState<RunResult | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
   const [confirmEnd, setConfirmEnd] = useState(false);
+  const [report, setReport] = useState<ReportData | null>(null);
+  const [reportError, setReportError] = useState<string | null>(null);
+  /** An ended attempt shows its report; this switches to browsing its files. */
+  const [browsingFiles, setBrowsingFiles] = useState(false);
+  const [explainBusy, setExplainBusy] = useState(false);
+  const [explainError, setExplainError] = useState<string | null>(null);
   const [showTestsSignal, setShowTestsSignal] = useState(0);
   /** A save that was refused because the file changed on disk, waiting for the candidate's choice. */
   const [conflict, setConflict] = useState<{ path: string; message: string } | null>(null);
@@ -78,6 +86,10 @@ export function App() {
     setRunError(null);
     setNotice(null);
     setConflict(null);
+    setReport(null);
+    setReportError(null);
+    setBrowsingFiles(false);
+    setExplainError(null);
     if (!attemptId) return;
     let stale = false;
     Promise.all([api.attempt(attemptId), api.tree(attemptId)]).then(
@@ -106,6 +118,29 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engineUp]);
 
+  // While finishing, a final run that a server restart interrupted completes on its own; keep looking.
+  const status = attempt?.status;
+  const pendingFinal = status === "finishing" && attempt?.finalRunPending && !running;
+  useEffect(() => {
+    if (!attemptId || !pendingFinal) return;
+    const t = setInterval(() => api.attempt(attemptId).then(setAttempt, () => {}), 2000);
+    return () => clearInterval(t);
+  }, [attemptId, pendingFinal]);
+
+  // The report exists once the attempt has ended.
+  useEffect(() => {
+    if (!attemptId || status !== "ended") return;
+    let stale = false;
+    setReportError(null);
+    api.report(attemptId).then(
+      (r) => !stale && setReport(r),
+      (e: ApiError) => !stale && setReportError(e.message),
+    );
+    return () => {
+      stale = true;
+    };
+  }, [attemptId, status]);
+
   const dirty = useMemo(
     () => new Set(Object.entries(buffers).filter(([, b]) => b.current !== b.saved).map(([p]) => p)),
     [buffers],
@@ -120,6 +155,8 @@ export function App() {
   }, [dirty]);
 
   const ended = attempt?.status === "ended";
+  /** Finishing or ended: files are read-only. */
+  const frozen = !!attempt && attempt.status !== "active";
 
   const openFile = useCallback(
     async (path: string) => {
@@ -247,8 +284,8 @@ export function App() {
   };
 
   const saveActive = useCallback(() => {
-    if (activePath && !ended) void save([activePath]);
-  }, [activePath, ended, save]);
+    if (activePath && !frozen) void save([activePath]);
+  }, [activePath, frozen, save]);
 
   // Ctrl/Cmd+S outside the editor too, and never the browser's "save page".
   // Not while typing in the terminal, where Ctrl+S belongs to the shell.
@@ -298,14 +335,57 @@ export function App() {
     }
   };
 
-  const endAttempt = async () => {
+  /** Finish: save what is open, then freeze, run the tests one last time and move to the explain step or the report. */
+  const finishAttempt = async () => {
+    if (!attemptId || running) return;
+    setConfirmEnd(false);
+    setRunError(null);
+    setShowTestsSignal((n) => n + 1);
+    if (!(await save([...dirty]))) {
+      setNotice("The attempt was not finished because a file could not be saved.");
+      return;
+    }
+    setRunning(true);
+    setOutput("");
+    try {
+      const r = await api.finish(attemptId, (chunk) => setOutput((o) => o + chunk));
+      setResult(r);
+    } catch (e: any) {
+      setRunError(e.message);
+    } finally {
+      setRunning(false);
+    }
+    // The server decides what comes next: the explain step, or the report when nothing was fixed.
+    try {
+      setAttempt(await api.attempt(attemptId));
+      setTree(await api.tree(attemptId));
+    } catch (e: any) {
+      setNotice(e.message);
+    }
+  };
+
+  /** Abandon: end at once, with no final run or explain step. */
+  const abandonAttempt = async () => {
     if (!attemptId) return;
     setConfirmEnd(false);
     await save([...dirty]);
     try {
-      setAttempt(await api.endAttempt(attemptId));
+      setAttempt(await api.abandonAttempt(attemptId));
     } catch (e: any) {
       setNotice(e.message);
+    }
+  };
+
+  const explain = async (body: { answers: Record<string, string> } | { skip: true }) => {
+    if (!attemptId) return;
+    setExplainBusy(true);
+    setExplainError(null);
+    try {
+      setAttempt(await api.explain(attemptId, body));
+    } catch (e: any) {
+      setExplainError(e.message);
+    } finally {
+      setExplainBusy(false);
     }
   };
 
@@ -343,14 +423,20 @@ export function App() {
         engineUp={engineUp}
         running={running}
         onRun={runTests}
-        onEnd={() => setConfirmEnd(true)}
+        onFinish={() => setConfirmEnd(true)}
         onBack={() => (window.location.hash = "")}
       />
-      {ended && (
+      {ended && browsingFiles && (
         <div className="ended-banner">
           This attempt has ended. Final score: {attempt.score ? `${attempt.score.passed} of ${attempt.score.total}` : "no scored run"}. Files are
-          read-only.
+          read-only.{" "}
+          <button className="small" onClick={() => setBrowsingFiles(false)}>
+            Back to the report
+          </button>
         </div>
+      )}
+      {attempt.status === "finishing" && !attempt.finalRunPending && !running && (
+        <div className="ended-banner">The attempt is finished and the files are read-only. Explain your fixes in the panel on the right.</div>
       )}
       {healthError && !ended && (
         <div className="warn-banner" role="status">
@@ -365,12 +451,23 @@ export function App() {
           </button>
         </div>
       )}
+      {ended && !browsingFiles ? (
+        reportError ? (
+          <div className="error-banner" role="alert">
+            {reportError}
+          </div>
+        ) : report ? (
+          <Report report={report} onFiles={() => setBrowsingFiles(true)} onBack={() => (window.location.hash = "")} />
+        ) : (
+          <div className="empty">Preparing your report…</div>
+        )
+      ) : (
       <div className="workarea">
         <FileTree
           tree={tree}
           activePath={activePath}
           dirty={dirty}
-          readOnly={!!ended}
+          readOnly={frozen}
           onOpen={openFile}
           onCreate={createFile}
           onRefresh={() => void refreshFromDisk()}
@@ -381,7 +478,7 @@ export function App() {
             tabs={tabs}
             activePath={activePath}
             buffers={buffers}
-            readOnly={!!ended}
+            readOnly={frozen}
             onSelect={setActivePath}
             onClose={closeTab}
             onChange={(path, value) => setBuffers((b) => (b[path] ? { ...b, [path]: { ...b[path], current: value } } : b))}
@@ -391,7 +488,7 @@ export function App() {
           />
           <BottomPanel
             attemptId={attempt.id}
-            ended={!!ended}
+            ended={frozen}
             running={running}
             output={output}
             result={result}
@@ -401,8 +498,19 @@ export function App() {
             theme={theme}
           />
         </div>
-        <TaskPanel attempt={attempt} />
+        {attempt.status === "finishing" ? (
+          <ExplainStep
+            attempt={attempt}
+            busy={explainBusy}
+            error={explainError}
+            onSubmit={(answers) => void explain({ answers })}
+            onSkip={() => void explain({ skip: true })}
+          />
+        ) : (
+          <TaskPanel attempt={attempt} />
+        )}
       </div>
+      )}
       {conflict && (
         <div className="blocking" role="dialog" aria-label="File changed on disk">
           <div className="blocking-card">
@@ -422,14 +530,23 @@ export function App() {
         </div>
       )}
       {confirmEnd && (
-        <div className="blocking" role="dialog" aria-label="End attempt">
+        <div className="blocking" role="dialog" aria-label="Finish attempt">
           <div className="blocking-card">
-            <h2>End this attempt?</h2>
-            <p>The sandbox and its terminals are removed and the files become read-only. Your score stays as it is now; run the tests first if you have unscored changes.</p>
+            <h2>Finish this attempt?</h2>
+            <p>
+              <strong>Finish</strong> saves your open files, removes the sandbox and terminals, runs the tests one last time (unscored changes
+              count), then asks you to explain your fixes and shows your report.
+            </p>
+            <p>
+              <strong>Abandon</strong> ends the attempt now, with no final run and no explanation. The report will say it was abandoned.
+            </p>
             <div className="row">
               <button onClick={() => setConfirmEnd(false)}>Keep working</button>
-              <button className="danger" onClick={endAttempt}>
-                End attempt
+              <button className="danger" onClick={abandonAttempt}>
+                Abandon
+              </button>
+              <button className="primary" onClick={finishAttempt}>
+                Finish
               </button>
             </div>
           </div>
@@ -437,7 +554,7 @@ export function App() {
       )}
       {/* Docker down or setup missing blocks everything. An unreachable server does not:
           the candidate can keep typing, and saving resumes when it is back. */}
-      {blocked && !ended && !healthError && <BlockingNotice health={health} error={null} />}
+      {blocked && !frozen && !healthError && <BlockingNotice health={health} error={null} />}
     </div>
   );
 }

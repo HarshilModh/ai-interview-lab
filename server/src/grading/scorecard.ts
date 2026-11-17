@@ -1,0 +1,255 @@
+import type { Signals } from "./signals.js";
+
+export const RULES_VERSION = 1;
+
+export type AreaKey = "reproduce" | "breakdown" | "discipline" | "quality" | "time" | "prompts" | "checking" | "explanation";
+
+export interface Area {
+  key: AreaKey;
+  label: string;
+  /** 1 to 4, or null when the area is not scored. */
+  score: 1 | 2 | 3 | 4 | null;
+  /** The threshold that produced the score, or why nothing was scored. */
+  rule: string;
+  /** The measured values that decided it. */
+  evidence: string;
+  /** Present when the area is not scored. */
+  reason?: string;
+}
+
+export type Band = "on track" | "borderline" | "needs work";
+
+export interface Suggestion {
+  area: AreaKey;
+  text: string;
+}
+
+export interface Scorecard {
+  rulesVersion: number;
+  areas: Area[];
+  band: Band;
+  bandRule: string;
+  suggestions: Suggestion[];
+}
+
+type Score = 1 | 2 | 3 | 4;
+const clamp = (n: number): Score => Math.max(1, Math.min(4, n)) as Score;
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const num = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+
+const INCOMPLETE = "the session log starts partway through the attempt, so the history this area needs is missing";
+const NO_BUG_DATA = "the bug definitions for this attempt are no longer available";
+const NO_RESULTS = "the log holds no test results, so which bugs were fixed is not known";
+
+function notScored(key: AreaKey, label: string, reason: string): Area {
+  return { key, label, score: null, rule: "Not scored", evidence: "", reason };
+}
+
+function reproduce(s: Signals): Area {
+  const label = "Reproduce before fixing";
+  if (!s.logComplete) return notScored("reproduce", label, INCOMPLETE);
+  if (!s.firstRun) return { key: "reproduce", label, score: 1, rule: "1: no test run before Finish", evidence: "Tests were not run before you finished." };
+  const n = s.changesBeforeFirstRun;
+  const where = `${s.firstRun.kind === "terminal" ? "first run from the terminal" : "first test run"} at ${num(s.firstRun.minutes)} min`;
+  if (n === 0) return { key: "reproduce", label, score: 4, rule: "4: tests run before any change", evidence: `${where}, before any change.` };
+  if (n <= 2) return { key: "reproduce", label, score: 3, rule: "3: first run after 1 or 2 changes", evidence: `${where}, after ${plural(n, "changed file")}.` };
+  return { key: "reproduce", label, score: 2, rule: "2: first run after 3 or more changes", evidence: `${where}, after ${plural(n, "changed file")}.` };
+}
+
+function breakdown(s: Signals): Area {
+  const label = "Task breakdown";
+  if (!s.logComplete) return notScored("breakdown", label, INCOMPLETE);
+  if (!s.perBugAvailable) return notScored("breakdown", label, NO_BUG_DATA);
+  const m = s.maxFixedInOneRun;
+  const runs = `bugs newly fixed per run: ${s.fixedPerRun.length ? s.fixedPerRun.join(", ") : "none run"}`;
+  if (s.fixedBugs.length === 0 || m === 0) return { key: "breakdown", label, score: 1, rule: "1: nothing fixed", evidence: `No bug was fixed (${runs}).` };
+  if (m === 1) return { key: "breakdown", label, score: 4, rule: "4: no run fixed more than 1 bug", evidence: `${runs}.` };
+  if (m === 2) return { key: "breakdown", label, score: 3, rule: "3: the most fixed in one run was 2", evidence: `${runs}.` };
+  if (m === 3) return { key: "breakdown", label, score: 2, rule: "2: the most fixed in one run was 3", evidence: `${runs}.` };
+  return { key: "breakdown", label, score: 1, rule: "1: 4 or more bugs fixed in one run", evidence: `${runs}.` };
+}
+
+function discipline(s: Signals): Area {
+  const label = "Testing discipline";
+  if (!s.logComplete) return notScored("discipline", label, INCOMPLETE);
+  const evidenceBase = `${plural(s.runs, "run")}, median ${s.savesBetweenRuns === null ? "n/a" : num(s.savesBetweenRuns)} saves between runs`;
+  let score: Score;
+  let rule: string;
+  if (s.runs < 2 || s.savesBetweenRuns === null) {
+    score = 1;
+    rule = "1: fewer than 2 test runs";
+  } else if (s.savesBetweenRuns <= 2) {
+    score = 4;
+    rule = "4: median of at most 2 saves between runs";
+  } else if (s.savesBetweenRuns <= 4) {
+    score = 3;
+    rule = "3: median of at most 4 saves between runs";
+  } else if (s.savesBetweenRuns <= 8) {
+    score = 2;
+    rule = "2: median of at most 8 saves between runs";
+  } else {
+    score = 1;
+    rule = "1: median of more than 8 saves between runs";
+  }
+  let evidence = `${evidenceBase}.`;
+  if (s.regressionsAtEnd > 0 && score > 2) {
+    score = 2;
+    rule += "; capped at 2 because a regression was left at the end";
+  }
+  if (s.regressionsAtEnd > 0) evidence += ` ${plural(s.regressionsAtEnd, "regression")} left at the end.`;
+  else if (s.regressionsIntroduced > 0) evidence += ` ${plural(s.regressionsIntroduced, "regression")} introduced and fixed later.`;
+  return { key: "discipline", label, score, rule, evidence };
+}
+
+function quality(s: Signals): Area {
+  const label = "Code quality";
+  if (!s.perBugAvailable) return notScored("quality", label, NO_BUG_DATA);
+  if (!s.fixedKnown) return notScored("quality", label, NO_RESULTS);
+  if (s.fixedBugs.length === 0 || s.minimalFixLines === 0) {
+    return { key: "quality", label, score: 1, rule: "1: nothing fixed", evidence: `No bug was fixed; ${plural(s.changedLines, "line")} changed.` };
+  }
+  const ratio = s.changedLines / s.minimalFixLines;
+  const r = Math.round(ratio * 10) / 10;
+  let score: Score;
+  let rule: string;
+  if (ratio <= 2) {
+    score = 4;
+    rule = "4: changed lines at most 2 times the minimal fix";
+  } else if (ratio <= 4) {
+    score = 3;
+    rule = "3: changed lines at most 4 times the minimal fix";
+  } else if (ratio <= 8) {
+    score = 2;
+    rule = "2: changed lines at most 8 times the minimal fix";
+  } else {
+    score = 1;
+    rule = "1: changed lines more than 8 times the minimal fix";
+  }
+  let evidence = `${s.changedLines} lines changed against about ${s.minimalFixLines} for the fixes you made (${num(r)}x).`;
+  if (s.unrelatedFiles.length > 0) {
+    score = clamp(score - 1);
+    rule += "; minus 1 for files no fix needed";
+    evidence += ` Files no fix needed: ${s.unrelatedFiles.join(", ")}.`;
+  }
+  if (s.protectedTouched.length > 0) {
+    score = clamp(score - 1);
+    rule += "; minus 1 for changing protected files";
+    evidence += ` Protected files changed: ${s.protectedTouched.join(", ")}.`;
+  }
+  return { key: "quality", label, score, rule, evidence };
+}
+
+function time(s: Signals): Area {
+  const label = "Time management";
+  if (!s.logComplete) return notScored("time", label, INCOMPLETE);
+  if (!s.perBugAvailable) return notScored("time", label, NO_BUG_DATA);
+  const n = s.bugCount;
+  const [m1, m2] = s.marksMinutes;
+  const [f1, f2] = s.fixedByMark;
+  const c = Math.ceil;
+  let score: Score;
+  let rule: string;
+  if (f1 >= c(n / 3) && f2 >= c((2 * n) / 3)) {
+    score = 4;
+    rule = `4: ${c(n / 3)} fixed by ${num(m1)} min and ${c((2 * n) / 3)} by ${num(m2)} min`;
+  } else if (f1 >= c(n / 6) && f2 >= c(n / 2)) {
+    score = 3;
+    rule = `3: ${c(n / 6)} fixed by ${num(m1)} min and ${c(n / 2)} by ${num(m2)} min`;
+  } else if (f2 >= c(n / 6)) {
+    score = 2;
+    rule = `2: ${c(n / 6)} fixed by ${num(m2)} min`;
+  } else {
+    score = 1;
+    rule = `1: none fixed by ${num(m2)} min`;
+  }
+  let evidence = `Fixed ${f1} by ${num(m1)} min and ${f2} by ${num(m2)} min of ${s.timeLimitMin}; finished at ${num(s.totalMinutes)} min.`;
+  if (s.longestStallMinutes > s.timeLimitMin / 4) {
+    score = clamp(score - 1);
+    rule += `; minus 1 for a stall longer than a quarter of the time limit`;
+    evidence += ` Longest gap without activity: ${num(s.longestStallMinutes)} min.`;
+  }
+  return { key: "time", label, score, rule, evidence };
+}
+
+/** Rules version 1: every area is a fixed threshold over the signals. */
+export function buildAreas(s: Signals): Area[] {
+  return [
+    reproduce(s),
+    breakdown(s),
+    discipline(s),
+    quality(s),
+    time(s),
+    notScored("prompts", "Prompt quality", "no assistant in this round"),
+    notScored("checking", "Checking the AI", "no assistant in this round"),
+    notScored("explanation", "Explanation", "explanations are recorded and will be graded when a judge is available"),
+  ];
+}
+
+export function bandFor(fixed: number, bugCount: number, areas: Area[]): { band: Band; rule: string } {
+  const scored = areas.filter((a) => a.score !== null).map((a) => a.score as number);
+  const fraction = bugCount === 0 ? 0 : fixed / bugCount;
+  const mean = scored.length ? scored.reduce((a, b) => a + b, 0) / scored.length : null;
+  const facts = `${fixed} of ${bugCount} bugs fixed${mean === null ? "" : `, scored areas average ${num(Math.round(mean * 10) / 10)}`}`;
+  if (fraction >= 2 / 3 && (mean === null || mean >= 3)) return { band: "on track", rule: `On track: at least two thirds fixed and an average of 3 or more (${facts}).` };
+  if (fraction <= 1 / 3 || (mean !== null && mean < 2)) return { band: "needs work", rule: `Needs work: at most one third fixed, or an average below 2 (${facts}).` };
+  return { band: "borderline", rule: `Borderline: between the other two bands (${facts}).` };
+}
+
+const ORDER: AreaKey[] = ["reproduce", "discipline", "breakdown", "quality", "time"];
+
+function suggestionFor(key: AreaKey, s: Signals, area: Area): string {
+  switch (key) {
+    case "reproduce":
+      return s.firstRun
+        ? `Run the tests before you change anything. Your first run came after ${plural(s.changesBeforeFirstRun, "changed file")}; running first shows what is broken and gives you a baseline.`
+        : "You never ran the tests before finishing. Run them early so every fix has proof behind it.";
+    case "discipline": {
+      const regression =
+        s.regressionsAtEnd > 0
+          ? ` You also left ${plural(s.regressionsAtEnd, "regression")} failing at the end; re-run the whole suite before finishing and fix what your change broke.`
+          : "";
+      if (s.runs < 2) {
+        const ran = s.runs === 0 ? "You did not run the tests before finishing" : "You ran the tests once before finishing";
+        return `${ran}. Run them after each change so a failure points at the last thing you did.${regression}`;
+      }
+      if ((s.savesBetweenRuns ?? 0) <= 2) return regression.trim();
+      return `Run the tests after each change. You saved a median of ${num(s.savesBetweenRuns ?? 0)} times between runs; staying at 2 or fewer keeps a failure easy to trace.${regression}`;
+    }
+    case "breakdown":
+      return s.fixedBugs.length === 0
+        ? "No ticket was fixed. Pick the ticket that describes a single behaviour and fix that one first."
+        : `Fix one ticket at a time. Your biggest run fixed ${s.maxFixedInOneRun} bugs at once, which makes it hard to see which change did what.`;
+    case "quality": {
+      if (s.fixedBugs.length === 0) return "Nothing was fixed, so there was no fix to keep small. Start with the smallest change that makes one failing test pass.";
+      const bits = [`You changed ${s.changedLines} lines where the fixes you made need about ${s.minimalFixLines}.`];
+      if (s.unrelatedFiles.length) bits.push(`${plural(s.unrelatedFiles.length, "file")} (${s.unrelatedFiles.join(", ")}) did not need to change.`);
+      if (s.protectedTouched.length) bits.push(`Edits to ${s.protectedTouched.join(", ")} are ignored when scoring; change the code, not the tests.`);
+      bits.push("Keep each fix as small as the bug.");
+      return bits.join(" ");
+    }
+    case "time":
+      return `Keep an eye on the clock. By ${num(s.marksMinutes[1])} minutes you had fixed ${s.fixedByMark[1]} of ${s.bugCount}${s.longestStallMinutes > s.timeLimitMin / 4 ? `, with a ${num(s.longestStallMinutes)}-minute gap without activity` : ""}. When a ticket stalls, move to the next one.`;
+    default:
+      return area.rule;
+  }
+}
+
+/** The three lowest scored areas, lowest first, ties in a fixed order. Areas scoring 4 give none. */
+export function buildSuggestions(s: Signals, areas: Area[]): Suggestion[] {
+  return areas
+    .filter((a) => a.score !== null && a.score < 4 && ORDER.includes(a.key))
+    .sort((a, b) => (a.score as number) - (b.score as number) || ORDER.indexOf(a.key) - ORDER.indexOf(b.key))
+    .slice(0, 3)
+    .map((a) => ({ area: a.key, text: suggestionFor(a.key, s, a) }));
+}
+
+/**
+ * `finalScore` stands in for the per-bug count when the bug-to-test mapping is
+ * unavailable (an old attempt whose bugs were since removed).
+ */
+export function buildScorecard(s: Signals, finalScore?: { passed: number; total: number } | null): Scorecard {
+  const areas = buildAreas(s);
+  const useScore = (!s.perBugAvailable || !s.fixedKnown) && finalScore;
+  const { band, rule } = useScore ? bandFor(finalScore.passed, finalScore.total, areas) : bandFor(s.fixedBugs.length, s.bugCount, areas);
+  return { rulesVersion: RULES_VERSION, areas, band, bandRule: rule, suggestions: buildSuggestions(s, areas) };
+}

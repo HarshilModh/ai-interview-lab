@@ -231,8 +231,8 @@ describe.skipIf(!dockerReady)("integrity and session log through the API (needs 
     }, 120_000);
 
     it("records the session in order with increasing sequence numbers and timestamps", () => {
-      expect(events.map((e) => e.type)).toEqual(["attempt-start", "file-open", "file-save", "paste", "file-save", "test-run", "attempt-end"]);
-      expect(events.map((e) => e.seq)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+      expect(events.map((e) => e.type)).toEqual(["attempt-start", "file-open", "file-save", "paste", "file-save", "test-run", "abandon", "report", "attempt-end"]);
+      expect(events.map((e) => e.seq)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
       expect(events.every((e, i) => i === 0 || e.ts >= events[i - 1].ts)).toBe(true);
     });
 

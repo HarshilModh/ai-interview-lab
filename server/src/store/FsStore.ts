@@ -138,4 +138,23 @@ export class FsStore implements Store {
       return null;
     }
   }
+
+  async putReport(id: string, report: unknown, markdown: string): Promise<void> {
+    const dir = this.meta(id);
+    fs.mkdirSync(dir, { recursive: true });
+    for (const [name, text] of [["report.json", JSON.stringify(report, null, 2)], ["report.md", markdown]] as const) {
+      const file = path.join(dir, name);
+      const tmp = `${file}.tmp`;
+      fs.writeFileSync(tmp, text);
+      fs.renameSync(tmp, file);
+    }
+  }
+
+  async getReport(id: string): Promise<unknown | null> {
+    try {
+      return JSON.parse(fs.readFileSync(path.join(this.meta(id), "report.json"), "utf8"));
+    } catch {
+      return null;
+    }
+  }
 }

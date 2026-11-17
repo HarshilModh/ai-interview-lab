@@ -1,0 +1,216 @@
+import { randomBytes } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import {
+  buildStartingRepo, depsVolume, loadBug, loadChallenge, taskText, type Challenge,
+} from "./challenges.js";
+import { HttpError } from "./errors.js";
+import { getHealth } from "./health.js";
+import { diffTrees, listFiles } from "./protected.js";
+import type { Sandbox, SandboxSpec } from "./sandbox/Sandbox.js";
+import type { AttemptRecord, Score, Store } from "./store/Store.js";
+
+export interface Deps {
+  sandbox: Sandbox;
+  store: Store;
+  /** Overrides the configured test time limit (used by tests). */
+  testTimeoutMs?: number;
+  /** Called when an attempt ends, so its terminals can be closed first. */
+  onAttemptEnd?: (attemptId: string) => Promise<void> | void;
+}
+
+/** What the browser may know about an attempt. Built field by field: no answers. */
+export interface AttemptView {
+  id: string;
+  challengeId: string;
+  title: string;
+  stack: string;
+  status: "active" | "ended";
+  sandbox: "running" | "missing";
+  score: Score | null;
+  bugCount: number;
+  task: string;
+  tickets: { id: string; text: string }[];
+}
+
+const ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
+function newId(): string {
+  return Array.from(randomBytes(12), (b) => ALPHABET[b % ALPHABET.length]).join("");
+}
+
+export const workspaceDir = (store: Store, id: string) => path.join(store.attemptDir(id), "workspace");
+/** The starting repository, kept untouched for the life of the attempt. Never mounted in the attempt's sandbox. */
+export const baselineDir = (store: Store, id: string) => path.join(store.attemptDir(id), "baseline");
+export const metaDir = (store: Store, id: string) => path.join(store.attemptDir(id), "meta");
+
+export function specFor(store: Store, rec: AttemptRecord, c: Challenge): SandboxSpec {
+  return {
+    attemptId: rec.id,
+    workspaceDir: workspaceDir(store, rec.id),
+    deps: [{ volume: depsVolume(c.id), target: c.depsTarget }],
+  };
+}
+
+/** Append to the session log. Logging must never fail the candidate's action. */
+export async function logEvent(store: Store, id: string, type: string, data: Record<string, unknown>): Promise<void> {
+  try {
+    await store.appendEvent(id, type, data);
+  } catch (e) {
+    console.error(`[session-log] could not record ${type} for attempt ${id}:`, e instanceof Error ? e.message : e);
+  }
+}
+
+/** Mark every file read-only. Folders stay writable so the tree can be deleted later. */
+function makeReadOnly(root: string): void {
+  for (const rel of listFiles(root)) {
+    try {
+      const f = path.join(root, rel);
+      if (!fs.lstatSync(f).isSymbolicLink()) fs.chmodSync(f, 0o444);
+    } catch {
+      /* best effort: the baseline is protected by never being exposed */
+    }
+  }
+}
+
+/**
+ * Files in the workspace that differ from the baseline, with a snapshot of each
+ * current content. This is how edits made in the terminal reach the log.
+ */
+export async function changedManifest(store: Store, id: string): Promise<{ path: string; change: string; hash?: string }[]> {
+  const out: { path: string; change: string; hash?: string }[] = [];
+  for (const c of diffTrees(baselineDir(store, id), workspaceDir(store, id))) {
+    if (c.change === "deleted") {
+      out.push(c);
+      continue;
+    }
+    try {
+      const file = path.join(workspaceDir(store, id), c.path);
+      const st = fs.lstatSync(file);
+      if (st.isFile() && st.size <= 1024 * 1024) out.push({ ...c, hash: await store.putSnapshot(id, fs.readFileSync(file)) });
+      else out.push(c);
+    } catch {
+      out.push(c);
+    }
+  }
+  return out;
+}
+
+/**
+ * Attempts created before baselines existed get one rebuilt from the challenge
+ * and the recorded bugs, which is deterministic.
+ */
+const baselineBuilds = new Map<string, Promise<void>>();
+
+function ensureBaseline(store: Store, rec: AttemptRecord, c: Challenge): Promise<void> {
+  if (fs.existsSync(baselineDir(store, rec.id))) return Promise.resolve();
+  // The browser asks for the attempt and its file tree at the same moment;
+  // both must wait for one rebuild rather than start two.
+  let build = baselineBuilds.get(rec.id);
+  if (!build) {
+    build = rebuildBaseline(store, rec, c).finally(() => baselineBuilds.delete(rec.id));
+    baselineBuilds.set(rec.id, build);
+  }
+  return build;
+}
+
+async function rebuildBaseline(store: Store, rec: AttemptRecord, c: Challenge): Promise<void> {
+  const dir = baselineDir(store, rec.id);
+  if (fs.existsSync(dir)) return;
+  const tmp = `${dir}.building`;
+  fs.rmSync(tmp, { recursive: true, force: true });
+  try {
+    await buildStartingRepo(c, rec.bugIds, tmp);
+  } catch {
+    fs.rmSync(tmp, { recursive: true, force: true });
+    throw new HttpError(409, "This attempt was made with an earlier version of the challenge and can no longer be used. Start a new attempt.");
+  }
+  makeReadOnly(tmp);
+  fs.renameSync(tmp, dir);
+  await logEvent(store, rec.id, "migrated", { note: "attempt upgraded from the earlier layout; no events before this point" });
+}
+
+export async function requireAttempt(store: Store, id: string): Promise<{ rec: AttemptRecord; challenge: Challenge }> {
+  const rec = await store.get(id);
+  if (!rec) throw new HttpError(404, "attempt not found");
+  const challenge = loadChallenge(rec.challengeId);
+  if (!challenge) throw new HttpError(500, "this attempt's challenge is no longer installed");
+  await ensureBaseline(store, rec, challenge);
+  return { rec, challenge };
+}
+
+export function requireActive(rec: AttemptRecord): void {
+  if (rec.status !== "active") throw new HttpError(409, "this attempt has ended");
+}
+
+export async function startAttempt({ sandbox, store }: Deps, challengeId: unknown): Promise<AttemptRecord> {
+  const challenge = typeof challengeId === "string" ? loadChallenge(challengeId) : null;
+  if (!challenge) throw new HttpError(404, "challenge not found");
+
+  const health = await getHealth(sandbox);
+  if (!health.ready) throw new HttpError(503, health.action ?? "the sandbox is not available");
+
+  const id = newId();
+  const bugs = challenge.bugs.map((b) => loadBug(challenge, b));
+  const rec: AttemptRecord = {
+    id,
+    challengeId: challenge.id,
+    bugIds: bugs.map((b) => b.id),
+    targetTests: [...new Set(bugs.flatMap((b) => b.tests))],
+    status: "active",
+    createdAt: new Date().toISOString(),
+    endedAt: null,
+    lastScore: null,
+  };
+  const dir = store.attemptDir(id);
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    await buildStartingRepo(challenge, rec.bugIds, baselineDir(store, id));
+    fs.cpSync(baselineDir(store, id), workspaceDir(store, id), { recursive: true, verbatimSymlinks: true });
+    makeReadOnly(baselineDir(store, id));
+    await store.create(rec);
+    await sandbox.start(specFor(store, rec, challenge));
+  } catch (e) {
+    await sandbox.stop(id).catch(() => {});
+    fs.rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+  await logEvent(store, id, "attempt-start", { challengeId: challenge.id, bugCount: rec.bugIds.length });
+  return rec;
+}
+
+export async function viewAttempt({ sandbox, store }: Deps, rec: AttemptRecord, c: Challenge): Promise<AttemptView> {
+  let state: "running" | "missing" = "missing";
+  if (rec.status === "active") {
+    // Recovery: an active attempt whose sandbox vanished gets a new one when possible.
+    state = await sandbox.status(rec.id);
+    if (state === "missing" && (await sandbox.available()).image === "current") {
+      await sandbox.ensure(specFor(store, rec, c)).catch(() => {});
+      state = await sandbox.status(rec.id);
+    }
+  }
+  return {
+    id: rec.id,
+    challengeId: c.id,
+    title: c.title,
+    stack: c.stack,
+    status: rec.status,
+    sandbox: state,
+    score: rec.lastScore,
+    bugCount: rec.bugIds.length,
+    task: taskText(c),
+    tickets: rec.bugIds.map((b, i) => ({ id: `T${i + 1}`, text: loadBug(c, b).ticket })),
+  };
+}
+
+export async function endAttempt(deps: Deps, rec: AttemptRecord): Promise<AttemptRecord> {
+  const { sandbox, store } = deps;
+  await deps.onAttemptEnd?.(rec.id);
+  await sandbox.stop(rec.id);
+  if (rec.status === "ended") return rec;
+  const ended = await store.update(rec.id, { status: "ended", endedAt: new Date().toISOString() });
+  await logEvent(store, rec.id, "attempt-end", {
+    finalScore: ended.lastScore,
+    changedFiles: await changedManifest(store, rec.id).catch(() => []),
+  });
+  return ended;
+}

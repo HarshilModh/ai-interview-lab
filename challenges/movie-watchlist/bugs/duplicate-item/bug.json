@@ -1,0 +1,6 @@
+{
+  "ticket": "The same movie can be added to a watchlist more than once, so it shows up twice.",
+  "category": "missing duplicate check",
+  "fix": "ListService.addItem must reject a movie that is already on the list with a 409 Conflict (check items.exists before adding).",
+  "tests": ["list items adding the same movie twice returns 409 and keeps one copy"]
+}

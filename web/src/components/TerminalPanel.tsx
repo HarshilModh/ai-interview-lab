@@ -1,0 +1,119 @@
+import { FitAddon } from "@xterm/addon-fit";
+import { Terminal } from "@xterm/xterm";
+import "@xterm/xterm/css/xterm.css";
+import { useEffect, useRef, useState } from "react";
+import { api } from "../api";
+
+interface Props {
+  attemptId: string;
+  /** Whether this terminal is the visible tab. It stays connected while hidden. */
+  visible: boolean;
+  /** Called when a command finishes in the shell (files may have changed). */
+  onCommand: () => void;
+}
+
+type State = { kind: "connecting" } | { kind: "open" } | { kind: "closed"; message: string };
+
+export function TerminalPanel({ attemptId, visible, onCommand }: Props) {
+  const host = useRef<HTMLDivElement>(null);
+  const termRef = useRef<Terminal | null>(null);
+  const fitRef = useRef<FitAddon | null>(null);
+  const wsRef = useRef<WebSocket | null>(null);
+  const onCommandRef = useRef(onCommand);
+  onCommandRef.current = onCommand;
+  const [state, setState] = useState<State>({ kind: "connecting" });
+  const [generation, setGeneration] = useState(0); // bump to reconnect
+
+  // The terminal widget lives as long as the component.
+  useEffect(() => {
+    const term = new Terminal({
+      fontFamily: "ui-monospace, Menlo, monospace",
+      fontSize: 12.5,
+      cursorBlink: true,
+      scrollback: 5000,
+      theme: { background: "#16181d", foreground: "#dfe3ea", cursor: "#dfe3ea", selectionBackground: "#4f8cff55" },
+    });
+    const fit = new FitAddon();
+    term.loadAddon(fit);
+    term.open(host.current!);
+    termRef.current = term;
+    fitRef.current = fit;
+    const input = term.onData((data) => {
+      const ws = wsRef.current;
+      if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "input", data }));
+    });
+    const resized = term.onResize(({ cols, rows }) => {
+      const ws = wsRef.current;
+      if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "resize", cols, rows }));
+    });
+    const observer = new ResizeObserver(() => {
+      // A hidden panel has no size; fitting it would shrink the terminal to nothing.
+      if (host.current && host.current.offsetWidth > 0 && host.current.offsetHeight > 0) fit.fit();
+    });
+    observer.observe(host.current!);
+    return () => {
+      observer.disconnect();
+      input.dispose();
+      resized.dispose();
+      term.dispose();
+      termRef.current = null;
+    };
+  }, []);
+
+  // One connection per generation.
+  useEffect(() => {
+    const term = termRef.current;
+    if (!term) return;
+    if (host.current && host.current.offsetWidth > 0) fitRef.current?.fit();
+    setState({ kind: "connecting" });
+    const ws = new WebSocket(api.terminalUrl(attemptId, term.cols, term.rows));
+    ws.binaryType = "arraybuffer";
+    wsRef.current = ws;
+    let message: string | null = null;
+    ws.onopen = () => setState({ kind: "open" });
+    ws.onmessage = (ev) => {
+      if (typeof ev.data !== "string") {
+        term.write(new Uint8Array(ev.data as ArrayBuffer));
+        return;
+      }
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === "cmd") onCommandRef.current();
+        else if (msg.type === "exit" || msg.type === "error") message = msg.message ?? null;
+      } catch {
+        /* not a control message */
+      }
+    };
+    ws.onclose = () => {
+      if (wsRef.current === ws) wsRef.current = null;
+      setState({ kind: "closed", message: message ?? "The terminal was disconnected." });
+    };
+    return () => {
+      ws.onclose = null;
+      ws.close();
+      if (wsRef.current === ws) wsRef.current = null;
+    };
+  }, [attemptId, generation]);
+
+  useEffect(() => {
+    if (visible) {
+      fitRef.current?.fit();
+      termRef.current?.focus();
+    }
+  }, [visible]);
+
+  return (
+    <div className="terminal-pane" style={{ display: visible ? "flex" : "none" }}>
+      <div className="terminal-host" ref={host} />
+      {state.kind === "closed" && (
+        <div className="terminal-closed" role="status">
+          <span>{state.message}</span>
+          <button className="small" onClick={() => setGeneration((g) => g + 1)}>
+            Reconnect
+          </button>
+        </div>
+      )}
+      {state.kind === "connecting" && <div className="terminal-closed">Connecting…</div>}
+    </div>
+  );
+}

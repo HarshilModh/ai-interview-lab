@@ -1,0 +1,6 @@
+{
+  "ticket": "Adding a movie to a watchlist that does not exist crashes with a server error instead of telling the user the list was not found.",
+  "category": "missing existence check",
+  "fix": "ListService.addItem must check that the list exists (call requireList) before adding the item, so a missing list gives 404 instead of a database error.",
+  "tests": ["list items adding a movie to a list that does not exist returns 404"]
+}

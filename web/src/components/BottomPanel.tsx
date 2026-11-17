@@ -1,0 +1,88 @@
+import { useState } from "react";
+import type { RunResult } from "../api";
+import { TerminalPanel } from "./TerminalPanel";
+import { TestsPanel } from "./TestsPanel";
+
+interface Props {
+  attemptId: string;
+  ended: boolean;
+  running: boolean;
+  output: string;
+  result: RunResult | null;
+  runError: string | null;
+  /** Bumped by the parent to bring the Tests tab forward (a run started). */
+  showTestsSignal: number;
+  onTerminalCommand: () => void;
+}
+
+const MAX_TERMINALS = 2;
+
+export function BottomPanel(props: Props) {
+  const { attemptId, ended, showTestsSignal, onTerminalCommand } = props;
+  const [tab, setTab] = useState<"tests" | number>("tests");
+  const [terminals, setTerminals] = useState<number[]>([]); // ids of opened terminals
+  const [seenSignal, setSeenSignal] = useState(showTestsSignal);
+  if (seenSignal !== showTestsSignal) {
+    setSeenSignal(showTestsSignal);
+    setTab("tests");
+  }
+
+  const openTerminal = (id: number) => {
+    setTerminals((t) => (t.includes(id) ? t : [...t, id]));
+    setTab(id);
+  };
+  const closeTerminal = (id: number) => {
+    setTerminals((t) => t.filter((x) => x !== id));
+    setTab("tests");
+  };
+  const nextId = [1, 2].find((n) => !terminals.includes(n));
+
+  return (
+    <section className="bottom">
+      <div className="bottom-tabs" role="tablist">
+        <button role="tab" aria-selected={tab === "tests"} className={tab === "tests" ? "on" : ""} onClick={() => setTab("tests")}>
+          Tests
+        </button>
+        {ended ? (
+          <button role="tab" aria-selected={tab === 1} className={tab === 1 ? "on" : ""} onClick={() => setTab(1)}>
+            Terminal
+          </button>
+        ) : (
+          <>
+            {terminals.length === 0 && (
+              <button role="tab" aria-selected={false} onClick={() => openTerminal(1)}>
+                Terminal
+              </button>
+            )}
+            {terminals.map((id) => (
+              <span key={id} className={`bottom-tab ${tab === id ? "on" : ""}`}>
+                <button role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
+                  Terminal {id}
+                </button>
+                <button className="tab-close" aria-label={`Close terminal ${id}`} onClick={() => closeTerminal(id)}>
+                  ×
+                </button>
+              </span>
+            ))}
+            {terminals.length > 0 && terminals.length < MAX_TERMINALS && nextId && (
+              <button className="add" aria-label="Open another terminal" title="Open another terminal" onClick={() => openTerminal(nextId)}>
+                +
+              </button>
+            )}
+          </>
+        )}
+      </div>
+      <div className="bottom-body">
+        <div className="bottom-pane" style={{ display: tab === "tests" ? "flex" : "none" }}>
+          <TestsPanel running={props.running} output={props.output} result={props.result} error={props.runError} />
+        </div>
+        {ended ? (
+          tab !== "tests" && <div className="empty">The terminal is closed because this attempt has ended.</div>
+        ) : (
+          // Terminals stay mounted while hidden so their sessions and scrollback survive tab switches.
+          terminals.map((id) => <TerminalPanel key={id} attemptId={attemptId} visible={tab === id} onCommand={onTerminalCommand} />)
+        )}
+      </div>
+    </section>
+  );
+}

@@ -1,0 +1,31 @@
+# Shell startup for the attempt terminal.
+#
+# Besides the prompt, this emits private escape sequences that the server
+# removes from the stream and turns into session-log events:
+#   ESC ] 697 ; P ; <shell pid> BEL        once, at startup
+#   ESC ] 697 ; C ; <base64 command> BEL   when a command starts (from PS0)
+#   ESC ] 697 ; D ; <exit status> BEL      when it ends (from PROMPT_COMMAND)
+
+HISTFILE=
+HISTCONTROL=
+HISTSIZE=1000
+
+__lab_start() {
+  local line
+  line=$(HISTTIMEFORMAT= history 1 | sed 's/^ *[0-9]* *//')
+  printf '\033]697;C;%s\007' "$(printf '%s' "$line" | base64 -w0)"
+}
+__lab_end() {
+  local status=$?
+  printf '\033]697;D;%s\007' "$status"
+  return $status
+}
+
+PS0='$(__lab_start)'
+PROMPT_COMMAND=__lab_end
+PS1='\[\033[36m\]\w\[\033[0m\] \$ '
+
+alias ll='ls -la'
+export PATH="/workspace/node_modules/.bin:$PATH"
+
+printf '\033]697;P;%s\007' "$$"

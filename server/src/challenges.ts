@@ -1,0 +1,115 @@
+import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { promisify } from "node:util";
+import { config } from "./config.js";
+
+const execFileP = promisify(execFile);
+
+export interface Bug {
+  id: string;
+  /** User-visible symptom shown to the candidate. Never names a file or line. */
+  ticket: string;
+  category: string;
+  /** Hidden: explanation of the fix. */
+  fix: string;
+  /** Hidden: full names of the tests this bug breaks. */
+  tests: string[];
+}
+
+export interface Challenge {
+  id: string;
+  title: string;
+  stack: string;
+  mode: "bugfix";
+  testCmd: string;
+  reportParser: "jest-json";
+  reportFile: string;
+  depsTarget: string;
+  bugs: string[];
+  /** Globs for files a scored run always takes from the baseline (tests and their config). */
+  protected: string[];
+  dir: string;
+}
+
+/** The only challenge fields the browser may see. */
+export interface PublicChallenge {
+  id: string;
+  title: string;
+  stack: string;
+  mode: string;
+  bugCount: number;
+}
+
+const ID_RE = /^[a-z0-9][a-z0-9-]{0,60}$/;
+
+export function listChallenges(): Challenge[] {
+  if (!fs.existsSync(config.challengesDir)) return [];
+  return fs
+    .readdirSync(config.challengesDir)
+    .filter((d) => ID_RE.test(d) && fs.existsSync(path.join(config.challengesDir, d, "challenge.json")))
+    .map((d) => loadChallenge(d)!)
+    .filter(Boolean);
+}
+
+export function loadChallenge(id: string): Challenge | null {
+  if (!ID_RE.test(id)) return null;
+  const dir = path.join(config.challengesDir, id);
+  const file = path.join(dir, "challenge.json");
+  if (!fs.existsSync(file)) return null;
+  const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+  return { ...raw, protected: Array.isArray(raw.protected) ? raw.protected : [], id, dir };
+}
+
+export function toPublic(c: Challenge): PublicChallenge {
+  return { id: c.id, title: c.title, stack: c.stack, mode: c.mode, bugCount: c.bugs.length };
+}
+
+export function loadBug(c: Challenge, bugId: string): Bug {
+  const raw = JSON.parse(fs.readFileSync(path.join(c.dir, "bugs", bugId, "bug.json"), "utf8"));
+  return { id: bugId, ticket: raw.ticket, category: raw.category, fix: raw.fix, tests: raw.tests };
+}
+
+export function depsVolume(challengeId: string): string {
+  return `lab-deps-${challengeId}`;
+}
+
+/** Must match scripts/lib.mjs: the dependency volume is labelled with this hash. */
+export function lockHash(c: Challenge): string {
+  const h = createHash("sha256");
+  for (const f of ["package.json", "package-lock.json"]) {
+    h.update(fs.readFileSync(path.join(c.dir, "solution", f)));
+  }
+  return h.digest("hex").slice(0, 16);
+}
+
+/** Intro text shown to the candidate (tickets are added separately). */
+export function taskText(c: Challenge): string {
+  return fs.readFileSync(path.join(c.dir, "README.md"), "utf8");
+}
+
+/**
+ * Build an attempt's starting repository: the solution with the given bugs
+ * applied. Nothing from bugs/ is copied into the destination.
+ */
+export async function buildStartingRepo(c: Challenge, bugIds: string[], dest: string): Promise<void> {
+  fs.cpSync(path.join(c.dir, "solution"), dest, {
+    recursive: true,
+    filter: (src) => path.basename(src) !== "node_modules",
+  });
+  // The workspace may sit inside another git repository (this project's own
+  // checkout). There, `git apply` resolves patch paths against that repository
+  // and silently skips them. The ceiling stops git from finding any repository.
+  const env = { ...process.env, GIT_CEILING_DIRECTORIES: path.dirname(dest) };
+  for (const bugId of bugIds) {
+    const patch = path.join(c.dir, "bugs", bugId, "patch.diff");
+    try {
+      await execFileP("git", ["apply", "--whitespace=nowarn", patch], { cwd: dest, env });
+      // Prove the patch really changed the files: its reverse must now apply.
+      await execFileP("git", ["apply", "-R", "--check", patch], { cwd: dest, env });
+    } catch (e: any) {
+      throw new Error(`bug ${bugId} could not be applied to ${c.id}: ${e.stderr || e.message}`);
+    }
+  }
+}

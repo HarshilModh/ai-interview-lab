@@ -1,0 +1,157 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { beforeAll, describe, expect, it } from "vitest";
+import { readTree, readWorkspaceFile, resolveInside, versionOf, writeWorkspaceFile } from "../src/workspace.js";
+
+let base: string, ws: string, outside: string;
+
+beforeAll(() => {
+  base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "lab-ws-")));
+  ws = path.join(base, "workspace");
+  outside = path.join(base, "outside");
+  fs.mkdirSync(path.join(ws, "src"), { recursive: true });
+  fs.mkdirSync(path.join(ws, "node_modules", "x"), { recursive: true });
+  fs.mkdirSync(outside);
+  fs.writeFileSync(path.join(ws, "src", "a.ts"), "inside");
+  fs.writeFileSync(path.join(ws, "node_modules", "x", "i.js"), "dep");
+  fs.writeFileSync(path.join(outside, "secret.txt"), "SECRET");
+  fs.symlinkSync(path.join(outside, "secret.txt"), path.join(ws, "link.txt"));
+  fs.symlinkSync(outside, path.join(ws, "linkdir"));
+  fs.symlinkSync(path.join(base, "does-not-exist"), path.join(ws, "dangling"));
+  fs.symlinkSync(path.join(ws, "src", "a.ts"), path.join(ws, "inner-link.ts"));
+});
+
+const rejected = (p: unknown) => expect(() => resolveInside(ws, p)).toThrow(/outside|relative|required|editable/);
+
+describe("path guard", () => {
+  it("allows paths inside the workspace", () => {
+    expect(resolveInside(ws, "src/a.ts")).toBe(path.join(ws, "src", "a.ts"));
+    expect(resolveInside(ws, "./src/../src/a.ts")).toBe(path.join(ws, "src", "a.ts"));
+  });
+  it("allows a new file in a new folder", () => {
+    expect(resolveInside(ws, "src/new/deep/file.ts")).toBe(path.join(ws, "src", "new", "deep", "file.ts"));
+  });
+  it("allows a link that stays inside the workspace", () => {
+    expect(readWorkspaceFile(ws, "inner-link.ts").content).toBe("inside");
+  });
+  it("rejects .. traversal", () => {
+    rejected("../outside/secret.txt");
+    rejected("../../etc/passwd");
+    rejected("src/../../outside/secret.txt");
+  });
+  it("rejects absolute and home paths", () => {
+    rejected("/etc/passwd");
+    rejected(path.join(outside, "secret.txt"));
+    rejected("~/.ssh/id_rsa");
+    rejected("C:\\Windows\\system.ini");
+  });
+  it("rejects a link to a file outside", () => {
+    rejected("link.txt");
+    expect(() => readWorkspaceFile(ws, "link.txt")).toThrow();
+  });
+  it("rejects a path through a linked folder, for reads and new files", () => {
+    rejected("linkdir/secret.txt");
+    rejected("linkdir/new-file.txt");
+  });
+  it("rejects a dangling link, so a write cannot create its target", () => {
+    rejected("dangling");
+    expect(() => writeWorkspaceFile(ws, "dangling", "x")).toThrow();
+    expect(fs.existsSync(path.join(base, "does-not-exist"))).toBe(false);
+  });
+  it("rejects empty, non-string, null-byte paths and the root itself", () => {
+    rejected("");
+    rejected(undefined);
+    rejected(["src/a.ts"]);
+    rejected("src/a.ts\0.txt");
+    rejected(".");
+  });
+  it("rejects dependency and tool folders", () => {
+    rejected("node_modules/x/i.js");
+    rejected(".git/config");
+  });
+  it("never returns outside content or writes outside", () => {
+    for (const p of ["../outside/secret.txt", "link.txt", "linkdir/secret.txt"]) {
+      expect(() => readWorkspaceFile(ws, p)).toThrow();
+      expect(() => writeWorkspaceFile(ws, p, "PWNED")).toThrow();
+    }
+    expect(fs.readFileSync(path.join(outside, "secret.txt"), "utf8")).toBe("SECRET");
+    expect(fs.readdirSync(outside)).toEqual(["secret.txt"]);
+  });
+});
+
+describe("files", () => {
+  it("saves then reads", () => {
+    writeWorkspaceFile(ws, "src/a.ts", "changed");
+    expect(readWorkspaceFile(ws, "src/a.ts").content).toBe("changed");
+  });
+  it("creates a file in a folder that does not exist", () => {
+    writeWorkspaceFile(ws, "src/util/new.ts", "export {}");
+    expect(readWorkspaceFile(ws, "src/util/new.ts").content).toBe("export {}");
+  });
+  it("reports a missing file as not found", () => {
+    expect(() => readWorkspaceFile(ws, "src/nope.ts")).toThrow(/not found/);
+  });
+  it("refuses to read or overwrite a folder", () => {
+    expect(() => readWorkspaceFile(ws, "src")).toThrow(/not a file/);
+    expect(() => writeWorkspaceFile(ws, "src", "x")).toThrow(/not a file/);
+  });
+  it("requires string content", () => {
+    expect(() => writeWorkspaceFile(ws, "src/a.ts", { a: 1 })).toThrow(/string/);
+  });
+});
+
+describe("stale saves", () => {
+  const f = "src/stale.ts";
+  it("saves when the file is unchanged since it was read", () => {
+    writeWorkspaceFile(ws, f, "v1");
+    const { version } = readWorkspaceFile(ws, f);
+    const r = writeWorkspaceFile(ws, f, "v2", { baseVersion: version });
+    expect(r).toEqual({ version: versionOf("v2"), overwroteChange: false });
+  });
+  it("refuses when the file changed on disk, and reports the current version", () => {
+    const { version } = readWorkspaceFile(ws, f);
+    fs.writeFileSync(path.join(ws, f), "changed in the terminal");
+    try {
+      writeWorkspaceFile(ws, f, "my edit", { baseVersion: version });
+      expect.unreachable();
+    } catch (e: any) {
+      expect(e.status).toBe(409);
+      expect(e.message).toMatch(/changed on disk/);
+      expect(e.extra).toEqual({ conflict: true, currentVersion: versionOf("changed in the terminal") });
+    }
+    expect(readWorkspaceFile(ws, f).content).toBe("changed in the terminal");
+  });
+  it("overwrites when forced, and says it did", () => {
+    const r = writeWorkspaceFile(ws, f, "my edit", { baseVersion: "0000000000000000", force: true });
+    expect(r.overwroteChange).toBe(true);
+    expect(readWorkspaceFile(ws, f).content).toBe("my edit");
+  });
+  it("refuses a new file that already exists, and a save to a file deleted on disk", () => {
+    expect(() => writeWorkspaceFile(ws, f, "x", { baseVersion: null })).toThrow(/changed on disk/);
+    const { version } = readWorkspaceFile(ws, f);
+    fs.rmSync(path.join(ws, f));
+    expect(() => writeWorkspaceFile(ws, f, "x", { baseVersion: version })).toThrow(/deleted on disk/);
+    expect(writeWorkspaceFile(ws, "src/brand-new.ts", "x", { baseVersion: null }).overwroteChange).toBe(false);
+  });
+  it("does not check when no base version is sent", () => {
+    fs.writeFileSync(path.join(ws, "src/a.ts"), "changed elsewhere");
+    expect(writeWorkspaceFile(ws, "src/a.ts", "plain save").overwroteChange).toBe(false);
+  });
+});
+
+describe("tree", () => {
+  it("hides dependencies and lists folders first", () => {
+    const tree = readTree(ws);
+    const names = tree.map((n) => n.name);
+    expect(names).not.toContain("node_modules");
+    expect(names[0]).toBe("src");
+    const src = tree.find((n) => n.name === "src")!;
+    expect(src.children!.map((c) => c.path)).toContain("src/util");
+  });
+  it("does not descend into linked folders", () => {
+    const linkdir = readTree(ws).find((n) => n.name === "linkdir")!;
+    expect(linkdir.type).toBe("file");
+    expect(linkdir.children).toBeUndefined();
+  });
+});

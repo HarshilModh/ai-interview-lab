@@ -1,0 +1,6 @@
+{
+  "ticket": "After removing a movie from a watchlist, the movie still shows on the list.",
+  "category": "change never saved",
+  "fix": "ItemRepository.remove passes its parameters in the wrong order; the DELETE must bind (listId, movieId) to match the WHERE clause.",
+  "tests": ["list items a removed movie no longer appears on the list"]
+}

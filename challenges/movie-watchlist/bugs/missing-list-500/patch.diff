@@ -1,0 +1,11 @@
+diff --git a/src/services/listService.ts b/src/services/listService.ts
+index c32abae..37eaf53 100644
+--- a/src/services/listService.ts
++++ b/src/services/listService.ts
+@@ -25,6 +25,4 @@ export class ListService {
+ 
+   addItem(listId: number, movieId: number): ListItem {
+-    this.requireList(listId);
+-
+     const movie = this.movies.findById(movieId);
+     if (!movie) {

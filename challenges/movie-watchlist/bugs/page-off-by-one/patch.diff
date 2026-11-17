@@ -1,0 +1,10 @@
+diff --git a/src/utils/pagination.ts b/src/utils/pagination.ts
+index f4076cc..44389e5 100644
+--- a/src/utils/pagination.ts
++++ b/src/utils/pagination.ts
+@@ -26,4 +26,4 @@ export function parsePageRequest(query: Record<string, unknown>): PageRequest {
+ /** Number of rows to skip to reach the first row of the requested page. */
+ export function toOffset({ page, pageSize }: PageRequest): number {
+-  return (page - 1) * pageSize;
++  return (page - 1) * (pageSize - 1);
+ }

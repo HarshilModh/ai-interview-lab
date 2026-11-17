@@ -1,0 +1,11 @@
+diff --git a/src/routes/lists.ts b/src/routes/lists.ts
+index fc99e8d..882090b 100644
+--- a/src/routes/lists.ts
++++ b/src/routes/lists.ts
+@@ -10,5 +10,5 @@ export function listRoutes(lists: ListService, recommendations: RecommendationSe
+   router.post('/', (req, res) => {
+     const list = lists.createList(req.body?.name);
+-    res.status(201).json(list);
++    res.json(list);
+   });
+ 

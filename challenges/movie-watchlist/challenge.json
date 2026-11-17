@@ -1,0 +1,25 @@
+{
+  "id": "movie-watchlist",
+  "title": "Movie Watchlist & Recommendations",
+  "stack": "Express + TypeScript + Jest (SQLite)",
+  "mode": "bugfix",
+  "testCmd": "node_modules/.bin/jest --ci --json --outputFile=/out/jest.json --cacheDirectory=/tmp/jest-cache",
+  "reportParser": "jest-json",
+  "reportFile": "jest.json",
+  "depsTarget": "/workspace/node_modules",
+  "bugs": [
+    "missing-list-500",
+    "duplicate-item",
+    "remove-noop",
+    "recs-include-listed",
+    "create-status",
+    "page-off-by-one"
+  ],
+  "protected": [
+    "tests/**",
+    "jest.config.js",
+    "package.json",
+    "package-lock.json",
+    "tsconfig.json"
+  ]
+}

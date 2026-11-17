@@ -1,0 +1,11 @@
+diff --git a/src/repositories/itemRepository.ts b/src/repositories/itemRepository.ts
+index 77ef39d..0439ed2 100644
+--- a/src/repositories/itemRepository.ts
++++ b/src/repositories/itemRepository.ts
+@@ -54,5 +54,5 @@ export class ItemRepository {
+ 
+   remove(listId: number, movieId: number): void {
+-    this.db.prepare('DELETE FROM list_items WHERE list_id = ? AND movie_id = ?').run(listId, movieId);
++    this.db.prepare('DELETE FROM list_items WHERE list_id = ? AND movie_id = ?').run(movieId, listId);
+   }
+ }

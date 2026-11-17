@@ -1,0 +1,9 @@
+node_modules/
+attempts/
+dist/
+.env
+.DS_Store
+*.log
+
+# Personal Claude Code settings
+.claude/settings.local.json

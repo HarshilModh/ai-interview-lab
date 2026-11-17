@@ -1,0 +1,7 @@
+Error authenticating: IneligibleTierError: This client is no longer supported for Gemini Code Assist for individuals. To continue using Gemini, please migrate to the Antigravity suite of products: https://antigravity.google
+    at throwIneligibleOrProjectIdError (file://~/.nvm/versions/node/v22.22.2/lib/node_modules/@google/gemini-cli/bundle/chunk-SBG6CUNK.js:307713:11)
+      reasonCode: 'UNSUPPORTED_CLIENT',
+      reasonMessage: 'This client is no longer supported for Gemini Code Assist for individuals. To continue using Gemini, please migrate to the Antigravity suite of products: https://antigravity.google',
+      tierId: 'free-tier',
+An unexpected critical error occurred:IneligibleTierError: This client is no longer supported for Gemini Code Assist for individuals. To continue using Gemini, please migrate to the Antigravity suite of products: https://antigravity.google
+    at throwIneligibleOrProjectIdError (file://~/.nvm/versions/node/v22.22.2/lib/node_modules/@google/gemini-cli/bundle/chunk-SBG6CUNK.js:307713:11)

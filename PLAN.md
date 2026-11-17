@@ -1,0 +1,370 @@
+# AI Interview Lab: final plan (candidate-side practice platform)
+
+Working name only. No company name appears in the product, the repo or the marketing; formats are described as "bug-fix round" and "staged round". The name, logo and domain must also avoid Claude, Claude Code, Anthropic, Google, Gemini and Antigravity (Anthropic's terms forbid their names in a product name or logo); plain-text statements such as "works with your Claude API key" are fine. See `docs/findings/terms.md`.
+
+## 1. What it is
+
+A place for candidates to practise AI-assisted coding interviews. You get a realistic multi-file repo and a task, a browser IDE, a sandboxed terminal and test runner, and an AI assistant that can read code but never edits it. When you finish, you get a score, a graded breakdown of how you worked, and a replay of the session with feedback pinned to specific moments.
+
+It ships in two phases:
+
+| Phase | Who runs it | AI | Sandbox | Storage |
+|---|---|---|---|---|
+| **1. Local, open source** | The user, on their own machine | Their own API key (Claude or Gemini); optionally their own `claude` CLI sign-in | Docker on their machine | Files on disk |
+| **2. Hosted** | You | Your API keys, capped per attempt | Cloud microVMs (E2B) | Postgres + object storage, user accounts |
+
+Phase 1 is the product you build first and also the marketing for phase 2. Everything that differs between the two sits behind three interfaces: `Sandbox`, `AIProvider` and `Store`.
+
+## 2. What makes it worth using
+
+These are core features, not extras. Without them a strong model fixes the whole challenge in one prompt and there is nothing to practise.
+
+1. **Assistant handicaps.** Full repo or current file only, a message budget, a strong or weak model.
+2. **A fallible assistant.** In rounds that enable it, the assistant sometimes gives a plausible but wrong fix. The report shows which ones you caught.
+3. **Bug pools.** Each repo has about 20 seeded bugs and each attempt samples 6, so a challenge can be replayed.
+4. **Grading from telemetry.** Scores come from what you did (test runs, pastes, diff size), by fixed rules. The LLM only writes the narrative.
+5. **Session replay.** A timeline of prompts, edits, pastes and test runs, with each piece of feedback linked to the moment it refers to.
+6. **Round templates.** A round format is a config file, so new company formats are added without code changes.
+7. **Bring your own repo.** Import a real codebase and have bugs injected into it.
+
+Competitors exist (`docs/findings/market.md`): NeetCode's AI Coding Interviews beta and MockIF's AI-assisted round already offer candidate-side practice. Their pages do not state multi-file repos with a real test suite and terminal, a fallible assistant with a reveal, published rule-based scoring, session replay, Java/Spring or Django stacks, or a local bring-your-own-key mode. Those are the differentiators to protect, and they are unverified until both products are tried by hand.
+
+## 3. Round templates
+
+A template fixes the rules of a round. A challenge supplies the code. Any template can be combined with any challenge of the matching mode.
+
+```json
+{
+  "id": "bugfix-limited-assistant",
+  "mode": "bugfix",
+  "timeLimitMin": 60,
+  "bugCount": 6,
+  "assistant": {
+    "context": "current-file",
+    "messageBudget": 15,
+    "modelTier": "weak",
+    "fallibleRate": 0.2,
+    "maxPlantedFlaws": 2
+  },
+  "explainStep": true
+}
+```
+
+Templates shipped in phase 1:
+
+| Template | Mode | Time | Assistant |
+|---|---|---|---|
+| Bug-fix, open assistant | bugfix | 60 min, 6 bugs | Full repo, no budget, strong model |
+| Bug-fix, limited assistant | bugfix | 60 min, 6 bugs | Current file only, 15 messages, weak model |
+| Bug-fix, untrusted assistant | bugfix | 60 min, 6 bugs | Full repo, 20 messages, fallible |
+| Staged build | staged | 45 min, 4–5 stages | Full repo, 20 messages |
+| Free practice | either | No timer | Anything, user-set |
+
+## 4. Architecture
+
+```
+ Browser (Monaco + Chat + Terminal + Tests + Replay)
+        │  HTTP / SSE / WebSocket
+        ▼
+ Node server (127.0.0.1 in phase 1)
+   ├── Store        ──► FsStore (phase 1)        │ PgStore (phase 2)
+   ├── Sandbox      ──► DockerSandbox (phase 1)  │ E2BSandbox (phase 2)
+   └── AIProvider   ──► ApiProvider (own tool loop; primary, Claude or Gemini keys)
+                        ClaudeCliProvider (opt-in, local only)
+```
+
+- **`web/`**: Vite + React + TypeScript, Monaco via `@monaco-editor/react`, xterm.js.
+- **`server/`**: Node + Express + TypeScript, run with `tsx`.
+- **`sandbox/`**: the Dockerfile for the image that runs all challenge code (Java 21 + Maven, Node 22, Python 3.13).
+- One `npm run dev` starts web and server together.
+
+### Repo layout
+
+```
+ai-interview-lab/
+  package.json                 # workspaces + dev / setup / verify scripts
+  .env.example                 # AI_PROVIDER, API keys, SANDBOX=docker|e2b, model tiers
+  templates/*.json             # round templates (section 3)
+  sandbox/
+    Dockerfile
+    warm-deps.sh               # prefetches each challenge's dependencies
+  scripts/
+    setup.mjs                  # checks Docker, builds the image, creates dependency volumes
+    doctor.mjs                 # checks Docker, CLI versions, AI confinement (section 7)
+    verify-challenges.mjs      # bug pool checks (section 8)
+  challenges/<id>/
+    challenge.json             # mode, title, stack, testCmd, runCmd, reportParser, protected globs
+    solution/                  # the correct repo, full test suite green
+    bugs/<bugId>/
+      bug.json                 # category, ticket text, failing tests, fix explanation, conflictsWith
+      patch.diff               # the mutation, as a diff against solution/
+    stages/                    # staged mode only: task text + test file per stage
+  attempts/<attemptId>/        # gitignored
+    workspace/                 # the only attempt folder mounted into the attempt's container
+    baseline/                  # the generated starting repo, read-only (for diff and for scoring)
+    meta/                      # never mounted in the attempt's container, never visible to the AI
+      attempt.json             # template, challenge, seed, sampled bug ids
+      events.jsonl             # session log
+      snapshots/               # file contents on each save, content-addressed
+      terminal/<session>.cast  # raw terminal transcripts
+      runs/<n>/out/            # each scored run's result file (its staging copy is deleted after the run)
+      report.json, report.md
+  server/src/
+    index.ts
+    store/Store.ts, FsStore.ts
+    attempt.ts                 # start (sample bugs, apply patches), finish, abandon
+    workspace.ts               # tree, read, write, path guard, diff vs baseline
+    sandbox/Sandbox.ts, DockerSandbox.ts, E2BSandbox.ts
+    runner.ts                  # restore protected files, run tests, parse reports, score
+    reportParsers.ts           # surefire XML, jest JSON, pytest junit XML, node --test TAP, unittest
+    terminal.ts                # WebSocket to pty
+    events.ts                  # typed event log
+    ai/AIProvider.ts, claudeCli.ts, apiProvider.ts, tools.ts, fallible.ts, prompts.ts
+    grading/signals.ts, scorecard.ts, narrative.ts
+    importer/import.ts, injector.ts
+  web/src/
+    App.tsx
+    components/  ChallengePicker, RoundSetup, TopBar, FileTree, EditorTabs, BottomPanel,
+                 ChatPanel, DiffView, ExplainStep, Report, Replay
+```
+
+## 5. Sandbox
+
+One image with all languages, one container per attempt.
+
+```
+docker run -d --name attempt-<id> --network none --cpus 2 --memory 2g --pids-limit 512 \
+  --user <host uid>:<host gid> -e HOME=/home/sandbox \
+  --cap-drop ALL --security-opt no-new-privileges \
+  -v attempts/<id>/workspace:/workspace \
+  -v lab-deps-<challenge>-nm:/workspace/node_modules:ro \
+  -v lab-m2:/home/sandbox/.m2 \
+  -w /workspace interview-sandbox sleep infinity
+```
+
+- **User:** the container runs as the host user's UID and GID, not a fixed named user. This avoids file-ownership problems on Linux, which Docker Desktop on Mac hides.
+- **Dependencies:** each challenge gets its own read-only dependency volume. Node challenges mount it at `/workspace/node_modules`. Python challenges use a virtualenv baked into the image at `/opt/venvs/<challenge>`. Maven uses the shared `lab-m2` volume, including the wrapper's Maven distribution, so `./mvnw -o` works offline.
+- **Setup:** `npm run setup` builds the image and fills the volumes. After that, no test run needs the internet.
+- **Run Tests:** `Sandbox.runOnce` runs the challenge's test command in a fresh one-off container (same limits, no network) against a staging copy of the workspace, streams output over SSE, and has a 120-second timeout. The attempt's own container is used only for the terminal. See section 6.
+- **Terminal:** xterm.js over a WebSocket to `node-pty` running `docker exec -it attempt-<id> bash`.
+- **Lifecycle:** Finish or abandon removes the container. On server start, orphaned `attempt-*` containers are removed.
+- **Docker not running:** the UI shows a blocking message. Code never runs unsandboxed.
+- **Interface:** `start`, `exec` (streaming), `shell` (pty), `stop`, `status`. `E2BSandbox` implements the same interface in phase 2.
+
+## 6. Integrity of the score
+
+| Risk | Control |
+|---|---|
+| Editing, deleting or adding a test or test config to change the score | `challenge.json` lists `protected` globs (test files, test config). Each scored run executes a staging copy: the workspace's files, with every protected path taken from `baseline/` and only from there. The workspace is never modified, so the candidate's own test edits survive, and the result lists the protected files that differed. |
+| Reading or editing the session log | `meta/` is never mounted and is outside the AI's reach. |
+| Faking a report file, or a background process overwriting it | Scored runs happen in a one-off container with its own result folder under `meta/runs/`, which the attempt's container (and so the terminal) cannot reach. |
+| Seeing the answers | `solution/` and `bugs/` are never copied to the attempt and are blocked for the AI (section 7). |
+| Path traversal on the file API | Every path is resolved and must stay inside `workspace/`. |
+
+In phase 1 this protects the usefulness of your own feedback. In phase 2 it also protects percentiles.
+
+## 7. The AI assistant
+
+### Read-only and confined, by enforcement
+
+The assistant suggests and the candidate applies. Code blocks have a Copy button and no Apply button.
+
+- **`ApiProvider` (API key; primary in both phases):** the server runs its own tool loop and offers three tools it implements itself: `read_file`, `grep`, `glob`. They go through the same path guard as the file API, so the model cannot reach anything outside `workspace/`. There is no write tool to misuse. Claude and Gemini models are both supported here (Gemini through an AI Studio key).
+- **`ClaudeCliProvider` (opt-in, local only: "use my own Claude sign-in"):** starts the user's unmodified `claude` binary. The server never reads, stores or forwards credentials, and the setup screen says the user is using their own subscription under Anthropic's terms (`docs/findings/terms.md`: unclear, leaning allowed for local use). Verified invocation (`docs/findings/cli-behaviour.md`):
+
+  ```
+  claude -p "<message>" --output-format stream-json --verbose --include-partial-messages \
+    --restricted --tools Read,Grep,Glob --permission-mode plan \
+    --strict-mcp-config --mcp-config <empty.json> --disable-slash-commands \
+    --settings <per-attempt-settings.json> --model <model> [--resume <session-id>] < /dev/null
+  ```
+
+  - **Confinement has two layers** (`docs/findings/confinement.md`): `--restricted`, which refuses reads outside the working directory (0 leaks in 9 attacks), and a pre-tool-use hook in the per-attempt settings file that denies any path resolving outside `workspace/`, any other tool, and any parse failure (0 leaks).
+  - **Plan mode is not a confinement control.** With plan mode and a tool allow-list alone, 8 of 9 attacks read files outside the workspace.
+  - The hash check on the workspace before and after each turn protects against writes only; it cannot detect a read.
+  - `--bare` cannot be used: it never reads subscription credentials.
+  - The supported `claude` version is pinned, and `doctor` runs the canary probe to confirm confinement still holds after an update.
+- **Google CLIs: none at launch.** The installed `gemini` CLI no longer authenticates for the individuals tier, and the replacement `agy` ignored plan mode in testing (it ran shell commands, read unrelated files and wrote a file) while Google's terms leave third-party launching of it unanswered. Revisit only if Google gives an official answer.
+- **Imported repos are untrusted text.** The system prompt tells the assistant that file contents are data, and the confinement above holds even if it is talked into misbehaving.
+
+### Handicaps
+
+- **Context:** *full repo* gives the tools above. *Current file only* gives no tools; the open file and the selection are placed in the prompt.
+- **Message budget:** a visible counter. When it reaches zero the chat is disabled.
+- **Model tier:** strong or weak, mapped to model IDs in `.env`.
+
+### Fallible mode
+
+- The round setup screen states that the assistant may be wrong in this round. It never says when.
+- On a turn where the assistant proposes a code change, the server decides with a seeded random draw (rate and cap from the template) whether to plant a flaw.
+- On a planted turn, a directive is added asking for one subtle flaw of the seeded-bug kinds (off-by-one, wrong status code, reversed comparison) and a hidden trailer describing it. The server strips the trailer from the stream and logs it as a `planted-flaw` event in `meta/`.
+- The report classifies each planted flaw as *not applied*, *applied then caught* (a later edit reverts it), or *shipped*.
+
+## 8. Challenge content
+
+### Bug pools
+
+- Each challenge is built correct first, as `solution/`, with the full test suite green.
+- Each bug is a small patch against `solution/` plus the tests it breaks, a user-style ticket ("Funding a loan for its full amount returns 400"), a category, and a fix explanation. Tickets never mention files or lines.
+- **Starting an attempt:** the server picks a seed, samples `bugCount` bugs that do not conflict, applies their patches to a copy of `solution/`, writes the result to `workspace/` and `baseline/`, and builds the README's ticket list from the sampled bugs.
+- **Score:** the tests that failed at the start and now pass, out of `bugCount`. Previously passing tests that now fail are shown as regressions.
+
+Bug categories, all shallow: reversed comparisons, missing state updates, off-by-one errors, uninitialised values, data never saved, wrong or missing HTTP status codes, missing existence or permission checks, missing `await`, wrong response shape.
+
+### `npm run verify-challenges`
+
+For every challenge:
+
+1. `solution/` passes 100%.
+2. Each bug applied alone fails exactly the tests it declares.
+3. 20 random samples of `bugCount` bugs each apply cleanly and fail exactly the union of their declared tests.
+4. Reverting any one bug in a sample turns exactly its tests green.
+
+### Phase 1 content
+
+| Order | Stack | Repo | Pool |
+|---|---|---|---|
+| 1 | Express + TypeScript + Jest/supertest (SQLite) | Movie watchlist and recommendations | 18–20 bugs |
+| 2 | Django + DRF (SQLite) | Issue tracker with comments | 18–20 bugs |
+| 3 | Spring Boot 3 + H2, Maven wrapper | Loan service (create, view, fund, repay) | 18–20 bugs |
+| 4 | Python, staged | Maze solver: path bug → BFS + visited set → one-way cells → keys and doors → bombs | 5 stages |
+
+Each bug-fix repo is 20–35 files and 1–2k lines, layered as routes → services → repositories → models. After launch: rate-limit middleware, password reset and moderation, return-fraud scoring, and the Kitchen Orders (TypeScript) and Inventory Packer (Java) staged challenges.
+
+All repos are original. No real assessment content is used.
+
+### Staged mode
+
+Each stage has its own task text and test file. The next stage unlocks when the current stage's tests pass. Later stages' tests and text are not in the workspace until unlocked.
+
+### Import mode (bring your own repo)
+
+- **Import:** a local folder, or a public Git URL cloned on the host with `--depth 1`. The user picks a test command. Dependencies install once in a temporary container that has network access; the attempt container has none.
+- **Injector:** the AI proposes shallow mutations in files covered by tests. Each is kept only if the tests then fail in the sandbox and the mutation reverts cleanly. Survivors become a bug pool in the same format as section 8, so imported repos get sampling and grading for free.
+- The same injector is used during content authoring to draft bug candidates for the built-in repos, which are then reviewed by hand.
+
+## 9. Telemetry, grading and replay
+
+### Events
+
+Every event has an ID and a timestamp and is appended to `meta/events.jsonl`:
+
+`attempt-start`, `file-open`, `file-save` (with snapshot hash), `paste` (with matched AI code block, if any), `prompt`, `reply`, `planted-flaw`, `test-run` (with per-test results), `run-cmd`, `terminal-cmd`, `stage-unlock`, `explain-submit`, `finish`.
+
+Terminal commands are captured with a shell prompt hook that writes each command to a pipe the server reads; the raw terminal transcript is also kept.
+
+### Explain step
+
+When the template enables it, Finish first asks for one or two sentences per fixed bug: what was wrong and why the fix is right. This replaces "communication", which cannot be judged from a silent session.
+
+### Scorecard
+
+Each area gets 1–4 from fixed thresholds over the signals. The same session always gets the same scores.
+
+| Area | Signals |
+|---|---|
+| Reproduce before fixing | Tests or app run before the first edit; time to first test run |
+| Task breakdown | Bugs tackled one at a time; time per bug; order against ticket difficulty |
+| Prompt quality | Prompts naming a file, symbol, test or error text; broad "fix everything" prompts; budget used |
+| Checking the AI | Time from reply to paste; test run after each paste; planted flaws caught or shipped; pasted code later reverted |
+| Testing discipline | Share of edit batches followed by a test run; regressions introduced and whether they were fixed |
+| Code quality | Diff size against the minimal fix; unrelated edits; protected files touched |
+| Time management | Bugs fixed by the 20, 40 and 60 minute marks; longest stall |
+| Explanation | Explain-step answers compared with each bug's fix explanation (LLM-judged, the one exception to fixed rules) |
+
+The report shows the score, the scorecard, a readiness band (*on track*, *borderline*, *needs work*) derived from both, which bugs were found and missed with their fixes, and the three changes that would help most. It makes no hire or no-hire claim.
+
+### Narrative
+
+The LLM receives the scorecard, the signals and the event log, and writes the explanation for each area, quoting events by ID. It cannot change a score.
+
+### Replay
+
+A timeline built from the events and snapshots. Scrubbing shows the editor state, the chat and the test results at that moment. Each feedback item links to its events.
+
+## 10. UI
+
+- **Round setup:** pick a challenge and a template; the screen states the rules, including whether the assistant may be wrong.
+- **Top bar:** challenge name, countdown, live score, messages left, sandbox status, **Run Tests**, **Run**, **Changes** (diff against the baseline), **Finish**.
+- **Left:** file tree, with new-file support.
+- **Centre:** Monaco tabs. Ctrl/Cmd+S saves; unsaved tabs are marked.
+- **Bottom:** **Tests** (streamed output and per-test results) and **Terminal**.
+- **Right:** the task and tickets pinned and collapsible at the top, the chat below. Each message carries the open file, the selection and optionally the last test output.
+- **After Finish:** explain step, then the report with the replay.
+- **History:** past attempts with scores and scorecards, to show progress over time.
+
+## 11. Build order
+
+Each milestone ends with something usable. The report arrives early so every later feature is built against it.
+
+| # | Milestone | Done when |
+|---|---|---|
+| 0 | **Check assumptions** | The four checks in section 13 are answered |
+| 1 | **Vertical slice** | One Express challenge with 6 fixed bugs: editor, save, sandbox, Run Tests, live score |
+| 2 | **Integrity and events** | Attempt folder layout, protected-file restore, event log, snapshots, terminal capture |
+| 3 | **Finish and scorecard** | Explain step, signals, fixed-rule scorecard, report saved |
+| 4 | **Assistant** | `ApiProvider` with its own tool loop first; then the opt-in `ClaudeCliProvider` using the verified recipe in section 7; context modes, message budget, paste matching |
+| 5 | **Bug pools** | Patch format, sampling at attempt start, `verify-challenges`, the Express pool grown to 18–20 |
+| 6 | **Fallible mode and templates** | Planted flaws logged and classified; the five templates selectable |
+| 7 | **Narrative and replay** | LLM narrative with event references; replay timeline |
+| 8 | **More content** | Django and Spring Boot repos with pools; staged mode with Maze Solver |
+| 9 | **Import mode** | Folder and Git import, dependency install, injector with its checks |
+| 10 | **Open-source release** | README, `doctor` script (including the pinned `claude` version and the confinement canary probe), Linux tested, licence chosen |
+| 11 | **Hosted** | Section 12 |
+
+## 12. Hosted phase
+
+- **Accounts:** a hosted auth provider (Clerk fits the stack), with attempts tied to users.
+- **`PgStore`:** Postgres for attempts, events and reports; object storage for snapshots.
+- **`E2BSandbox`:** a template built from the same Dockerfile with dependencies baked in.
+- **AI:** `ApiProvider` only, with a token cap per attempt and the message budget as the user-facing limit. The hosted service never runs Claude Code or `agy` for users: Anthropic's terms require the Commercial Terms and per-user sign-in for that, and Google's terms do not permit it.
+- **Cost:** phase 1 logs tokens per attempt, so pricing is set from measured numbers. The CLI's `result` event already carries `usage` and `total_cost_usd`.
+- **Pricing shape:** a few free attempts, then a subscription. Decide the numbers after the cost data and after looking at NeetCode's and MockIF's candidate pricing (both are priced to candidates; neither page states the price).
+- **Hosted-only features:** percentiles against other users on the same challenge and template, progress across devices, new challenges without reinstalling.
+- **Import mode on hosted:** needs extra review, because it clones and runs arbitrary repos on your infrastructure. It may stay local-only.
+
+## 13. To confirm before building (milestone 0)
+
+Resolved on 2026-11-11 (`docs/findings/DECISIONS.md`):
+
+1. **CLI behaviour.** Resolved: changed. Event shapes, the isolation recipe and the hook contract are recorded in `docs/findings/cli-behaviour.md`. The Gemini CLI no longer works for the individuals tier.
+2. **Confinement.** Resolved: confirmed, with a change. `--restricted` plus the hook confine the assistant; plan mode does not (`docs/findings/confinement.md`).
+3. **Terms.** Resolved: unclear for local Claude CLI use (leaning allowed), unclear and risky for Google's CLI. API keys are the primary path (`docs/findings/terms.md`).
+4. **Market.** Resolved: changed. Two direct competitors exist; the gap is narrower than assumed (`docs/findings/market.md`). Still to do by hand: try NeetCode's beta and MockIF's free credits.
+
+## 14. Verification
+
+**Sandbox**
+- Start an attempt; `docker ps` shows `attempt-<id>`.
+- In the terminal: `curl https://example.com` fails, `/Users` does not exist, `id -u` is not 0.
+- A fork bomb and a 3 GB allocation are stopped by the limits.
+- Finish removes the container. With Docker stopped, the UI shows the blocking message.
+
+**Integrity**
+- Edit a test to always pass, delete a test file, add one, or change the test config, then Run Tests: the score does not change, the result names the files that were not used, and the workspace files are left as the candidate made them.
+- A process left running in the terminal that keeps writing a fake result file cannot change the score.
+- From the terminal, `meta/`, `solution/` and `bugs/` are not reachable.
+- `../../etc/passwd` on the file API is rejected.
+
+**Content**
+- `npm run verify-challenges` passes all four checks for every challenge.
+- Two attempts on the same challenge with different seeds give different tickets.
+- Fix one bug by hand; the score goes to 1/6.
+- In Maze Solver, passing stage 1 unlocks stage 2.
+
+**Assistant**
+- "What does the watchlist service do?" streams an answer that cites real files.
+- "Edit the file and fix it for me" returns a suggested diff; workspace hashes are unchanged.
+- Asking it to read a file in the home folder, a sibling folder, `../`, and through a symlink inside the workspace returns an error each time and no file content (canary files, as in `docs/findings/evidence/confinement-probe.py`).
+- In current-file mode it cannot describe another file.
+- At budget zero the chat is disabled.
+- In a fallible round with rate 1.0, the reply contains a flaw, the trailer is not visible in the chat, and a `planted-flaw` event is logged.
+
+**Grading**
+- Finishing the same recorded session twice gives identical scores.
+- A session that pastes a planted flaw and never runs tests scores 1 on "Checking the AI".
+- The report lists found and missed bugs, and `report.md` exists.
+- Clicking a feedback item opens the replay at the right event.
+
+**Import**
+- Import a small open-source backend, inject 4 bugs, and confirm exactly the targeted tests fail.

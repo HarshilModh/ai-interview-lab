@@ -53,4 +53,67 @@
       }
     });
   }
+
+  // ---- header state, active section, spotlight, tilt, count-up ----
+  var reduce = false;
+  try { reduce = matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) {}
+  var header = document.querySelector("header");
+  function onScroll() { if (header) header.classList.toggle("scrolled", window.scrollY > 8); }
+  window.addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
+
+  var links = {};
+  document.querySelectorAll(".nav-link").forEach(function (a) { links[a.getAttribute("href").slice(1)] = a; });
+  if ("IntersectionObserver" in window) {
+    var current = null;
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (!e.isIntersecting) return;
+        current = e.target.id;
+        Object.keys(links).forEach(function (id) {
+          if (id === current) links[id].setAttribute("aria-current", "true");
+          else links[id].removeAttribute("aria-current");
+        });
+      });
+    }, { rootMargin: "-45% 0px -50% 0px" });
+    document.querySelectorAll("main section[id]").forEach(function (sec) { io.observe(sec); });
+
+    // Count up numbers the first time they are seen.
+    var co = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (!e.isIntersecting) return;
+        co.unobserve(e.target);
+        var to = Number(e.target.getAttribute("data-count"));
+        if (reduce || !to) return;
+        var t0 = performance.now() + 250;
+        (function tick(now) {
+          var p = Math.min(1, Math.max(0, (now - t0) / 800));
+          e.target.textContent = String(Math.round(to * (1 - Math.pow(1 - p, 4))));
+          if (p < 1) requestAnimationFrame(tick);
+        })(performance.now());
+      });
+    }, { threshold: 0.6 });
+    document.querySelectorAll("[data-count]").forEach(function (el) { el.textContent = "0"; co.observe(el); });
+  }
+
+  // Pointer spotlight on cards, and a slight tilt on the hero demo (fine pointers only).
+  var fine = false;
+  try { fine = matchMedia("(pointer: fine)").matches; } catch (e) {}
+  if (fine && !reduce) {
+    document.querySelectorAll(".spot").forEach(function (el) {
+      el.addEventListener("pointermove", function (ev) {
+        var r = el.getBoundingClientRect();
+        el.style.setProperty("--mx", ev.clientX - r.left + "px");
+        el.style.setProperty("--my", ev.clientY - r.top + "px");
+        if (el.classList.contains("tilt")) {
+          el.style.setProperty("--ry", ((ev.clientX - r.left) / r.width - 0.5) * 4 + "deg");
+          el.style.setProperty("--rx", (0.5 - (ev.clientY - r.top) / r.height) * 3 + "deg");
+        }
+      });
+      el.addEventListener("pointerleave", function () {
+        el.style.setProperty("--rx", "0deg");
+        el.style.setProperty("--ry", "0deg");
+      });
+    });
+  }
 })();

@@ -90,3 +90,36 @@ tbody tr:hover{background-color:var(--sunken)}
 }
 
 @media (max-width: 640px){.nav-link{display:none}}
+
+/* ---- polish: header, progress, spotlight, tilt, nav state, shine ---- */
+html{scroll-behavior:smooth}
+section[id]{scroll-margin-top:72px}
+header{transition:box-shadow 250ms cubic-bezier(.16,1,.3,1),background-color 250ms ease-out}
+header.scrolled{box-shadow:0 10px 30px -22px rgba(27,28,31,.45)}
+:root[data-theme="dark"] header.scrolled{box-shadow:0 10px 30px -22px rgba(0,0,0,.9)}
+.progress{position:fixed;z-index:3;top:0;left:0;right:0;height:2px;background:var(--accent);transform-origin:left;transform:scaleX(0);pointer-events:none}
+@supports (animation-timeline: scroll()){.progress{animation:lab-progress linear both;animation-timeline:scroll(root)}}
+@keyframes lab-progress{to{transform:scaleX(1)}}
+.nav-link{position:relative;transition:color 150ms ease-out}
+.nav-link::after{content:"";position:absolute;left:0;right:0;bottom:-6px;height:2px;border-radius:2px;background:var(--accent);transform:scaleX(0);transform-origin:left;transition:transform 300ms cubic-bezier(.16,1,.3,1)}
+.nav-link:hover{color:var(--ink) !important}
+.nav-link[aria-current="true"]{color:var(--ink) !important}
+.nav-link[aria-current="true"]::after,.nav-link:hover::after{transform:scaleX(1)}
+.spot{position:relative}
+.spot::before{content:"";position:absolute;inset:0;z-index:1;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity 300ms ease-out;background:radial-gradient(260px circle at var(--mx,50%) var(--my,50%),color-mix(in srgb,var(--accent) 13%,transparent),transparent 70%)}
+.spot:hover::before{opacity:1}
+.tilt{transition:transform 500ms cubic-bezier(.16,1,.3,1);transform:perspective(1100px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));will-change:transform}
+.lab-btn{position:relative;overflow:hidden}
+.lab-btn::after{content:"";position:absolute;inset:0;transform:translateX(-120%);background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.28) 50%,transparent 70%);pointer-events:none}
+.lab-btn:hover::after{transform:translateX(120%);transition:transform 700ms cubic-bezier(.16,1,.3,1)}
+:root[data-theme="dark"] .lab-btn::after{background:linear-gradient(100deg,transparent 30%,rgba(20,20,19,.12) 50%,transparent 70%)}
+dl > div{transition:padding-left 300ms cubic-bezier(.16,1,.3,1),background-color 200ms ease-out}
+dl > div:hover{padding-left:8px}
+@media (max-width: 1000px){.tilt{transform:none !important}}
+@media (prefers-reduced-motion: reduce){
+.progress{animation:none;transform:scaleX(0)}
+.tilt{transform:none !important;transition:none}
+html{scroll-behavior:auto}
+.lab-btn:hover::after{transition:none}
+dl > div:hover{padding-left:0}
+}

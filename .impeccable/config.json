@@ -32,6 +32,15 @@
         ],
         "createdAt": "2026-11-17T17:11:56.759Z",
         "reason": "assistant: terminal prompt repeats per command line in the demo, as a real shell does"
+      },
+      {
+        "rule": "nested-cards",
+        "value": "*",
+        "files": [
+          "site/index.html"
+        ],
+        "createdAt": "2026-11-17T18:23:11.047Z",
+        "reason": "assistant: the report card inside the product window is a depiction of the real app's report overlay, not page layout"
       }
     ]
   }

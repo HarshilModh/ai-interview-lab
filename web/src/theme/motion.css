@@ -1,5 +1,5 @@
 /*
- * Motion and finish for the Paper components. Loaded after components.css.
+ * Motion and finish for the Scorecard components. Loaded after components.css.
  * Routine feedback is 120-240 ms; the report has one authored entrance.
  * Every movement goes through --shift, which reduced-motion sets to 0, so
  * fades and colour changes stay while the travel goes away.
@@ -118,7 +118,7 @@ button.test-row:hover { background: var(--line-soft); }
 
 /* ---------- task panel ---------- */
 .tickets li { transition: background-color var(--dur-1) ease-out; }
-.tickets li:hover { background: color-mix(in srgb, var(--sunken) 70%, transparent); }
+.tickets li:hover { border-color: var(--line-strong); }
 .time-limit { transition: border-color var(--dur-2) ease-out; }
 
 /* ---------- explain step ---------- */
@@ -153,14 +153,14 @@ button.test-row:hover { background: var(--line-soft); }
 .report-sub { margin: 4px 0 0; }
 .report-summary { padding: var(--spacing-lg); border: 1px solid var(--line); border-radius: var(--rounded-lg); background: var(--surface); box-shadow: var(--shadow-sm); margin-bottom: var(--space-4); animation: fade-up var(--dur-4) var(--ease-out) 80ms both; }
 .summary-main { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
-.report .summary-line { font-size: 26px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; }
-.report .summary-line .of { color: var(--text-2); font-weight: 500; }
-.band { display: inline-flex; align-items: center; padding: 3px 12px; border-radius: var(--rounded-pill); font-size: var(--text-sm); font-weight: 600; }
+.report .summary-line .of { color: var(--text-2); }
+.band { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 10px; border-radius: var(--rounded-md); font: 600 var(--text-sm)/1.3 var(--font-text); border: 1px solid currentColor; }
+.band::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: currentColor; }
 .band-on-track { color: var(--pass); background: var(--pass-soft); }
 .band-borderline { color: var(--warn); background: var(--warn-soft); }
 .band-needs-work { color: var(--fail); background: var(--fail-soft); }
 .strip { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; list-style: none; margin: var(--space-4) 0 var(--space-3); padding: 0; }
-.strip .seg { height: 8px; border-radius: 4px; background: var(--line); transform-origin: left; animation: seg-in var(--dur-4) var(--ease-out) calc(320ms + var(--i, 0) * 80ms) both; }
+.strip .seg { height: 12px; border-radius: var(--rounded-xs); background: var(--line); transform-origin: left; animation: seg-in var(--dur-4) var(--ease-out) calc(320ms + var(--i, 0) * 80ms) both; }
 .strip .seg.fixed { background: var(--pass); }
 .strip .seg.missed { background: var(--fail); }
 .strip .seg.unknown { background: var(--control-border); }
@@ -222,3 +222,6 @@ button.test-row:hover { background: var(--line-soft); }
 .facts dt { font-weight: 600; margin-bottom: 4px; }
 .facts dd { margin: 0; color: var(--muted); font-size: var(--text-sm); max-width: 34ch; }
 @media (max-width: 720px) { .facts { grid-template-columns: 1fr; gap: var(--space-4); } }
+
+/* ---------- rubric ---------- */
+.rubric-list li { animation: row-in var(--dur-3) var(--ease-out) calc(var(--i, 0) * 40ms) both; }

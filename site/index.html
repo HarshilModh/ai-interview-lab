@@ -8,14 +8,14 @@
 <meta property="og:title" content="Rehearse: practice for AI-assisted coding rounds">
 <meta property="og:description" content="A real repository with seeded bugs, a sandboxed terminal, tests that cannot be gamed, and a report on how you worked.">
 <meta property="og:type" content="website">
-<meta name="theme-color" content="#010102">
+<meta name="theme-color" content="#0C0D0B">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
 <link rel="preload" href="fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="styles.css">
 <script>
 document.documentElement.classList.add("js");
-// Set the theme before first paint: dark by default (DESIGN.md), or the visitor's remembered choice.
+// Set the theme before first paint: dark by default, or the visitor's remembered choice.
 (function () {
   var t = "dark";
   try { var v = localStorage.getItem("rehearse.theme"); if (v === "light" || v === "dark") t = v; } catch (e) {}
@@ -47,7 +47,8 @@ document.documentElement.classList.add("js");
 
   <section id="top" class="hero" aria-labelledby="hero-h">
     <div class="hero-head">
-      <h1 id="hero-h">Practise the coding round <span class="hl-accent">where the AI sits next to you.</span></h1>
+      <div class="hero-copy">
+      <h1 id="hero-h">Rehearse the AI-assisted coding round. <span class="hl-accent">See how you actually work.</span></h1>
       <div class="hero-side rise" style="animation-delay: 90ms">
         <p class="lede">Fix seeded bugs in a real repository, with a sandboxed terminal and tests that cannot be gamed. Rehearse scores the habits behind your fixes, not only the fixes.</p>
         <label for="install-cmd" class="visually-hidden">Install command</label>
@@ -57,6 +58,18 @@ document.documentElement.classList.add("js");
         </div>
         <p class="cta-note">Runs on your machine with Node 22 and Docker. Then open <a href="/app/"><code>127.0.0.1:5173/app</code></a>.</p>
       </div>
+      </div>
+      <figure class="report-card hero-card rise" style="animation-delay: 160ms" aria-label="An example report: 4 of 6 bugs fixed, on track, with scores and the rules behind them. Example session.">
+      <div class="rc-eyebrow"><span>Report · rules v1</span><span>Example session</span></div>
+      <div class="rc-head"><div><b><span class="rc-num" data-count="4">4</span><span class="rc-of">of 6 bugs fixed</span></b><span class="rc-band">On track</span></div><small>Scored areas average 3.4 · rules version 1</small></div>
+      <div class="rc-strip" aria-hidden="true"><i class="g"></i><i class="g"></i><i class="r"></i><i class="g"></i><i class="g"></i><i class="r"></i></div>
+      <div class="rc-row"><span>Reproduce before fixing</span><span class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><em>4</em><small>4: tests run before any change · first run at 00:41</small></div>
+      <div class="rc-row"><span>Task breakdown</span><span class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span><em>3</em><small>3: the most fixed in one run was 2</small></div>
+      <div class="rc-row"><span>Testing discipline</span><span class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><em>4</em><small>4: median of at most 2 saves between runs</small></div>
+      <div class="rc-row"><span>Code quality</span><span class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><em>4</em><small>4: 9 lines changed against a minimal 7</small></div>
+      <div class="rc-row"><span>Time management</span><span class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i><i></i></span><em>2</em><small>2: 1 fixed by 40 min · longest gap 9 min</small></div>
+      <div class="rc-suggest"><b>What would help most</b><p>Fix one ticket at a time. Your biggest run fixed 2 bugs at once, which makes it hard to see which change did what.</p></div>
+    </figure>
     </div>
 
     <div class="round rise" style="animation-delay: 180ms">
@@ -224,15 +237,16 @@ document.documentElement.classList.add("js");
           <li><b>No hiring verdict.</b> A readiness band and three things to change next time.</li>
         </ul>
       </div>
-      <figure class="report-card reveal" aria-label="An example report: 4 of 6 bugs fixed, on track, with scores and the rules behind them. Example session.">
-        <div class="rc-head"><div><b><span data-count="4">4</span> of 6 bugs fixed</b><span class="rc-band">On track</span></div><small>Scored areas average 3.4 · rules version 1</small></div>
-        <div class="rc-strip" aria-hidden="true"><i class="g"></i><i class="g"></i><i class="r"></i><i class="g"></i><i class="g"></i><i class="r"></i></div>
-        <div class="rc-row"><span>Reproduce before fixing</span><span class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><em>4</em><small>4: tests run before any change · first run at 01:12</small></div>
-        <div class="rc-row"><span>Task breakdown</span><span class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span><em>3</em><small>3: the most fixed in one run was 2</small></div>
-        <div class="rc-row"><span>Testing discipline</span><span class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><em>4</em><small>4: median of at most 2 saves between runs</small></div>
-        <div class="rc-row"><span>Code quality</span><span class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><em>4</em><small>4: 9 lines changed against a minimal 7</small></div>
-        <div class="rc-row"><span>Time management</span><span class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i><i></i></span><em>2</em><small>2: 1 fixed by 40 min · longest gap 9 min</small></div>
-        <div class="rc-suggest"><b>What would help most</b><p>Fix one ticket at a time. Your biggest run fixed 2 bugs at once, which makes it hard to see which change did what.</p></div>
+      <figure class="rubric-card reveal" aria-label="The five scored areas and what earns 4 of 4 in each, from the published rules">
+        <div class="rb-head"><span>Rubric · rules v1</span><span>What earns a 4</span></div>
+        <ol class="rb-list">
+          <li><span class="mono">01</span><b>Reproduce before fixing</b><p>Run the tests before you change any file.</p></li>
+          <li><span class="mono">02</span><b>Task breakdown</b><p>No single run fixes more than one bug.</p></li>
+          <li><span class="mono">03</span><b>Testing discipline</b><p>A median of at most 2 saves between runs.</p></li>
+          <li><span class="mono">04</span><b>Code quality</b><p>Changed lines at most 2 times the minimal fix.</p></li>
+          <li><span class="mono">05</span><b>Time management</b><p>2 of 6 fixed by 20 min and 4 by 40 min, in a 60-minute round.</p></li>
+        </ol>
+        <p class="rb-foot"><span class="chip">Later</span>Prompt quality and checking the AI are scored once the assistant exists.</p>
       </figure>
     </div>
   </section>

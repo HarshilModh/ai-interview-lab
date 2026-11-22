@@ -1,106 +1,97 @@
 /*
- * Design tokens, following DESIGN.md (dark canvas, surface ladder, hairlines,
- * one lavender accent). Dark is the primary theme; the light theme is derived
- * from DESIGN.md's inverse surfaces. Light on :root, dark on [data-theme="dark"].
+ * Design tokens for the Scorecard system (DESIGN.md): warm graphite and paper
+ * surfaces, hairline borders, and no brand hue. The main action, the score
+ * bars and the brand mark are solid ink, so pass green and fail red are the
+ * only colours that carry meaning. Dark is the primary theme.
+ * Light on :root, dark on [data-theme="dark"].
  *
  * Colours are mirrored in tokens.ts for the code editor and terminal;
  * tokens.test.ts checks that both files agree and that text meets contrast.
- *
- * The older names (--bg, --surface, --sunken, --ink, --accent ...) stay as the
- * names components use; each maps onto a DESIGN.md role as noted below.
- *
- * Deviations from DESIGN.md, made for WCAG AA:
- * - Lavender as text: #5E6AD2 is under 4.5:1 on the dark surfaces, so links
- *   and focus use #828FFF in dark and #4C57C2 in light (--accent).
- * - Primary button hover: white on #828FFF is 2.9:1, so hover darkens to
- *   --primary-strong instead of lightening.
- * - Product states (fail, warn, syntax) keep their own colours; DESIGN.md
- *   lists these as a known gap for in-product surfaces.
+ * Pass, fail and warn are product states, never decoration.
  */
 :root {
-  --bg: #F5F6F6;              /* inverse-surface-1: page */
-  --surface: #FFFFFF;         /* inverse-canvas: panels */
-  --sunken: #F6F7F7;          /* inverse-surface-2: strips, tree */
-  --band: #EEEFF0;
-  --line: #E3E4E7;            /* hairline */
-  --line-soft: #ECEDEF;
-  --line-strong: #D0D3D8;     /* hairline-strong */
-  --control-border: #80858E;
-  --ink: #08090A;             /* inverse-ink */
-  --on-ink: #FFFFFF;
-  --ink-hover: #23252A;
-  --text-2: #3C3F45;          /* ink-muted */
-  --muted: #62666D;           /* ink-subtle */
-  --lineno: #62666D;
-  --code: #18191A;
-  --accent: #4C57C2;          /* lavender for text: links, focus */
-  --accent-strong: #3E48A8;
-  --accent-soft: #EEEFFC;
-  --selection: #D7DAF7;
-  --primary: #5E6AD2;         /* primary: brand mark, primary CTA */
-  --on-primary: #FFFFFF;
-  --primary-hover: #828FFF;
-  --primary-focus: #5E69D1;
-  --primary-strong: #4C57C2;  /* primary button hover and press */
-  --brand-secure: #7A7FAD;
-  --pass: #1A7F37;            /* semantic-success, darkened for light */
-  --pass-soft: #EAF6EC;
-  --fail: #C4313D;
-  --fail-soft: #FBEAEC;
-  --warn: #9A5300;
-  --warn-soft: #FBF0E1;
+  --bg: #F4F2EC;
+  --surface: #FDFCF9;
+  --sunken: #F0EEE7;
+  --band: #E8E5DC;
+  --line: #E2DED3;
+  --line-soft: #ECE9E1;
+  --line-strong: #CFCABD;
+  --control-border: #7F7B6F;
+  --ink: #16150F;
+  --on-ink: #FDFCF9;
+  --ink-hover: #2B2A23;
+  --text-2: #3D3B33;
+  --muted: #66635A;
+  --lineno: #66635A;
+  --code: #1E1D17;
+  --accent: #16150F;
+  --accent-strong: #3D3B33;
+  --accent-soft: #E8E5DC;
+  --selection: #DCD8CC;
+  --primary: #16150F;
+  --on-primary: #FDFCF9;
+  --primary-hover: #2B2A23;
+  --primary-focus: #3D3B33;
+  --primary-strong: #2B2A23;
+  --brand-secure: #8A8676;
+  --pass: #1B7A3E;
+  --pass-soft: #E6F3EA;
+  --fail: #B8312C;
+  --fail-soft: #FAE9E7;
+  --warn: #A04800;
+  --warn-soft: #FCEBDD;
   --syn-kw: #8B2FC9;
   --syn-fn: #1F55C9;
   --syn-str: #17703F;
-  --syn-num: #9A5300;
-  --syn-comment: #696D76;
+  --syn-num: #A04800;
+  --syn-comment: #6A675E;
   --edge-highlight: rgba(255, 255, 255, 0);
-  --shadow-sm: 0 1px 2px rgba(8, 9, 10, 0.05);
-  --shadow-md: 0 12px 32px -18px rgba(8, 9, 10, 0.22);
-  --shadow-lg: 0 24px 60px -24px rgba(8, 9, 10, 0.3);
-  --scrim: rgba(8, 9, 10, 0.32);
+  --shadow-sm: 0 1px 2px rgba(22, 21, 15, 0.05);
+  --shadow-md: 0 12px 32px -18px rgba(22, 21, 15, 0.22);
+  --shadow-lg: 0 24px 60px -24px rgba(22, 21, 15, 0.3);
+  --scrim: rgba(22, 21, 15, 0.32);
   color-scheme: light;
 }
 
 :root[data-theme="dark"] {
-  --bg: #010102;              /* canvas */
-  --surface: #0F1011;         /* surface-1: panels, cards */
-  --sunken: #141516;          /* surface-2: strips, tree */
-  --band: #18191A;            /* surface-3 */
-  --line: #23252A;            /* hairline */
-  --line-soft: #191A1B;       /* surface-4, as a soft divider */
-  --line-strong: #34343A;     /* hairline-strong */
-  --control-border: #62666D;  /* ink-tertiary: input borders need 3:1 */
-  --ink: #F7F8F8;             /* ink */
-  --on-ink: #010102;
-  --ink-hover: #D0D6E0;
-  --text-2: #D0D6E0;          /* ink-muted */
-  --muted: #8A8F98;           /* ink-subtle */
-  --lineno: #8A8F98;
-  --code: #D0D6E0;
-  --accent: #828FFF;          /* lavender for text: links, focus */
-  --accent-strong: #A9B1FF;
-  --accent-soft: #191B2E;
-  --selection: #2B2F5A;
-  --primary: #5E6AD2;
-  --on-primary: #FFFFFF;
-  --primary-hover: #828FFF;
-  --primary-focus: #5E69D1;
-  --primary-strong: #4C57C2;
-  --brand-secure: #7A7FAD;
-  --pass: #27A644;            /* semantic-success */
-  --pass-soft: #0E2215;
-  --fail: #FF8085;
-  --fail-soft: #331C1E;
-  --warn: #E9A84B;
-  --warn-soft: #2D2416;
-  --syn-kw: #C79BF2;
-  --syn-fn: #8FB0FF;
-  --syn-str: #6FCB97;
-  --syn-num: #E9A84B;
-  --syn-comment: #8E8E86;
-  /* DESIGN.md: depth comes from the surface ladder and a faint top edge, not shadows */
-  --edge-highlight: rgba(255, 255, 255, 0.05);
+  --bg: #0C0D0B;
+  --surface: #141512;
+  --sunken: #191A17;
+  --band: #1F201C;
+  --line: #2A2B26;
+  --line-soft: #1F201C;
+  --line-strong: #3A3B35;
+  --control-border: #6E7066;
+  --ink: #F3F2EC;
+  --on-ink: #0C0D0B;
+  --ink-hover: #D9D8CF;
+  --text-2: #CFCDC2;
+  --muted: #9A998E;
+  --lineno: #9A998E;
+  --code: #DAD9CF;
+  --accent: #F3F2EC;
+  --accent-strong: #FFFFFF;
+  --accent-soft: #262722;
+  --selection: #3A3B35;
+  --primary: #F3F2EC;
+  --on-primary: #0C0D0B;
+  --primary-hover: #FFFFFF;
+  --primary-focus: #CFCDC2;
+  --primary-strong: #D9D8CF;
+  --brand-secure: #A8A48F;
+  --pass: #4CC27A;
+  --pass-soft: #13241A;
+  --fail: #FF7F7A;
+  --fail-soft: #2E1A18;
+  --warn: #FF9F5A;
+  --warn-soft: #2E1F14;
+  --syn-kw: #D6A3F5;
+  --syn-fn: #8EC1FF;
+  --syn-str: #8CD49E;
+  --syn-num: #FFB26B;
+  --syn-comment: #8F8E84;
+  --edge-highlight: rgba(255, 250, 235, 0.05);
   --shadow-sm: inset 0 1px 0 var(--edge-highlight);
   --shadow-md: inset 0 1px 0 var(--edge-highlight), 0 16px 40px -24px rgba(0, 0, 0, 0.9);
   --shadow-lg: inset 0 1px 0 var(--edge-highlight), 0 24px 60px -24px rgba(0, 0, 0, 0.95);
@@ -109,13 +100,13 @@
 }
 
 :root {
-  /* ---- fonts: DESIGN.md's Linear families are proprietary; Geist is its listed substitute ---- */
-  --font-display: "Geist Variable", -apple-system, "SF Pro Display", system-ui, "Segoe UI", Roboto, sans-serif;
-  --font-text: "Geist Variable", -apple-system, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
+  /* ---- fonts: Geist for interface and display, Geist Mono for every number, ID and measurement ---- */
+  --font-display: "Geist Variable", -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-text: "Geist Variable", -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
   --font-sans: var(--font-text);
 
-  /* ---- type scale from DESIGN.md: font shorthand plus tracking ---- */
+  /* ---- type scale: font shorthand plus tracking ---- */
   --type-display-xl: 600 80px/1.05 var(--font-display);   --tracking-display-xl: -3px;
   --type-display-lg: 600 56px/1.1 var(--font-display);    --tracking-display-lg: -1.8px;
   --type-display-md: 600 40px/1.15 var(--font-display);   --tracking-display-md: -1px;
@@ -130,7 +121,7 @@
   --type-eyebrow: 500 13px/1.3 var(--font-text);          --tracking-eyebrow: 0.4px;
   --type-mono: 400 13px/1.5 var(--font-mono);
 
-  /* ---- dense product sizes (the IDE is denser than DESIGN.md's marketing scale) ---- */
+  /* ---- dense product sizes (the IDE is denser than the marketing scale) ---- */
   --text-xs: 12px;
   --text-sm: 13px;
   --text-md: 14px;
@@ -155,27 +146,31 @@
   --space-6: 24px;
   --space-8: 32px;
 
-  /* ---- radius from DESIGN.md ---- */
-  --rounded-xs: 4px;     /* chips, small badges */
-  --rounded-sm: 6px;     /* inline tags */
-  --rounded-md: 8px;     /* buttons, inputs */
-  --rounded-lg: 12px;    /* cards */
-  --rounded-xl: 16px;    /* product panels */
-  --rounded-xxl: 24px;
+  /* ---- radius: squarer than a consumer app, like a printed form ---- */
+  --rounded-xs: 3px;     /* chips, score segments */
+  --rounded-sm: 5px;     /* inline tags */
+  --rounded-md: 6px;     /* buttons, inputs */
+  --rounded-lg: 10px;    /* cards */
+  --rounded-xl: 14px;    /* product panels */
+  --rounded-xxl: 20px;
   --rounded-pill: 9999px;
-  /* older names, now on the DESIGN.md scale */
+  /* older names, on the same scale */
   --radius-sm: var(--rounded-xs);
   --radius-md: var(--rounded-md);
   --radius-lg: var(--rounded-lg);
   --radius-xl: var(--rounded-xl);
 
-  /* ---- elevation from DESIGN.md: surface lift plus hairline; focus ring ---- */
+  /* ---- elevation: surface lift plus hairline; focus ring ---- */
   --elevation-1: var(--surface);
   --elevation-1-border: var(--line);
   --elevation-2: var(--sunken);
   --elevation-2-border: var(--line-strong);
   --elevation-3: var(--band);
-  --focus-ring: 0 0 0 2px color-mix(in srgb, var(--primary-focus) 50%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--ink) 28%, transparent);
 
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* ---- the marker: a pencil band behind a few words that carry the point ---- */
+  --marker: color-mix(in srgb, var(--ink) 16%, transparent);
+  --hatch: repeating-linear-gradient(135deg, var(--line) 0 1px, transparent 1px 6px);
 }

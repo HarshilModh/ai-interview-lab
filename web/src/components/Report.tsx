@@ -60,6 +60,7 @@ export function Report({ report, onFiles, onBack }: Props) {
       <div className="report-inner">
         <header className="report-head">
           <div>
+            <span className="report-eyebrow">Report · rules v{report.rulesVersion}</span>
             <h2>{report.challenge.title}</h2>
             <p className="muted report-sub">{report.outcome === "abandoned" ? "Abandoned" : "Finished"} attempt</p>
           </div>

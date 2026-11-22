@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Attempt } from "../api";
 import { ChevronIcon } from "./Icons";
+import { Rubric } from "./Rubric";
 
 /** Minimal rendering for the task text: headings, bullets, paragraphs, `code` and **bold**. */
 function inline(text: string, key: number) {
@@ -36,8 +37,11 @@ function Markdown({ text }: { text: string }) {
   return <>{blocks}</>;
 }
 
+type View = "task" | "rubric";
+
 export function TaskPanel({ attempt }: { attempt: Attempt }) {
   const [collapsed, setCollapsed] = useState(false);
+  const [view, setView] = useState<View>("task");
   if (collapsed) {
     return (
       <aside className="task collapsed">
@@ -49,27 +53,51 @@ export function TaskPanel({ attempt }: { attempt: Attempt }) {
   }
   return (
     <aside className="task" aria-label="Task">
-      <div className="panel-head">
-        <span>Task</span>
+      <div className="panel-head task-head">
+        <div className="task-switch" role="tablist" aria-label="Task panel">
+          {(["task", "rubric"] as View[]).map((v) => (
+            <button
+              key={v}
+              role="tab"
+              id={`task-tab-${v}`}
+              aria-selected={view === v}
+              aria-controls={`task-view-${v}`}
+              className={view === v ? "on" : ""}
+              onClick={() => setView(v)}
+            >
+              {v === "task" ? "Task" : "Rubric"}
+            </button>
+          ))}
+        </div>
         <button className="small" onClick={() => setCollapsed(true)} aria-label="Hide task">
           Hide <ChevronIcon width={12} height={12} />
         </button>
       </div>
-      <div className="task-body">
-        <p className="time-limit">
-          Nominal time limit: <strong>{attempt.timeLimitMin} minutes</strong>. There is no countdown; it is used to place the time-management
-          marks in your report.
-        </p>
-        <Markdown text={attempt.task} />
-        <h3>Tickets</h3>
-        <ol className="tickets">
-          {attempt.tickets.map((t) => (
-            <li key={t.id}>
-              <span className="ticket-id">{t.id}</span>
-              {t.text}
-            </li>
-          ))}
-        </ol>
+      <div className="task-body" role="tabpanel" id={`task-view-${view}`} aria-labelledby={`task-tab-${view}`}>
+        {view === "rubric" ? (
+          <Rubric attempt={attempt} />
+        ) : (
+          <>
+            <p className="time-limit">
+              <span className="time-limit-num">{attempt.timeLimitMin} min</span>
+              <span>
+                Nominal time limit. There is no countdown; it places the time-management marks in your report.
+              </span>
+            </p>
+            <Markdown text={attempt.task} />
+            <h3>
+              Tickets <span className="count">{attempt.tickets.length}</span>
+            </h3>
+            <ol className="tickets">
+              {attempt.tickets.map((t) => (
+                <li key={t.id}>
+                  <span className="ticket-id">{t.id}</span>
+                  <span>{t.text}</span>
+                </li>
+              ))}
+            </ol>
+          </>
+        )}
       </div>
     </aside>
   );

@@ -41,7 +41,7 @@ export function ChallengePicker({ disabled, theme, onToggleTheme, onStart }: Pro
     </header>
     <main className="picker">
       <h1>Pick a challenge</h1>
-      <p className="lede">You get a repository with seeded bugs, tickets written as user complaints, and a test suite. Fix what you can; the report shows how you worked.</p>
+      <p className="lede">You get a repository with seeded bugs, tickets written as user complaints, and a test suite. Fix what you can; the report shows <mark>how you worked</mark>.</p>
       {error && <div className="error-banner">{error}</div>}
       {challenges === null && !error && (
         <div className="skeleton-card" role="status" aria-label="Loading challenges">

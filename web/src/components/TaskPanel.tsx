@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Attempt } from "../api";
+import { ChevronIcon } from "./Icons";
 
 /** Minimal rendering for the task text: headings, bullets, paragraphs, `code` and **bold**. */
 function inline(text: string, key: number) {
@@ -41,7 +42,7 @@ export function TaskPanel({ attempt }: { attempt: Attempt }) {
     return (
       <aside className="task collapsed">
         <button className="small" onClick={() => setCollapsed(false)} aria-label="Show task">
-          ‹ Task
+          <ChevronIcon width={12} height={12} style={{ transform: "rotate(180deg)" }} /> Task
         </button>
       </aside>
     );
@@ -51,7 +52,7 @@ export function TaskPanel({ attempt }: { attempt: Attempt }) {
       <div className="panel-head">
         <span>Task</span>
         <button className="small" onClick={() => setCollapsed(true)} aria-label="Hide task">
-          Hide ›
+          Hide <ChevronIcon width={12} height={12} />
         </button>
       </div>
       <div className="task-body">

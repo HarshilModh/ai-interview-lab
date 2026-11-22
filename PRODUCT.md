@@ -1,0 +1,58 @@
+# Product
+
+<!-- impeccable:product-schema 1 -->
+
+## Platform
+
+web
+
+## Users
+
+Primary: software engineers preparing for coding interview rounds where an AI assistant is allowed. They practise alone, on their own machine, before a real round, and want to know whether they work well with an AI under time pressure, not only whether they can solve the problem.
+
+Later (hosted phase, not built): teams that run these rounds. Surfaces stay candidate-first until that phase exists.
+
+## Product Purpose
+
+Rehearse gives a candidate a realistic AI-assisted round to practise on: a real repository with seeded bugs, tickets written as user complaints, a sandboxed terminal, and a test suite. At the end it scores how they worked (reproducing before fixing, breaking work down, testing discipline, code quality, time management), not only how many bugs they fixed. Success is a candidate who walks into a real round having rehearsed the format and seen their own habits measured.
+
+## Positioning
+
+Practice for AI-assisted rounds specifically ("LeetCode for AI rounds"), with two properties a generic practice site cannot claim truthfully:
+- Scoring that cannot be gamed: tests and their configuration are taken from an untouched copy, each scored run is a fresh isolated container, and the answers are never reachable during the attempt.
+- Feedback from published rules: the same session always produces the same report, and every score shows the rule and the measurements behind it.
+
+## Operating Context
+
+Runs locally and is open source. A candidate installs it with Node 22 and Docker (`npm install && npm run setup && npm run dev`) and opens it in the browser at `127.0.0.1:5173`. An attempt takes about sixty minutes (nominal time limit; no countdown yet).
+
+## Capabilities and Constraints
+
+Works today:
+- Bug-fix round on an Express + TypeScript + Jest service (movie watchlist, six seeded bugs).
+- Browser IDE: file tree, editor, terminal in a sandbox with no network, tests with streamed output, live score.
+- Tamper-proof scoring and a session log of saves, pastes, runs and commands.
+- Finish, explain step and report: scorecard, readiness band (on track, borderline, needs work), each ticket fixed or missed with its fix, up to three suggestions.
+
+Not built yet (must be labelled as such wherever shown):
+- The read-only AI assistant (bring your own API key) and the areas that depend on it: prompt quality, checking the AI, judged explanations.
+- Bug pools, the countdown timer, round templates, more stacks, staged rounds, imported repositories, a hosted version.
+
+Terminology: attempt, challenge, ticket, scored run, protected files, report, readiness band. No company names anywhere in the product or its content.
+
+## Evidence on Hand
+
+- The product itself: real screens of the IDE, the explain step and the report can be shown.
+- No users, customers, testimonials, logos, benchmarks, download counts or press yet. Do not fabricate any of these.
+- No public repository URL recorded yet.
+
+## Product Principles
+
+1. Honest about what works: anything not built is labelled as next or later.
+2. The score has to mean something: integrity rules come before features.
+3. Feedback a candidate can act on: every score names its rule and evidence.
+4. Local first: nothing leaves the candidate's machine.
+
+## Accessibility & Inclusion
+
+WCAG AA contrast in every theme; reduced-motion support for all animation; keyboard-reachable controls.

@@ -41,6 +41,63 @@
         ],
         "createdAt": "2026-11-17T18:23:11.047Z",
         "reason": "assistant: the report card inside the product window is a depiction of the real app's report overlay, not page layout"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "geist",
+        "createdAt": "2026-11-21T13:17:33.843Z",
+        "reason": "DESIGN.md 'Note on Font Substitutes': Linear's faces are proprietary and Geist Sans is a listed viable substitute"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "geist mono",
+        "createdAt": "2026-11-21T13:17:33.866Z",
+        "reason": "DESIGN.md 'Note on Font Substitutes': Geist Mono is a listed substitute for Linear Mono"
+      },
+      {
+        "rule": "pulsing-dot",
+        "value": "*",
+        "files": [
+          "site/styles.css"
+        ],
+        "createdAt": "2026-11-21T13:40:36.976Z",
+        "reason": "assistant: the only pulsing dots are the chat typing indicator in the assistant preview; domain-appropriate, off under reduced motion"
+      },
+      {
+        "rule": "marquee",
+        "value": "*",
+        "files": [
+          "site/styles.css"
+        ],
+        "createdAt": "2026-11-21T13:40:36.997Z",
+        "reason": "assistant: the only loop is the data-flow line in the scoring pipeline diagram; meaningful, off under reduced motion"
+      },
+      {
+        "rule": "pulsing-dot",
+        "value": "*",
+        "files": [
+          "site/index.html"
+        ],
+        "createdAt": "2026-11-21T13:40:41.450Z",
+        "reason": "assistant: chat typing indicator in the assistant preview; domain-appropriate, off under reduced motion"
+      },
+      {
+        "rule": "marquee",
+        "value": "*",
+        "files": [
+          "site/index.html"
+        ],
+        "createdAt": "2026-11-21T13:40:41.477Z",
+        "reason": "assistant: data-flow line in the scoring pipeline diagram; meaningful, off under reduced motion"
+      },
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "site/index.html"
+        ],
+        "createdAt": "2026-11-21T13:41:23.143Z",
+        "reason": "assistant: rendered sizes measured in the browser at 897px are body 16, h3 19, h2 32, h1 48 (72 at desktop); steps of 1.7x and 1.5x exist; the static scan reads every heading as 16px because it does not load styles.css"
       }
     ]
   }

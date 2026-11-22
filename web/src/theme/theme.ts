@@ -9,47 +9,20 @@ function storedChoice(): ThemeName | null {
     const v = window.localStorage.getItem(THEME_KEY);
     return v === "light" || v === "dark" ? v : null;
   } catch {
-    return null; // storage blocked: follow the system
+    return null; // storage blocked: use the default
   }
 }
 
-function systemTheme(): ThemeName {
-  try {
-    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-  } catch {
-    return "light";
-  }
-}
+/** Used until the candidate chooses. */
+export const DEFAULT_THEME: ThemeName = "dark";
 
 /**
- * The active theme. Follows the system until the candidate picks one; the
- * pick is remembered on this browser when storage allows.
+ * The active theme. Dark until the candidate picks one (DESIGN.md is a dark
+ * system); the pick is remembered on this browser when storage allows.
  */
 export function useTheme(): { theme: ThemeName; toggle: () => void } {
   const [choice, setChoice] = useState<ThemeName | null>(storedChoice);
-  const [system, setSystem] = useState<ThemeName>(systemTheme);
-  const theme = choice ?? system;
-
-  useEffect(() => {
-    let mq: MediaQueryList | null = null;
-    const onChange = (e: MediaQueryListEvent) => setSystem(e.matches ? "dark" : "light");
-    // Some environments change the preference without firing "change";
-    // re-reading it when the window comes back covers them.
-    const recheck = () => setSystem(systemTheme());
-    try {
-      mq = window.matchMedia("(prefers-color-scheme: dark)");
-      mq.addEventListener("change", onChange);
-    } catch {
-      /* no media queries: stay on the initial value */
-    }
-    window.addEventListener("focus", recheck);
-    document.addEventListener("visibilitychange", recheck);
-    return () => {
-      mq?.removeEventListener("change", onChange);
-      window.removeEventListener("focus", recheck);
-      document.removeEventListener("visibilitychange", recheck);
-    };
-  }, []);
+  const theme = choice ?? DEFAULT_THEME;
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;

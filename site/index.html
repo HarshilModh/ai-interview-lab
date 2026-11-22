@@ -8,18 +8,17 @@
 <meta property="og:title" content="Rehearse: practice for AI-assisted coding rounds">
 <meta property="og:description" content="A real repository with seeded bugs, a sandboxed terminal, tests that cannot be gamed, and a report on how you worked.">
 <meta property="og:type" content="website">
-<meta name="theme-color" content="#FBFBFA" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#010102">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
 <link rel="preload" href="fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="styles.css">
 <script>
-// Set the theme before first paint so a remembered or system dark theme never flashes light.
+document.documentElement.classList.add("js");
+// Set the theme before first paint: dark by default (DESIGN.md), or the visitor's remembered choice.
 (function () {
-  var t = null;
+  var t = "dark";
   try { var v = localStorage.getItem("rehearse.theme"); if (v === "light" || v === "dark") t = v; } catch (e) {}
-  if (!t) { try { t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; } catch (e) { t = "light"; } }
   document.documentElement.dataset.theme = t;
 })();
 </script>
@@ -27,51 +26,65 @@
 <body>
 <div class="progress" aria-hidden="true"></div>
 
-  <header style="position: sticky; top: 0; z-index: 2; background: var(--header-bg); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line)">
-    <nav aria-label="Main" style="max-width: 1200px; margin: 0 auto; padding: 0 24px; min-height: 60px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px">
-      <a href="#top" style="display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font-weight: 600; font-size: 15px; flex-grow: 1">
-        <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M6.5 20V4.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M15.4 17.2L18.4 20.6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M6.5 4.5H12a4.75 4.75 0 0 1 0 9.5H10.2" stroke="currentColor" style="color: var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.2 11.9L10.2 14L12.2 16.1" stroke="currentColor" style="color: var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span style="font-size: 17px; letter-spacing: -0.02em">Rehearse</span>
-      </a>
-      <a href="#round" class="nav-link" style="color: var(--text-2); text-decoration: none; font-size: 14px">How a round works</a>
-      <a href="#honest" class="nav-link" style="color: var(--text-2); text-decoration: none; font-size: 14px">Scoring</a>
-      <a href="#status" class="nav-link" style="color: var(--text-2); text-decoration: none; font-size: 14px">What works today</a>
-      <button type="button" id="theme-toggle" class="lab-theme" aria-label="Switch to dark theme" title="Switch to dark theme" style="display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer">
+  <header class="top">
+    <nav aria-label="Main" class="nav">
+      <a href="#top" class="brand"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M6.5 20V4.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M15.4 17.2L18.4 20.6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M6.5 4.5H12a4.75 4.75 0 0 1 0 9.5H10.2" stroke="currentColor" style="color: var(--primary)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.2 11.9L10.2 14L12.2 16.1" stroke="currentColor" style="color: var(--primary)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Rehearse</span></a>
+      <div class="nav-links">
+        <a href="#round" class="nav-link">How a round works</a>
+        <a href="#honest" class="nav-link">Scoring</a>
+        <a href="#report" class="nav-link">The report</a>
+        <a href="#status" class="nav-link">What works today</a>
+      </div>
+      <button type="button" id="theme-toggle" class="icon-btn" aria-label="Switch to dark theme" title="Switch to dark theme">
         <svg class="icon-sun" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="12" r="4.25"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>
         <svg class="icon-moon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/></svg>
       </button>
-      <a href="#start" class="lab-btn" style="display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 8px; background: var(--ink); color: var(--on-ink); font-weight: 500; font-size: 14px; text-decoration: none">Run it locally</a>
+      <a href="#start" class="btn-primary">Run it locally</a>
     </nav>
   </header>
 
   <main>
 
-  <section id="top" class="hero">
-    <div aria-hidden="true" class="dotgrid hero-grid"></div>
-    <div class="hero-in">
-      <h1 class="rise">Practise the coding round where the AI sits next to you.</h1>
-      <p class="rise lede" style="animation-delay: 90ms">A real repository with seeded bugs, a sandboxed terminal, tests that cannot be gamed, and a report on how you worked, not only what you fixed.</p>
-      <div class="rise cta" style="animation-delay: 180ms">
-        <label for="install-cmd" class="cta-label">Runs on your machine. You need Node 22 and Docker.</label>
+  <section id="top" class="hero" aria-labelledby="hero-h">
+    <div class="hero-head">
+      <h1 id="hero-h">Practise the coding round <span class="hl-accent">where the AI sits next to you.</span></h1>
+      <div class="hero-side rise" style="animation-delay: 90ms">
+        <p class="lede">Fix seeded bugs in a real repository, with a sandboxed terminal and tests that cannot be gamed. Rehearse scores the habits behind your fixes, not only the fixes.</p>
+        <label for="install-cmd" class="visually-hidden">Install command</label>
         <div class="cmd">
           <input id="install-cmd" readonly="readonly" value="npm install &amp;&amp; npm run setup &amp;&amp; npm run dev">
-          <button type="button" id="copy-btn" class="lab-btn">Copy</button>
+          <button type="button" id="copy-btn" class="btn-primary">Copy</button>
         </div>
-        <p class="cta-note">Then open <code>127.0.0.1:5173</code> and start the first challenge.</p>
+        <p class="cta-note">Runs on your machine with Node 22 and Docker. Then open <a href="/app/"><code>127.0.0.1:5173/app</code></a>.</p>
       </div>
     </div>
 
-    <div class="stage-wrap rise" style="animation-delay: 300ms">
-      <figure class="stage spot tilt" aria-label="A round in fast forward: a status code is fixed, tests are run, more fixes follow, the attempt is finished and the report shows 4 of 6 bugs fixed">
+    <div class="round rise" style="animation-delay: 180ms">
+      <div class="strip" id="strip">
+        <div class="strip-top"><span>Replay a round</span><span class="mono" id="clock" aria-hidden="true">00:00</span></div>
+        <div class="strip-rail">
+          <div class="strip-fill" aria-hidden="true"></div>
+          <div class="playhead" aria-hidden="true"></div>
+          <input type="range" id="scrub" min="0" max="3600" step="1" value="0" aria-label="Time in the round, from 00:00 to 60:00" aria-valuetext="00:00">
+        </div>
+        <ol class="marks">
+          <li style="--x: 1.14%"><button type="button" data-t="41"><span class="mono">00:41</span>First test run</button></li>
+          <li style="--x: 20.28%"><button type="button" data-t="730"><span class="mono">12:10</span>T5 fixed</button></li>
+          <li style="--x: 30.56%" class="ai"><button type="button" data-t="1100"><span class="mono">18:20</span>Asked the assistant <em>Preview</em></button></li>
+          <li style="--x: 44.67%"><button type="button" data-t="1608"><span class="mono">26:48</span>T2 fixed</button></li>
+          <li style="--x: 68.39%" class="end"><button type="button" data-t="2462"><span class="mono">41:02</span>Finish and report</button></li>
+        </ol>
+      </div>
+
+      <figure class="stage" id="stage" data-phase="0" aria-label="The Rehearse workspace at the chosen moment of a round. Example session.">
         <div class="st-bar">
-          <svg aria-hidden="true" class="st-logo" width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M6.5 20V4.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M15.4 17.2L18.4 20.6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M6.5 4.5H12a4.75 4.75 0 0 1 0 9.5H10.2" stroke="currentColor" style="color: var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.2 11.9L10.2 14L12.2 16.1" stroke="currentColor" style="color: var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <svg aria-hidden="true" class="st-logo" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M6.5 20V4.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M15.4 17.2L18.4 20.6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M6.5 4.5H12a4.75 4.75 0 0 1 0 9.5H10.2" stroke="currentColor" style="color: var(--primary)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.2 11.9L10.2 14L12.2 16.1" stroke="currentColor" style="color: var(--primary)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <span class="st-title">Movie Watchlist</span>
-          <span class="st-clock lab-stack" aria-hidden="true"><span class="c0">00:41</span><span class="c1">12:10</span><span class="c2">26:48</span><span class="c3">41:02</span></span>
-          <span class="st-status lab-stack" aria-hidden="true"><span class="sb0"><i class="d ok"></i>Sandbox running</span><span class="sb1"><i class="d off"></i>Sandbox removed</span></span>
-          <span class="st-pips" aria-hidden="true"><i class="p1"></i><i class="p2"></i><i class="p3"></i><i class="p4"></i><i></i><i></i></span>
-          <span class="st-score lab-stack" aria-hidden="true"><span class="s0">0 / 6</span><span class="s1">1 / 6</span><span class="s2">2 / 6</span><span class="s3">4 / 6</span></span>
-          <span class="st-btn press-run">Run tests</span>
-          <span class="st-btn ghost press-fin">Finish</span>
+          <span class="st-status"><i class="d"></i><span id="st-status">Sandbox running</span></span>
+          <span class="st-pips" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+          <span class="st-score mono" id="st-score">0 / 6</span>
+          <span class="st-btn">Run tests</span>
+          <span class="st-btn ghost">Finish</span>
         </div>
         <div class="st-body" aria-hidden="true">
           <div class="st-tree">
@@ -88,24 +101,33 @@
           </div>
           <div class="st-editor">
             <div class="st-tab">lists.ts</div>
-            <div class="code">
+            <div class="code mono">
               <div><i>9</i>  router.<b class="fn">get</b>(<b class="str">'/:id'</b>, (req, res) =&gt; {</div>
               <div><i>10</i>    res.<b class="fn">json</b>(lists.<b class="fn">getList</b>(<b class="fn">Number</b>(req.params.id)));</div>
               <div><i>11</i>  });</div>
               <div><i>12</i>  router.<b class="fn">post</b>(<b class="str">'/'</b>, (req, res) =&gt; {</div>
-              <div class="hl"><i>13</i><span class="lab-stack"><span class="before">    res.<b class="fn">json</b>(lists.<b class="fn">createList</b>(req.body?.name));<u class="caret"></u></span><span class="after">    res.<b class="fn">status</b>(<b class="num">201</b>).<b class="fn">json</b>(lists.<b class="fn">createList</b>(req.body?.name));</span></span></div>
+              <div class="hl"><i>13</i><span class="swap"><span class="before">    res.<b class="fn">json</b>(lists.<b class="fn">createList</b>(req.body?.name));</span><span class="after">    res.<b class="fn">status</b>(<b class="num">201</b>).<b class="fn">json</b>(lists.<b class="fn">createList</b>(req.body?.name));</span></span></div>
               <div><i>14</i>  });</div>
             </div>
-            <div class="veil"><span><svg width="12" height="12" viewBox="0 0 16 16" fill="none"><rect x="3" y="7" width="10" height="7" rx="1.5" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 015 0v2" stroke="currentColor" stroke-width="1.5"/></svg>Frozen. Final run on the original tests.</span></div>
+            <div class="veil"><span>Frozen. Final run on the original tests.</span></div>
           </div>
           <div class="st-side">
-            <div class="st-pane-head">Tickets</div>
-            <p><b>T5</b>Creating a watchlist works, but the response says plain success instead of created.</p>
-            <p><b>T2</b>The same movie can be added to a watchlist more than once.</p>
-            <p><b>T3</b>After removing a movie, it still shows on the list.</p>
+            <div class="side-tabs"><span class="tab-t">Tickets</span><span class="tab-a">Assistant <em class="pv">Preview</em></span></div>
+            <div class="side-panes">
+              <div class="side-tickets">
+                <p><b>T5</b>Creating a watchlist responds with plain success instead of created.</p>
+                <p><b>T2</b>The same movie can be added to a watchlist more than once.</p>
+                <p><b>T3</b>After removing a movie, it still shows on the list.</p>
+              </div>
+              <div class="st-assist">
+                <div class="as-q">Run only the test for the duplicate-movie ticket.</div>
+                <div class="as-a">Run <code>npx jest -t "adding the same movie twice"</code>. It gets 201 where it expects 409, so the second add is accepted. That reproduces T2.</div>
+                <div class="as-foot">Suggestions only · 14 of 20 left</div>
+              </div>
+            </div>
           </div>
           <div class="st-report">
-            <div class="rp-title"><b>4 of 6 fixed.</b> <span>On track</span></div>
+            <div class="rp-title"><b>4 of 6 fixed</b><span>On track</span></div>
             <div class="rp-strip"><i class="g"></i><i class="g"></i><i class="r"></i><i class="g"></i><i class="g"></i><i class="r"></i></div>
             <div class="rp-row"><span>Reproduce before fixing</span><em>4 / 4</em></div>
             <div class="rp-row"><span>Task breakdown</span><em>3 / 4</em></div>
@@ -114,156 +136,162 @@
         </div>
         <div class="st-tests" aria-hidden="true">
           <div class="st-pane-head">Tests<span class="run"></span></div>
-          <div class="trow"><span class="lab-stack mark"><span class="fail f1">Fail</span><span class="pass p1x">Pass</span></span>lists creating a list responds with 201 Created</div>
-          <div class="trow"><span class="lab-stack mark"><span class="fail f2">Fail</span><span class="pass p2x">Pass</span></span>list items adding the same movie twice returns 409</div>
-          <div class="trow dim"><span class="mark"><span class="pass" style="opacity:1">Pass</span></span>movies fetches one movie by id</div>
+          <div class="trow r1"><span class="mark"><span class="idle">–</span><span class="fail">Fail</span><span class="pass">Pass</span></span>lists creating a list responds with 201 Created</div>
+          <div class="trow r2"><span class="mark"><span class="idle">–</span><span class="fail">Fail</span><span class="pass">Pass</span></span>list items adding the same movie twice returns 409</div>
+          <div class="trow r3"><span class="mark"><span class="idle">–</span><span class="pass keep">Pass</span></span>movies fetches one movie by id</div>
         </div>
       </figure>
+      <p class="stage-note">Example session. Drag the timeline or pick a moment.</p>
     </div>
   </section>
 
-  <section id="round" aria-labelledby="round-h" style="border-top: 1px solid var(--line)">
-    <div style="max-width: 1200px; margin: 0 auto; padding: 96px 24px">
-      <h2 id="round-h" class="reveal" style="margin: 0; max-width: 18em; font-size: 40px; line-height: 1.12; font-weight: 700; letter-spacing: -0.03em; text-wrap: balance">One round, sixty minutes, from first ticket to report.</h2>
-      <p style="margin: 16px 0 0; max-width: 40em; color: var(--text-2); font-size: 17px">The timestamps below come from a sample attempt. Each one is a part of the product you use at that moment.</p>
-
-      <div style="position: relative; margin-top: 56px; padding-left: 40px">
-      <span aria-hidden="true" style="position: absolute; left: 7px; top: 46px; bottom: 46px; width: 2px; border-radius: 1px; background: var(--line)"></span>
-      <span aria-hidden="true" class="rail-fill" style="position: absolute; left: 7px; top: 46px; bottom: 46px; width: 2px; border-radius: 1px; background: var(--accent); transform-origin: top"></span>
-      <ol style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column">
-
-        <li style="position: relative; display: flex; flex-wrap: wrap; gap: 24px 56px; padding: 40px 0; border-top: 1px solid var(--line)">
-          <span aria-hidden="true" class="node" style="position: absolute; left: -38px; top: 44px; width: 12px; height: 12px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--accent); background: var(--accent)"></span>
-          <div style="flex: 1 1 320px; min-width: 0">
-            <div style="font-family: 'Geist Mono', monospace; font-size: 14px; color: var(--accent)">00:00</div>
-            <h3 style="margin: 6px 0 0; font-size: 22px; font-weight: 600; letter-spacing: -0.015em">Read the tickets, not the answers</h3>
-            <p style="margin: 10px 0 0; color: var(--text-2); max-width: 32em">You get a layered service of about twenty files and six tickets written as user complaints. No ticket names a file or a line. About thirty tests pass already, so you can break things too.</p>
+  <section id="round" class="sec" aria-labelledby="round-h">
+    <div class="sec-head">
+      <h2 id="round-h" class="reveal">Everything a real round has. Nothing that gives it away.</h2>
+      <p class="sec-lede">A layered service of about twenty files, six tickets written as user complaints, a terminal in a sandbox and a test suite that scores you. The answers stay out of reach until you finish.</p>
+    </div>
+    <div class="bento">
+      <article class="tile tile-term reveal">
+        <div class="tile-visual">
+          <div class="pane-bar"><span>Terminal 1</span><span class="live"><i></i>sandbox, no network</span></div>
+          <pre class="term mono"><span class="t1"><span class="ps">/workspace $</span> curl -s localhost:8080/lists/1</span><span class="t2">{"id":1,"name":"Weekend","items":[{"movieId":5}]}</span><span class="t3"><span class="ps">/workspace $</span> curl -s -X DELETE localhost:8080/lists/1/items/5</span><span class="t4"><span class="ps">/workspace $</span> curl -s localhost:8080/lists/1</span><span class="t5">{"id":1,"name":"Weekend","items":[{"movieId":5}]}  <span class="warn">still there</span></span><span class="t6"><span class="ps">/workspace $</span> curl -s https://example.com</span><span class="t7">curl: (6) Could not resolve host: example.com</span></pre>
+        </div>
+        <div class="tile-cap">
+          <h3>Reproduce it in a real terminal</h3>
+          <p>A shell inside the attempt's own container. Start the service, call it with curl, run one test file, grep the code. It cannot see your machine or the internet.</p>
+        </div>
+      </article>
+      <article class="tile tile-tickets reveal">
+        <div class="tile-visual">
+          <ol class="tickets">
+            <li><span class="mono">T3</span>After removing a movie from a watchlist, the movie still shows on the list.</li>
+            <li><span class="mono">T6</span>Page 2 of the movie catalogue repeats the last movie of page 1.</li>
+            <li><span class="mono">T2</span>The same movie can be added to a watchlist more than once.</li>
+          </ol>
+        </div>
+        <div class="tile-cap">
+          <h3>Read the tickets, not the answers</h3>
+          <p>Each ticket is a symptom, like a bug report from a user. None names a file or a line, and about thirty tests already pass, so you can break things too.</p>
+        </div>
+      </article>
+      <article class="tile tile-explain reveal">
+        <div class="tile-visual">
+          <div class="explain">
+            <div class="explain-q"><span class="mono">T5</span>Creating a watchlist responds with plain success instead of created.</div>
+            <div class="explain-a">POST /lists defaulted to 200; it must return 201 Created, so the client can tell a new list was made.</div>
+            <div class="explain-foot"><span class="mono">503 characters left</span><span class="btn-mini">Submit</span></div>
           </div>
-          <div class="reveal spot" style="flex: 1 1 440px; min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 4px 16px; font-size: 14px; box-shadow: 0 12px 32px -20px rgba(27, 28, 31, 0.25)">
-            <div style="padding: 12px 0; border-bottom: 1px solid var(--line); display: flex; gap: 10px"><span style="font-family: 'Geist Mono', monospace; font-size: 12.5px; color: var(--muted); flex-shrink: 0">T3</span><span>After removing a movie from a watchlist, the movie still shows on the list.</span></div>
-            <div style="padding: 12px 0; display: flex; gap: 10px"><span style="font-family: 'Geist Mono', monospace; font-size: 12.5px; color: var(--muted); flex-shrink: 0">T6</span><span>Page 2 of the movie catalogue repeats the last movie of page 1.</span></div>
-          </div>
-        </li>
-
-        <li style="position: relative; display: flex; flex-wrap: wrap; gap: 24px 56px; padding: 40px 0; border-top: 1px solid var(--line)">
-          <span aria-hidden="true" class="node" style="position: absolute; left: -38px; top: 44px; width: 12px; height: 12px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--accent); background: var(--accent)"></span>
-          <div style="flex: 1 1 320px; min-width: 0">
-            <div style="font-family: 'Geist Mono', monospace; font-size: 14px; color: var(--accent)">03:40</div>
-            <h3 style="margin: 6px 0 0; font-size: 22px; font-weight: 600; letter-spacing: -0.015em">Reproduce it in a real terminal</h3>
-            <p style="margin: 10px 0 0; color: var(--text-2); max-width: 32em">A shell inside the attempt's own container. Start the service, call it with curl, run one test file, grep the code. It has no network and cannot see your machine.</p>
-          </div>
-          <div class="reveal spot" style="flex: 1 1 440px; min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; box-shadow: 0 12px 32px -20px rgba(27, 28, 31, 0.25)">
-            <div style="display: flex; align-items: center; gap: 10px; padding: 0 16px; min-height: 34px; background: var(--sunken); border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted)"><span style="font-weight: 500; color: var(--ink)">Terminal 1</span><span style="margin-left: auto; display: flex; align-items: center; gap: 6px"><span style="width: 7px; height: 7px; border-radius: 50%; background: var(--pass)"></span>sandbox</span></div>
-            <pre class="term" style="margin: 0; padding: 16px 18px; min-height: 170px; overflow-x: auto; font-family: 'Geist Mono', monospace; font-size: 13px; line-height: 1.7; color: var(--code)"><span class="t1"><span style="color: var(--accent)">/workspace $</span> curl -s localhost:8080/lists/1</span><span class="t2">{"id":1,"name":"Weekend","items":[{"movieId":5}]}</span><span class="t3"><span style="color: var(--accent)">/workspace $</span> curl -s -X DELETE localhost:8080/lists/1/items/5</span><span class="t4"><span style="color: var(--accent)">/workspace $</span> curl -s localhost:8080/lists/1</span><span class="t5">{"id":1,"name":"Weekend","items":[{"movieId":5}]}  <span style="color: var(--warn)">still there</span></span><span class="t6"><span style="color: var(--accent)">/workspace $</span> curl -s https://example.com</span><span class="t7">curl: (6) Could not resolve host: example.com</span></pre>
-          </div>
-        </li>
-
-        <li style="position: relative; display: flex; flex-wrap: wrap; gap: 24px 56px; padding: 40px 0; border-top: 1px solid var(--line)">
-          <span aria-hidden="true" class="node" style="position: absolute; left: -38px; top: 44px; width: 12px; height: 12px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--accent); background: var(--accent)"></span>
-          <div style="flex: 1 1 320px; min-width: 0">
-            <div style="font-family: 'Geist Mono', monospace; font-size: 14px; color: var(--accent)">12:10</div>
-            <h3 style="margin: 6px 0 0; font-size: 22px; font-weight: 600; letter-spacing: -0.015em">Ask the assistant, then check it</h3>
-            <p style="margin: 10px 0 0; color: var(--text-2); max-width: 32em">The assistant reads the repository and suggests diffs. It never edits a file: you apply every change yourself. Harder rounds limit it to the open file, cap your messages, or let it be wrong now and then.</p>
-            <p style="margin: 12px 0 0; font-size: 14px; color: var(--muted)">In development. The editor, terminal and tests work today.</p>
-          </div>
-          <div class="reveal chat" style="flex: 1 1 440px; min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 16px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; box-shadow: 0 12px 32px -20px rgba(27, 28, 31, 0.25)">
-            <div class="a1" style="align-self: flex-end; max-width: 85%; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); color: var(--ink)">Why does the delete in itemRepository.ts not remove the row?</div>
-            <div class="lab-stack" style="justify-items: start; align-items: start">
-            <div class="dots" style="display: flex; gap: 4px; padding: 13px 14px; border-radius: 10px; background: var(--sunken)"><span class="dot" style="width: 6px; height: 6px; border-radius: 50%; background: var(--muted)"></span><span class="dot" style="width: 6px; height: 6px; border-radius: 50%; background: var(--muted); animation-delay: 150ms"></span><span class="dot" style="width: 6px; height: 6px; border-radius: 50%; background: var(--muted); animation-delay: 300ms"></span></div>
-            <div class="a2" style="max-width: 92%; padding: 10px 12px; border-radius: 10px; background: var(--sunken); color: var(--code)">The DELETE binds <code style="font-family: 'Geist Mono', monospace; font-size: 12.5px">(movieId, listId)</code> but the WHERE clause expects list first. Swap the arguments:
-              <pre style="margin: 8px 0 0; padding: 8px 10px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line); font-family: 'Geist Mono', monospace; font-size: 12.5px; line-height: 1.6; overflow-x: auto"><span style="color: var(--fail)">- .run(movieId, listId);</span>
-<span style="color: var(--pass)">+ .run(listId, movieId);</span></pre>
-            </div>
-            </div>
-            <div class="a3" style="display: flex; justify-content: space-between; color: var(--muted); font-size: 13px"><span>Suggestions only. Copy, never apply.</span><span>12 of 20 messages left</span></div>
-          </div>
-        </li>
-
-        <li style="position: relative; display: flex; flex-wrap: wrap; gap: 24px 56px; padding: 40px 0; border-top: 1px solid var(--line)">
-          <span aria-hidden="true" class="node" style="position: absolute; left: -38px; top: 44px; width: 12px; height: 12px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--accent); background: var(--accent)"></span>
-          <div style="flex: 1 1 320px; min-width: 0">
-            <div style="font-family: 'Geist Mono', monospace; font-size: 14px; color: var(--accent)">41:02</div>
-            <h3 style="margin: 6px 0 0; font-size: 22px; font-weight: 600; letter-spacing: -0.015em">Finish, and see how you worked</h3>
-            <p style="margin: 10px 0 0; color: var(--text-2); max-width: 32em">A final run on frozen files, a sentence on each fix, then a report: every area scored by a rule you can read, every ticket marked fixed or missed with its fix, and three things to change next time.</p>
-            <p style="margin: 12px 0 0; font-size: 14px; color: var(--muted)">Works today. Prompt quality, checking the AI and the written explanation are shown as not scored until the assistant arrives.</p>
-          </div>
-          <div class="reveal spot" style="flex: 1 1 440px; min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; font-size: 14px; box-shadow: 0 12px 32px -20px rgba(27, 28, 31, 0.25)">
-            <div style="padding: 16px 18px; border-bottom: 1px solid var(--line)"><div style="font-size: 20px; font-weight: 600; letter-spacing: -0.015em"><span data-count="4">4</span> of 6 fixed. <span style="color: var(--green-2)">On track.</span></div><div style="color: var(--muted); font-size: 13px">Scored areas average 3.4. Rules version 1.</div></div><div aria-hidden="true" style="display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; padding: 14px 18px 6px"><span class="bar" style="display: block; height: 8px; border-radius: 4px; background: var(--pass); transform-origin: left"></span><span class="bar" style="display: block; height: 8px; border-radius: 4px; background: var(--pass); transform-origin: left"></span><span class="bar" style="display: block; height: 8px; border-radius: 4px; background: var(--fail); transform-origin: left"></span><span class="bar" style="display: block; height: 8px; border-radius: 4px; background: var(--pass); transform-origin: left"></span><span class="bar" style="display: block; height: 8px; border-radius: 4px; background: var(--pass); transform-origin: left"></span><span class="bar" style="display: block; height: 8px; border-radius: 4px; background: var(--fail); transform-origin: left"></span></div>
-            <div style="display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 0 14px; padding: 10px 18px; border-bottom: 1px solid var(--line-soft)"><div style="font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums">4</div><div><div style="font-weight: 500">Reproduce before fixing</div><div style="color: var(--muted); font-size: 13px">Tests run at 01:12, first change at 03:40</div><div aria-hidden="true" style="margin-top: 8px; height: 4px; border-radius: 2px; background: var(--line-soft); overflow: hidden"><span class="bar" style="display: block; width: 100%; height: 100%; background: var(--ink); transform-origin: left"></span></div></div></div>
-            <div style="display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 0 14px; padding: 10px 18px; border-bottom: 1px solid var(--line-soft)"><div style="font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums">3</div><div><div style="font-weight: 500">Task breakdown</div><div style="color: var(--muted); font-size: 13px">Run 6 fixed two tickets at once</div><div aria-hidden="true" style="margin-top: 8px; height: 4px; border-radius: 2px; background: var(--line-soft); overflow: hidden"><span class="bar" style="display: block; width: 75%; height: 100%; background: var(--ink); transform-origin: left"></span></div></div></div>
-            <div style="display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 0 14px; padding: 10px 18px"><div style="font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums">4</div><div><div style="font-weight: 500">Code quality</div><div style="color: var(--muted); font-size: 13px">9 lines changed against a minimal 7</div><div aria-hidden="true" style="margin-top: 8px; height: 4px; border-radius: 2px; background: var(--line-soft); overflow: hidden"><span class="bar" style="display: block; width: 100%; height: 100%; background: var(--ink); transform-origin: left"></span></div></div></div>
-          </div>
-        </li>
-
-      </ol>
-      </div>
+        </div>
+        <div class="tile-cap">
+          <h3>Explain each fix in a sentence</h3>
+          <p>After a final run on frozen files, you say what was wrong and why your change is right. Answers are kept with the report.</p>
+        </div>
+      </article>
     </div>
   </section>
 
-  <section id="honest" aria-labelledby="honest-h" style="border-top: 1px solid var(--line); background: var(--band)">
-    <div style="max-width: 1200px; margin: 0 auto; padding: 96px 24px; display: flex; flex-wrap: wrap; gap: 48px 72px">
-      <div style="flex: 1 1 340px; min-width: 0">
-        <h2 id="honest-h" class="reveal" style="margin: 0; font-size: 40px; line-height: 1.12; font-weight: 700; letter-spacing: -0.03em; text-wrap: balance">A score you cannot talk your way into.</h2>
-        <p style="margin: 16px 0 0; color: var(--text-2); font-size: 17px; max-width: 30em">Practice only helps if the number means something. These are the rules the scorer follows, and each one has a test that proves it.</p>
+  <section id="honest" class="sec" aria-labelledby="honest-h">
+    <div class="sec-head">
+      <h2 id="honest-h" class="reveal">A score you cannot talk your way into.</h2>
+      <p class="sec-lede">Practice only helps if the number means something. These are the rules the scorer follows, and each one has a test that proves it.</p>
+    </div>
+    <figure class="pipe reveal" aria-label="How a scored run works: your files go into a staging copy that takes the tests from the original, the copy runs in a fresh sandbox with no network, and only that run's result sets the score">
+      <div class="pipe-node"><span class="mono">workspace/</span><b>Your files</b><small>Including any test you edited</small></div>
+      <div class="pipe-link" aria-hidden="true"><span class="flow"></span></div>
+      <div class="pipe-node"><span class="mono">staging copy</span><b>Tests swapped back</b><small>Tests and config from the original</small></div>
+      <div class="pipe-link" aria-hidden="true"><span class="flow"></span></div>
+      <div class="pipe-node"><span class="mono">one-off sandbox</span><b>Fresh container</b><small>No network, removed after the run</small></div>
+      <div class="pipe-link" aria-hidden="true"><span class="flow"></span></div>
+      <div class="pipe-node pipe-out"><span class="mono">score</span><b>1 / 6</b><small>From this run's result only</small></div>
+    </figure>
+    <dl class="rules">
+      <div><dt>Editing a test changes nothing</dt><dd>Scored runs take tests and test configuration from an untouched copy. Your edits stay in your workspace and the result says which ones were not used.</dd></div>
+      <div><dt>Every run gets a fresh sandbox</dt><dd>Tests run in a one-off container with no network. Nothing left running in your terminal can write the result.</dd></div>
+      <div><dt>The answers stay out of reach</dt><dd>The solution and bug definitions are never mounted where you can read them. You see them in the report, once the round is over.</dd></div>
+      <div><dt>Feedback comes from rules, not a mood</dt><dd>The same session always gets the same scorecard. Each score prints the rule that produced it and the numbers it measured.</dd></div>
+    </dl>
+  </section>
+
+  <section id="report" class="sec" aria-labelledby="report-h">
+    <div class="report-split">
+      <div class="report-copy">
+        <h2 id="report-h" class="reveal">A report on how you worked, not only what you fixed.</h2>
+        <p class="sec-lede">Finish, and the session log becomes a scorecard: five areas, each scored 1 to 4 by a published threshold, with the measurements beside it.</p>
+        <ul class="facts">
+          <li><b>Every score names its rule.</b> "4: tests run before any change" sits next to the minute you ran them.</li>
+          <li><b>Same session, same report.</b> Nothing is guessed, and areas that need missing history say so.</li>
+          <li><b>Every ticket, fixed or missed.</b> Where the bug was, what kind it was and the intended fix.</li>
+          <li><b>No hiring verdict.</b> A readiness band and three things to change next time.</li>
+        </ul>
       </div>
-      <dl style="flex: 1 1 520px; min-width: 0; margin: 0; border-top: 1px solid var(--ink)">
-        <div style="padding: 20px 0; border-bottom: 1px solid var(--line-strong)"><dt style="font-weight: 600; font-size: 17px">Editing a test changes nothing</dt><dd style="margin: 6px 0 0; color: var(--text-2)">Scored runs take tests and test configuration from an untouched copy. Your edits stay in your workspace and the result says which ones were not used.</dd></div>
-        <div style="padding: 20px 0; border-bottom: 1px solid var(--line-strong)"><dt style="font-weight: 600; font-size: 17px">Every run gets a fresh sandbox</dt><dd style="margin: 6px 0 0; color: var(--text-2)">Tests run in a one-off container with no network. Nothing left running in your terminal can write the result.</dd></div>
-        <div style="padding: 20px 0; border-bottom: 1px solid var(--line-strong)"><dt style="font-weight: 600; font-size: 17px">The answers stay out of reach</dt><dd style="margin: 6px 0 0; color: var(--text-2)">The solution and bug definitions are never mounted where you or the assistant can read them. You see them in the report, once the round is over.</dd></div>
-        <div style="padding: 20px 0; border-bottom: 1px solid var(--line-strong)"><dt style="font-weight: 600; font-size: 17px">Feedback comes from rules, not a mood</dt><dd style="margin: 6px 0 0; color: var(--text-2)">The same session always gets the same scorecard. Each score prints the rule that produced it and the numbers it measured.</dd></div>
-      </dl>
-      <figure aria-label="How a scored run works: your files go into a staging copy that takes the tests from the original, the copy runs in a fresh sandbox with no network, and only that run's result sets the score" class="reveal" style="flex: 1 1 100%; margin: 0; display: flex; flex-wrap: wrap; align-items: stretch; row-gap: 12px">
-        <div style="flex: 1 1 180px; padding: 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px"><div style="font-family: 'Geist Mono', monospace; font-size: 12px; color: var(--muted)">workspace/</div><div style="font-weight: 600; padding-top: 6px">Your files</div><div style="color: var(--text-2); font-size: 14px">Including any test you edited</div></div>
-        <div aria-hidden="true" style="flex: 0 1 72px; min-width: 32px; align-self: center; position: relative; height: 2px; background: var(--line-strong); overflow: hidden"><span class="flow" style="position: absolute; inset: 0; display: flex; justify-content: flex-end"><span style="width: 20px; height: 2px; background: var(--accent)"></span></span></div>
-        <div style="flex: 1 1 180px; padding: 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px"><div style="font-family: 'Geist Mono', monospace; font-size: 12px; color: var(--muted)">staging copy</div><div style="font-weight: 600; padding-top: 6px">Tests swapped back</div><div style="color: var(--text-2); font-size: 14px">Tests and config from the original</div></div>
-        <div aria-hidden="true" style="flex: 0 1 72px; min-width: 32px; align-self: center; position: relative; height: 2px; background: var(--line-strong); overflow: hidden"><span class="flow" style="position: absolute; inset: 0; display: flex; justify-content: flex-end; animation-delay: 0.8s"><span style="width: 20px; height: 2px; background: var(--accent)"></span></span></div>
-        <div style="flex: 1 1 180px; padding: 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px"><div style="font-family: 'Geist Mono', monospace; font-size: 12px; color: var(--muted)">one-off sandbox</div><div style="font-weight: 600; padding-top: 6px">Fresh container</div><div style="color: var(--text-2); font-size: 14px">No network, removed after the run</div></div>
-        <div aria-hidden="true" style="flex: 0 1 72px; min-width: 32px; align-self: center; position: relative; height: 2px; background: var(--line-strong); overflow: hidden"><span class="flow" style="position: absolute; inset: 0; display: flex; justify-content: flex-end; animation-delay: 1.6s"><span style="width: 20px; height: 2px; background: var(--accent)"></span></span></div>
-        <div style="flex: 1 1 180px; padding: 18px; background: var(--ink); color: var(--bg); border-radius: 12px"><div style="font-family: 'Geist Mono', monospace; font-size: 12px; color: var(--on-ink-muted)">score</div><div style="font-weight: 600; padding-top: 6px; font-size: 20px; font-variant-numeric: tabular-nums">1 / 6</div><div style="color: var(--on-ink-muted); font-size: 14px">From this run's result only</div></div>
+      <figure class="report-card reveal" aria-label="An example report: 4 of 6 bugs fixed, on track, with scores and the rules behind them. Example session.">
+        <div class="rc-head"><div><b><span data-count="4">4</span> of 6 bugs fixed</b><span class="rc-band">On track</span></div><small>Scored areas average 3.4 · rules version 1</small></div>
+        <div class="rc-strip" aria-hidden="true"><i class="g"></i><i class="g"></i><i class="r"></i><i class="g"></i><i class="g"></i><i class="r"></i></div>
+        <div class="rc-row"><span>Reproduce before fixing</span><span class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><em>4</em><small>4: tests run before any change · first run at 01:12</small></div>
+        <div class="rc-row"><span>Task breakdown</span><span class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span><em>3</em><small>3: the most fixed in one run was 2</small></div>
+        <div class="rc-row"><span>Testing discipline</span><span class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><em>4</em><small>4: median of at most 2 saves between runs</small></div>
+        <div class="rc-row"><span>Code quality</span><span class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><em>4</em><small>4: 9 lines changed against a minimal 7</small></div>
+        <div class="rc-row"><span>Time management</span><span class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i><i></i></span><em>2</em><small>2: 1 fixed by 40 min · longest gap 9 min</small></div>
+        <div class="rc-suggest"><b>What would help most</b><p>Fix one ticket at a time. Your biggest run fixed 2 bugs at once, which makes it hard to see which change did what.</p></div>
       </figure>
     </div>
   </section>
 
-  <section id="status" aria-labelledby="status-h" style="border-top: 1px solid var(--line)">
-    <div style="max-width: 1200px; margin: 0 auto; padding: 96px 24px">
-      <h2 id="status-h" class="reveal" style="margin: 0; font-size: 40px; line-height: 1.12; font-weight: 700; letter-spacing: -0.03em">What works today, and what is next</h2>
-      <p style="margin: 16px 0 0; color: var(--text-2); font-size: 17px; max-width: 40em">This is an early, open project. The list below is the honest state of it.</p>
-      <div style="margin-top: 40px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow-x: auto">
-        <table style="width: 100%; min-width: 640px; border-collapse: collapse; font-size: 15px">
-          <thead>
-            <tr style="text-align: left; color: var(--muted); font-size: 13px"><th scope="col" style="padding: 12px 20px; font-weight: 500; border-bottom: 1px solid var(--line)">Feature</th><th scope="col" style="padding: 12px 20px; font-weight: 500; border-bottom: 1px solid var(--line)">Status</th><th scope="col" style="padding: 12px 20px; font-weight: 500; border-bottom: 1px solid var(--line)">Notes</th></tr>
-          </thead>
-          <tbody>
-            <tr><td style="padding: 14px 20px; border-bottom: 1px solid var(--line-soft); font-weight: 500">Bug-fix round, Express and TypeScript</td><td style="padding: 14px 20px; border-bottom: 1px solid var(--line-soft); color: var(--green-2); font-weight: 500">Works</td><td style="padding: 14px 20px; border-bottom: 1px solid var(--line-soft); color: var(--text-2)">Movie watchlist service, six seeded bugs</td></tr>
-            <tr><td style="padding: 14px 20px; border-bottom: 1px solid var(--line-soft); font-weight: 500">Sandboxed tests and terminal</td><td style="padding: 14px 20px; border-bottom: 1px solid var(--line-soft); color: var(--green-2); font-weight: 500">Works</td><td style="padding: 14px 20px; border-bottom: 1px solid var(--line-soft); color: var(--text-2)">No network, CPU and memory limits, non-root</td></tr>
-            <tr><td style="padding: 14px 20px; border-bottom: 1px solid var(--line-soft); font-weight: 500">Tamper-proof scoring and session log</td><td style="padding: 14px 20px; border-bottom: 1px solid var(--line-soft); color: var(--green-2); font-weight: 500">Works</td><td style="padding: 14px 20px; border-bottom: 1px solid var(--line-soft); color: var(--text-2)">Saves, pastes, runs and commands recorded</td></tr>
-            <tr><td style="padding: 14px 20px; border-bottom: 1px solid var(--line-soft); font-weight: 500">Finish, explain step and report</td><td style="padding: 14px 20px; border-bottom: 1px solid var(--line-soft); color: var(--green-2); font-weight: 500">Works</td><td style="padding: 14px 20px; border-bottom: 1px solid var(--line-soft); color: var(--text-2)">Scorecard from published rules; no assistant areas yet</td></tr>
-            <tr><td style="padding: 14px 20px; border-bottom: 1px solid var(--line-soft); font-weight: 500">Read-only AI assistant</td><td style="padding: 14px 20px; border-bottom: 1px solid var(--line-soft); color: var(--warn); font-weight: 500">Next</td><td style="padding: 14px 20px; border-bottom: 1px solid var(--line-soft); color: var(--text-2)">Bring your own API key</td></tr>
-            <tr><td style="padding: 14px 20px; border-bottom: 1px solid var(--line-soft); font-weight: 500">Bug pools, timer and round formats</td><td style="padding: 14px 20px; border-bottom: 1px solid var(--line-soft); color: var(--muted); font-weight: 500">Later</td><td style="padding: 14px 20px; border-bottom: 1px solid var(--line-soft); color: var(--text-2)">New tickets each attempt; limited and untrusted assistant rounds</td></tr>
-            <tr><td style="padding: 14px 20px; font-weight: 500">Django, Spring Boot, staged rounds, your own repo</td><td style="padding: 14px 20px; color: var(--muted); font-weight: 500">Later</td><td style="padding: 14px 20px; color: var(--text-2)">More stacks and imported codebases</td></tr>
-          </tbody>
-        </table>
+  <section id="next" class="sec" aria-labelledby="next-h">
+    <div class="next">
+      <div class="next-copy">
+        <span class="chip">Next</span>
+        <h2 id="next-h" class="reveal">Then the assistant: helpful, never in charge.</h2>
+        <p class="sec-lede">Bring your own API key. It reads the repository and suggests diffs; it never edits a file, so you apply every change yourself. Harder rounds limit it to the open file, cap your messages, or let it be wrong now and then.</p>
+        <p class="note">In development. The editor, terminal, tests and report work today.</p>
+      </div>
+      <div class="chat tile reveal">
+        <div class="a1">What does this service do, and where should I start?</div>
+        <div class="lab-stack">
+          <div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+          <div class="a2">A small REST API for watchlists. Routes in <code>src/routes</code> call services, services call repositories backed by SQLite. To reproduce a ticket first, run its test alone:
+            <pre class="mono"><span class="add">npx jest -t "a removed movie no longer appears"</span></pre>
+          </div>
+        </div>
+        <div class="a3"><span>Suggestions only. Copy, never apply.</span><span class="mono">12 of 20 messages left</span></div>
       </div>
     </div>
   </section>
 
-  <section id="start" aria-labelledby="start-h" style="border-top: 1px solid var(--line); background: var(--ink); color: var(--bg)">
-    <div style="max-width: 1200px; margin: 0 auto; padding: 96px 24px; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 32px 72px">
-      <div style="flex: 1 1 420px; min-width: 0">
-        <h2 id="start-h" class="reveal" style="margin: 0; font-size: 40px; line-height: 1.12; font-weight: 700; letter-spacing: -0.03em; text-wrap: balance">Your next round starts in three commands.</h2>
-        <p style="margin: 16px 0 0; color: var(--on-ink-muted); font-size: 17px; max-width: 32em">Setup downloads the sandbox image and dependencies once. After that, practice runs offline.</p>
+  <section id="status" class="sec" aria-labelledby="status-h">
+    <div class="sec-head">
+      <h2 id="status-h" class="reveal">What works today, and what is next.</h2>
+      <p class="sec-lede">This is an early, open project. The list below is its honest state.</p>
+    </div>
+    <ol class="ledger">
+      <li><span class="st works">Works</span><b>Bug-fix round, Express and TypeScript</b><span>Movie watchlist service, six seeded bugs</span></li>
+      <li><span class="st works">Works</span><b>Sandboxed tests and terminal</b><span>No network, CPU and memory limits, non-root</span></li>
+      <li><span class="st works">Works</span><b>Tamper-proof scoring and session log</b><span>Saves, pastes, runs and commands recorded</span></li>
+      <li><span class="st works">Works</span><b>Finish, explain step and report</b><span>Scorecard from published rules; no assistant areas yet</span></li>
+      <li><span class="st next">Next</span><b>Read-only AI assistant</b><span>Bring your own API key</span></li>
+      <li><span class="st later">Later</span><b>Bug pools, timer and round formats</b><span>New tickets each attempt; limited and untrusted assistant rounds</span></li>
+      <li><span class="st later">Later</span><b>Django, Spring Boot, staged rounds, your own repo</b><span>More stacks and imported codebases</span></li>
+    </ol>
+  </section>
+
+  <section id="start" class="sec" aria-labelledby="start-h">
+    <div class="close">
+      <div>
+        <h2 id="start-h" class="reveal">Your next round starts in three commands.</h2>
+        <p class="sec-lede">Setup downloads the sandbox image and dependencies once. After that, practice runs offline. Then open <a href="/app/"><code>127.0.0.1:5173/app</code></a>.</p>
       </div>
-      <pre style="flex: 1 1 440px; min-width: 0; margin: 0; padding: 20px 22px; border: 1px solid var(--band-pre-line); border-radius: 12px; background: var(--band-pre-bg); overflow-x: auto; font-family: 'Geist Mono', monospace; font-size: 14px; line-height: 1.8; color: var(--bg)"><span style="color: var(--on-ink-accent)">$</span> npm install
-<span style="color: var(--on-ink-accent)">$</span> npm run setup
-<span style="color: var(--on-ink-accent)">$</span> npm run dev</pre>
+      <pre class="close-cmd mono"><span class="ps">$</span> npm install
+<span class="ps">$</span> npm run setup
+<span class="ps">$</span> npm run dev</pre>
     </div>
   </section>
   </main>
 
-  <footer style="border-top: 1px solid var(--line)">
-    <div style="max-width: 1200px; margin: 0 auto; padding: 32px 24px 48px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; color: var(--muted); font-size: 14px">
-      <span>Rehearse, practice for AI-assisted coding rounds. Original practice repositories; no real assessment content.</span>
-      <span style="display: flex; gap: 24px"><a href="#round">How a round works</a><a href="#honest">Scoring</a><a href="#status">Status</a></span>
+  <footer class="foot">
+    <div class="foot-in">
+      <a href="#top" class="brand"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M6.5 20V4.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M15.4 17.2L18.4 20.6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M6.5 4.5H12a4.75 4.75 0 0 1 0 9.5H10.2" stroke="currentColor" style="color: var(--primary)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.2 11.9L10.2 14L12.2 16.1" stroke="currentColor" style="color: var(--primary)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Rehearse</span></a>
+      <p>Practice for AI-assisted coding rounds. Original practice repositories; no real assessment content.</p>
+      <nav aria-label="Footer" class="foot-links"><a href="#round">How a round works</a><a href="#honest">Scoring</a><a href="#report">The report</a><a href="#status">Status</a><a href="/app/">Open the app</a></nav>
     </div>
   </footer>
 <script src="script.js"></script>

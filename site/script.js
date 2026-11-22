@@ -25,14 +25,6 @@
   }
   applyLabel();
 
-  // Follow the system until a theme has been chosen.
-  function stored() { try { var v = localStorage.getItem(KEY); return v === "light" || v === "dark" ? v : null; } catch (e) { return null; } }
-  function followSystem() {
-    if (stored()) return;
-    try { root.dataset.theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; applyLabel(); } catch (e) {}
-  }
-  try { matchMedia("(prefers-color-scheme: dark)").addEventListener("change", followSystem); } catch (e) {}
-  window.addEventListener("focus", followSystem);
 
   var copy = document.getElementById("copy-btn");
   var input = document.getElementById("install-cmd");
@@ -96,23 +88,115 @@
     document.querySelectorAll("[data-count]").forEach(function (el) { el.textContent = "0"; co.observe(el); });
   }
 
-  // Pointer spotlight on cards, and a slight tilt on the hero demo (fine pointers only).
-  var fine = false;
-  try { fine = matchMedia("(pointer: fine)").matches; } catch (e) {}
-  if (fine && !reduce) {
-    document.querySelectorAll(".spot").forEach(function (el) {
+  // ---- the sixty-minute strip: the timeline drives the product window ----
+  var scrub = document.getElementById("scrub");
+  var stage = document.getElementById("stage");
+  var strip = document.getElementById("strip");
+  if (scrub && stage && strip) {
+    var PHASES = [0, 41, 730, 1608, 2462]; // start, first run, T5 fixed, T2 fixed, Finish
+    var SCORES = ["0 / 6", "0 / 6", "1 / 6", "2 / 6", "4 / 6"];
+    var ASSIST = [1100, 2462]; // 18:20 the assistant tab opens (preview) and stays until Finish
+    var clock = document.getElementById("clock");
+    var score = document.getElementById("st-score");
+    var status = document.getElementById("st-status");
+    var marks = strip.querySelectorAll(".marks li");
+    var phase = -1;
+    var fmt = function (t) {
+      var m = Math.floor(t / 60), sec = Math.floor(t % 60);
+      return (m < 10 ? "0" : "") + m + ":" + (sec < 10 ? "0" : "") + sec;
+    };
+    var show = function (t) {
+      var p = 0;
+      for (var i = 0; i < PHASES.length; i++) if (t >= PHASES[i]) p = i;
+      strip.style.setProperty("--p", String(t / 3600));
+      clock.textContent = fmt(t);
+      scrub.setAttribute("aria-valuetext", fmt(t));
+      marks.forEach(function (li) { li.classList.toggle("hit", t >= Number(li.querySelector("button").getAttribute("data-t"))); });
+      // the assistant tab is active from 18:20 until Finish
+      stage.toggleAttribute("data-assist", t >= ASSIST[0] && t < ASSIST[1]);
+      if (p !== phase) {
+        // a test run lands at each event after the start
+        if (p > phase && p > 0) {
+          stage.classList.remove("running");
+          void stage.offsetWidth;
+          stage.classList.add("running");
+        }
+        phase = p;
+        stage.setAttribute("data-phase", String(p));
+        score.textContent = SCORES[p];
+        status.textContent = p === 4 ? "Sandbox removed" : "Sandbox running";
+      }
+    };
+    var set = function (t) { scrub.value = String(t); show(Number(scrub.value)); };
+
+    // Autoplay a round in about twelve seconds until the visitor takes over.
+    var playing = !reduce;
+    var t = 0, last = 0, hold = 0, visible = false, looping = false;
+    var stop = function () { playing = false; };
+    var start = function () { if (!looping && playing && visible) { looping = true; last = 0; requestAnimationFrame(tick); } };
+    var tick = function (now) {
+      if (!playing || !visible) { looping = false; return; }
+      var dt = last ? Math.min(250, now - last) : 16;
+      last = now;
+      if (!document.hidden) {
+        if (t >= 3600) {
+          hold += dt;
+          if (hold > 2600) { t = 0; hold = 0; }
+        } else {
+          t = Math.min(3600, t + dt * 0.3);
+        }
+        set(Math.round(t));
+      }
+      requestAnimationFrame(tick);
+    };
+    ["pointerdown", "keydown", "focusin", "wheel"].forEach(function (ev) { strip.addEventListener(ev, stop, { passive: true }); });
+    scrub.addEventListener("input", function () { stop(); show(Number(scrub.value)); });
+    strip.querySelectorAll(".marks button").forEach(function (b) {
+      b.addEventListener("click", function () { stop(); set(Number(b.getAttribute("data-t"))); });
+    });
+    if (reduce) set(2462);
+    else if ("IntersectionObserver" in window) {
+      // only play while the strip is on screen
+      new IntersectionObserver(function (entries) {
+        visible = entries[0].isIntersecting;
+        start();
+      }, { threshold: 0.2 }).observe(stage);
+      set(0);
+    } else set(2462);
+  }
+
+  // ---- Linear-style motion: headline words, cursor glow ----
+  var h1 = document.getElementById("hero-h");
+  if (h1 && !h1.classList.contains("split")) {
+    var n = 0;
+    var split = function (node) {
+      Array.prototype.slice.call(node.childNodes).forEach(function (c) {
+        if (c.nodeType === 3) {
+          var frag = document.createDocumentFragment();
+          c.textContent.split(/(\s+)/).forEach(function (part) {
+            if (!part) return;
+            if (/^\s+$/.test(part)) { frag.appendChild(document.createTextNode(" ")); return; }
+            var w = document.createElement("span");
+            w.className = "w";
+            w.style.setProperty("--i", String(n++));
+            w.textContent = part;
+            frag.appendChild(w);
+          });
+          node.replaceChild(frag, c);
+        } else if (c.nodeType === 1) split(c);
+      });
+    };
+    split(h1);
+    h1.classList.add("split");
+  }
+  var fine2 = false;
+  try { fine2 = matchMedia("(pointer: fine)").matches; } catch (e) {}
+  if (fine2 && !reduce) {
+    document.querySelectorAll(".tile, .report-card, .pipe-node, .close").forEach(function (el) {
       el.addEventListener("pointermove", function (ev) {
         var r = el.getBoundingClientRect();
         el.style.setProperty("--mx", ev.clientX - r.left + "px");
         el.style.setProperty("--my", ev.clientY - r.top + "px");
-        if (el.classList.contains("tilt")) {
-          el.style.setProperty("--ry", ((ev.clientX - r.left) / r.width - 0.5) * 4 + "deg");
-          el.style.setProperty("--rx", (0.5 - (ev.clientY - r.top) / r.height) * 3 + "deg");
-        }
-      });
-      el.addEventListener("pointerleave", function () {
-        el.style.setProperty("--rx", "0deg");
-        el.style.setProperty("--ry", "0deg");
       });
     });
   }

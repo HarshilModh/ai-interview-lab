@@ -28,7 +28,7 @@ npm run setup
 npm run dev
 ```
 
-Then open http://127.0.0.1:5173. The interface follows your system's light or dark setting; the button in the top bar switches it. The API server listens on 127.0.0.1:4310 only (override with `API_PORT`).
+Then open http://127.0.0.1:5173/app for the app; http://127.0.0.1:5173 is the landing page (the static files in `site/`). Both start dark; the button in the top bar switches to light. The API server listens on 127.0.0.1:4310 only (override with `API_PORT`).
 
 ## How scoring stays honest
 

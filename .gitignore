@@ -7,3 +7,6 @@ dist/
 
 # Personal Claude Code settings
 .claude/settings.local.json
+
+# Stray R history files
+.Rhistory

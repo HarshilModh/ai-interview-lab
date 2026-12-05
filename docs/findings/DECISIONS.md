@@ -50,6 +50,6 @@ No outcome is **blocked**: milestone 4 and the hosted phase can proceed as now w
 ## Open items
 
 1. **Task 2.7** originally asked for a `gemini` capture, which is impossible (the CLI refuses to authenticate). With the user's approval on 2026-11-12 the task was amended to record that error and capture `agy` instead, and is marked done.
-2. **Hands-on market check** (a person is needed): one session each on NeetCode's beta and MockIF's free credits, noting what the assistant can see and whether it ever gives a wrong answer.
+2. **Hands-on market check** (a person is needed): one session each on NeetCode's beta and MockIF's free credits, noting what the assistant can see and whether it ever gives a wrong answer. Since 2026-12-02 (`market.md`, update section), also one Chai Prep coding round (₹99), before the scoring rules for prompt quality and checking the AI are written.
 3. **Terms re-check** before launch, and consider asking Anthropic through the contact route its page offers.
 4. **Race conditions** in confinement (a link swapped between the hook's check and the read) were not tested.

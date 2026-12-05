@@ -37,6 +37,8 @@ export interface ConversationTurn {
     modelId: string;
     /** The tier the candidate picked for this prompt; null on replies logged before tiers could be switched. */
     tier: "strong" | "weak" | null;
+    /** The provider that answered ("gemini", "claude"); null on replies logged before the provider was recorded. */
+    provider: string | null;
     /** Input tokens of the reply's last model call (how full the context window was); null if unknown. */
     contextTokens: number | null;
   } | null;
@@ -93,6 +95,7 @@ export function conversationFromEvents(events: LabEvent[]): ConversationTurn[] {
             charged: r.data.charged === true,
             modelId: String(r.data.modelId ?? ""),
             tier: r.data.tier === "strong" || r.data.tier === "weak" ? r.data.tier : null,
+            provider: typeof r.data.provider === "string" ? r.data.provider : null,
             contextTokens: typeof r.data.contextTokens === "number" ? r.data.contextTokens : null,
           }
         : null,

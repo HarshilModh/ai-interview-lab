@@ -7,6 +7,7 @@ import { DockerSandbox } from "../src/sandbox/DockerSandbox.js";
 import type { Sandbox, SandboxSpec } from "../src/sandbox/Sandbox.js";
 import { readAssistantConfig, type AssistantConfig } from "../src/config.js";
 import type { AssistantService } from "../src/assistant/AIProvider.js";
+import { assistantFrom } from "../src/assistant/select.js";
 import { fakeProvider, type FakeOptions, type FakeProvider } from "../src/assistant/providers/fake.js";
 
 export const IMAGE = "interview-sandbox";
@@ -55,7 +56,7 @@ export function testAssistantConfig(over: Partial<AssistantConfig> = {}): Assist
 export function noAssistant(): AssistantService {
   const provider = fakeProvider({ status: { usable: false, reason: "no assistant in tests" } });
   const cfg = testAssistantConfig();
-  return { provider: () => provider, config: () => cfg };
+  return assistantFrom(() => [provider], () => cfg);
 }
 
 /**
@@ -67,7 +68,7 @@ export function fakeAssistant(
 ): AssistantService & { fake: FakeProvider; cfg: AssistantConfig } {
   const fake = fakeProvider(opts);
   const cfg = testAssistantConfig(opts.config);
-  return { provider: () => fake, config: () => cfg, fake, cfg };
+  return { ...assistantFrom(() => [fake], () => cfg), fake, cfg };
 }
 
 /**

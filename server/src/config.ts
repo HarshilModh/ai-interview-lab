@@ -93,21 +93,51 @@ export const ASSISTANT_LIMITS = {
   maxOutputTokens: 8_000,
 };
 
+// The AI companies the assistant can use. ("fake", used only by tests, is added in AIProvider.ts.)
+export type ProviderName = "gemini" | "claude";
+
+// How much Claude thinks before answering. Lower is faster and uses fewer tokens.
+export type ClaudeEffort = "low" | "medium" | "high";
+
+// The settings of ONE provider. Each provider has its own block, so Gemini and Claude can
+// both be configured at once and an attempt uses the block of the provider it started with.
+export interface ProviderConfig {
+  /** A key from the environment. A key saved from the settings screen is read separately. */
+  envKey?: string;
+  // The model name for each tier, e.g. { strong: "gemini-4-hydrogen", weak: "gemini-3.5-flash-lite" }.
+  models: Record<Tier, string>;
+  // The model's context window in tokens (how much one request can hold). Display only.
+  contextWindow: number;
+}
+
 // The settings that CAN be changed, through .env. Built by readAssistantConfig() below.
 export interface AssistantConfig {
-  /** A key from the environment. A key saved from the settings screen is read separately. */
-  envGeminiApiKey?: string;
-  // The model name for each tier, e.g. { strong: "gemini-3.8-flash", weak: "gemini-3.5-flash-lite" }.
-  models: Record<Tier, string>;
+  // One block per provider. Claude's also says how hard it should think (its "effort").
+  providers: { gemini: ProviderConfig; claude: ProviderConfig & { effort: ClaudeEffort } };
+  // The provider a new attempt uses when the candidate doesn't choose one (if it is usable).
+  defaultProvider: ProviderName;
+  // The rest are rules of the round, the same whichever provider answers.
   // The tier new attempts use.
   tier: Tier;
   // How many prompts one attempt may send, and the approximate token limit per attempt.
   messageBudget: number;
   tokenCap: number;
-  // The model's context window in tokens (how much one request can hold). Display only.
-  contextWindow: number;
   // Where a key saved from the settings screen lives (outside the repository).
   credentialsFile: string;
+}
+
+// The configuration is read on every request, so a warning printed on every read would fill
+// the console. Each distinct warning is printed once per server run instead.
+const warned = new Set<string>();
+function warnOnce(message: string): void {
+  if (warned.has(message)) return;
+  warned.add(message);
+  console.warn(message);
+}
+
+/** Forget which warnings were printed. For tests only. */
+export function resetConfigWarnings(): void {
+  warned.clear();
 }
 
 // Reads a setting that must be a whole number of at least 1 (like 20 messages).
@@ -117,7 +147,7 @@ function positiveInt(value: string | undefined, fallback: number, name: string):
   if (value === undefined || value.trim() === "") return fallback;
   const n = Number(value);
   if (!Number.isInteger(n) || n < 1) {
-    console.warn(`[config] ${name}=${JSON.stringify(value)} is not a positive whole number; using ${fallback}`);
+    warnOnce(`[config] ${name}=${JSON.stringify(value)} is not a positive whole number; using ${fallback}`);
     return fallback;
   }
   return n;
@@ -130,6 +160,27 @@ function nonEmpty(value: string | undefined): string | undefined {
   return v ? v : undefined;
 }
 
+// Reads a setting that must be one of a few words (like "low", "medium", "high").
+// Missing: the default, silently. Anything else: the default, with a warning.
+function oneOf<T extends string>(value: string | undefined, allowed: readonly T[], fallback: T, name: string): T {
+  const v = nonEmpty(value);
+  if (v === undefined) return fallback;
+  if ((allowed as readonly string[]).includes(v)) return v as T;
+  warnOnce(`[config] ${name}=${JSON.stringify(value)} is not one of ${allowed.join(", ")}; using ${fallback}`);
+  return fallback;
+}
+
+// The Gemini settings were renamed when Claude arrived (ASSISTANT_MODEL_STRONG became
+// GEMINI_MODEL_STRONG, and so on). The old name is still read when the new one is not set,
+// so an existing .env keeps working; using it prints a warning saying what to rename.
+function renamed(env: Env, name: string, oldName: string): string | undefined {
+  const current = nonEmpty(env[name]);
+  if (current !== undefined) return current;
+  const old = nonEmpty(env[oldName]);
+  if (old !== undefined) warnOnce(`[config] ${oldName} is an old name; rename it to ${name} in .env`);
+  return old;
+}
+
 /**
  * Assistant settings from the environment, with defaults. Read on every use, so changes need no restart.
  * Each line below is: take the .env value if there is one, otherwise use the default.
@@ -138,17 +189,34 @@ export function readAssistantConfig(env: Env = process.env): AssistantConfig {
   // Where user settings live on Linux/macOS: $XDG_CONFIG_HOME if set, otherwise ~/.config.
   const configHome = nonEmpty(env.XDG_CONFIG_HOME) ?? path.join(os.homedir(), ".config");
   return {
-    envGeminiApiKey: nonEmpty(env.GEMINI_API_KEY),
-    models: {
-      strong: nonEmpty(env.ASSISTANT_MODEL_STRONG) ?? "gemini-3.8-flash",
-      weak: nonEmpty(env.ASSISTANT_MODEL_WEAK) ?? "gemini-3.5-flash-lite",
+    providers: {
+      gemini: {
+        envKey: nonEmpty(env.GEMINI_API_KEY),
+        models: {
+          strong: renamed(env, "GEMINI_MODEL_STRONG", "ASSISTANT_MODEL_STRONG") ?? "gemini-4-hydrogen",
+          weak: renamed(env, "GEMINI_MODEL_WEAK", "ASSISTANT_MODEL_WEAK") ?? "gemini-3.5-flash-lite",
+        },
+        // Gemini's Flash models take about a million tokens per request.
+        contextWindow: positiveInt(renamed(env, "GEMINI_CONTEXT_WINDOW", "ASSISTANT_CONTEXT_WINDOW"), 1_048_576, "GEMINI_CONTEXT_WINDOW"),
+      },
+      claude: {
+        envKey: nonEmpty(env.ANTHROPIC_API_KEY),
+        models: {
+          strong: nonEmpty(env.CLAUDE_MODEL_STRONG) ?? "claude-sonnet-5-5",
+          weak: nonEmpty(env.CLAUDE_MODEL_WEAK) ?? "claude-haiku-5-5",
+        },
+        // Claude Sonnet 5.5 and Haiku 5.5 take a million tokens per request.
+        contextWindow: positiveInt(env.CLAUDE_CONTEXT_WINDOW, 1_000_000, "CLAUDE_CONTEXT_WINDOW"),
+        // "low" by default: the assistant answers questions and gives hints, and Claude's
+        // thinking counts against the reply's length limit and the attempt's token cap.
+        effort: oneOf(env.CLAUDE_EFFORT, ["low", "medium", "high"] as const, "low", "CLAUDE_EFFORT"),
+      },
     },
+    defaultProvider: oneOf(env.ASSISTANT_PROVIDER, ["gemini", "claude"] as const, "gemini", "ASSISTANT_PROVIDER"),
     // Anything other than the exact word "weak" (including typos) falls back to "strong".
     tier: nonEmpty(env.ASSISTANT_TIER) === "weak" ? "weak" : "strong",
     messageBudget: positiveInt(env.ASSISTANT_MESSAGE_BUDGET, 20, "ASSISTANT_MESSAGE_BUDGET"),
     tokenCap: positiveInt(env.ASSISTANT_TOKEN_CAP, 500_000, "ASSISTANT_TOKEN_CAP"),
-    // Gemini's Flash models take about a million tokens per request.
-    contextWindow: positiveInt(env.ASSISTANT_CONTEXT_WINDOW, 1_048_576, "ASSISTANT_CONTEXT_WINDOW"),
     credentialsFile: nonEmpty(env.REHEARSE_CREDENTIALS_FILE) ?? path.join(configHome, "rehearse", "credentials.json"),
   };
 }

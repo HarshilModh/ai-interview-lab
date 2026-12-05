@@ -50,14 +50,21 @@ export type AssistantSettings =
       messageBudget: number | null; // prompts this attempt may send; null means no limit
       tokenCap: number; // approximate token limit for the whole attempt
       tier: Tier; // the tier chosen at the start: "strong" or "weak"
-      provider: "gemini" | "fake";
-      modelId: string; // e.g. "gemini-3.8-flash": the starting tier's model
+      provider: "gemini" | "claude" | "fake";
+      modelId: string; // e.g. "gemini-4-hydrogen": the starting tier's model
       // Both tiers' models, recorded at the start so the candidate can switch tier during
       // the attempt without .env edits changing which model answers. Absent on attempts
       // started before switching existed: those can only use `modelId`.
       models?: Record<Tier, string>;
       // The size of the model's context window in tokens, for the "context used" meter.
       contextWindow?: number;
+      // Every provider that was usable when the attempt started, with its two models and
+      // its context window, so a prompt can name any of them. The fields above describe the
+      // starting provider. Absent on attempts started before providers could be switched:
+      // those can only use their starting provider.
+      providers?: Partial<
+        Record<"gemini" | "claude" | "fake", { models: Record<Tier, string>; contextWindow: number }>
+      >;
     }
   | { enabled: false; offReason?: string };
 

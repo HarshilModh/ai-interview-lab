@@ -1,6 +1,10 @@
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import type { AssistantService } from "./assistant/AIProvider.js";
+import {
+  assistantView, parseAssistantRequest, resolveAssistantSettings, type AssistantView,
+} from "./assistant/attemptSettings.js";
 import {
   buildStartingRepo, depsVolume, loadBug, loadChallenge, taskText, type Challenge,
 } from "./challenges.js";
@@ -14,8 +18,12 @@ import type { AttemptRecord, Score, Store } from "./store/Store.js";
 export interface Deps {
   sandbox: Sandbox;
   store: Store;
+  /** Resolved per request, so a key saved in settings takes effect without a restart. */
+  assistant: AssistantService;
   /** Overrides the configured test time limit (used by tests). */
   testTimeoutMs?: number;
+  /** Overrides the assistant's per-call and per-turn time limits (used by tests). */
+  assistantTimeouts?: { modelCallMs?: number; turnMs?: number };
   /** Called when an attempt is finished or ends, so its terminals can be closed first. */
   onAttemptEnd?: (attemptId: string) => Promise<void> | void;
 }
@@ -43,6 +51,8 @@ export interface AttemptView {
   fixedTickets: string[] | null;
   /** Only while finishing: the final run has not been recorded yet. */
   finalRunPending: boolean;
+  /** On or off, messages left and tokens used. Never a credential. */
+  assistant: AssistantView;
 }
 
 const ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
@@ -155,12 +165,22 @@ export function requireActive(rec: AttemptRecord): void {
   if (rec.status !== "active") throw new HttpError(409, "this attempt has ended");
 }
 
-export async function startAttempt({ sandbox, store }: Deps, challengeId: unknown): Promise<AttemptRecord> {
+export async function startAttempt(
+  { sandbox, store, assistant }: Deps,
+  challengeId: unknown,
+  assistantRequest?: unknown,
+): Promise<AttemptRecord> {
   const challenge = typeof challengeId === "string" ? loadChallenge(challengeId) : null;
   if (!challenge) throw new HttpError(404, "challenge not found");
+  // Check the browser's assistant choice before doing any work, so a bad request creates nothing.
+  const wanted = parseAssistantRequest(assistantRequest);
 
   const health = await getHealth(sandbox);
   if (!health.ready) throw new HttpError(503, health.action ?? "the sandbox is not available");
+
+  // Fix the assistant settings for the whole attempt: on (with budget, cap, tier and model
+  // copied from the configuration now) or off (asked for off, or no provider usable).
+  const settings = resolveAssistantSettings(assistant, wanted);
 
   const id = newId();
   const bugs = challenge.bugs.map((b) => loadBug(challenge, b));
@@ -174,6 +194,9 @@ export async function startAttempt({ sandbox, store }: Deps, challengeId: unknow
     createdAt: new Date().toISOString(),
     endedAt: null,
     lastScore: null,
+    assistant: settings,
+    // Usage starts at zero, and only exists when there is an assistant to use.
+    ...(settings.enabled ? { assistantUsage: { messagesUsed: 0, inputTokens: 0, outputTokens: 0 } } : {}),
   };
   const dir = store.attemptDir(id);
   try {
@@ -188,7 +211,8 @@ export async function startAttempt({ sandbox, store }: Deps, challengeId: unknow
     fs.rmSync(dir, { recursive: true, force: true });
     throw e;
   }
-  await logEvent(store, id, "attempt-start", { challengeId: challenge.id, bugCount: rec.bugIds.length });
+  // The settings go in the log too, so the session log alone says how the round was set up.
+  await logEvent(store, id, "attempt-start", { challengeId: challenge.id, bugCount: rec.bugIds.length, assistant: settings });
   return rec;
 }
 
@@ -225,5 +249,6 @@ export async function viewAttempt({ sandbox, store }: Deps, rec: AttemptRecord, 
     outcome: rec.status === "ended" ? (rec.outcome ?? "finished") : null,
     fixedTickets,
     finalRunPending,
+    assistant: assistantView(rec),
   };
 }

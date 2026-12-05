@@ -1,5 +1,6 @@
 import type { Attempt } from "../api";
 import type { ThemeName } from "../theme/tokens";
+import { ChatIcon, SlidersIcon } from "./Icons";
 import { Logo } from "./Logo";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -12,9 +13,10 @@ interface Props {
   onRun: () => void;
   onFinish: () => void;
   onBack: () => void;
+  onOpenSettings: () => void;
 }
 
-export function TopBar({ attempt, engineUp, running, theme, onToggleTheme, onRun, onFinish, onBack }: Props) {
+export function TopBar({ attempt, engineUp, running, theme, onToggleTheme, onRun, onFinish, onBack, onOpenSettings }: Props) {
   const ended = attempt.status === "ended";
   const finishing = attempt.status === "finishing";
   const frozen = ended || finishing;
@@ -23,6 +25,7 @@ export function TopBar({ attempt, engineUp, running, theme, onToggleTheme, onRun
   const sandboxLabel = frozen ? "Sandbox removed" : sandboxUp ? "Sandbox running" : "Sandbox not running";
   const total = score?.total ?? attempt.bugCount;
   const passed = score?.passed ?? 0;
+  const assistant = attempt.assistant;
   return (
     <header className="topbar">
       <div className="topbar-title">
@@ -53,6 +56,25 @@ export function TopBar({ attempt, engineUp, running, theme, onToggleTheme, onRun
             {score ? `${passed} / ${total}` : `– / ${total}`}
           </strong>
         </span>
+        {assistant.enabled && (
+          <span className={`assist-left ${assistant.messagesLeft === 0 ? "zero" : ""}`} data-testid="messages-left">
+            <ChatIcon width={13} height={13} />
+            <span className="assist-label">Messages left</span>
+            {assistant.messagesLeft === null ? (
+              // An attempt started with no message limit.
+              <strong aria-label="No limit on assistant messages">No limit</strong>
+            ) : (
+              <strong aria-label={`${assistant.messagesLeft} of ${assistant.messageBudget} assistant messages left`}>
+                {assistant.messagesLeft} / {assistant.messageBudget}
+              </strong>
+            )}
+          </span>
+        )}
+        {assistant.enabled && !frozen && (
+          <button type="button" className="icon-button" onClick={onOpenSettings} aria-label="Assistant settings" title="Assistant settings">
+            <SlidersIcon width={16} height={16} />
+          </button>
+        )}
         <ThemeToggle theme={theme} onToggle={onToggleTheme} />
         {ended ? (
           <button onClick={onBack}>Back to challenges</button>

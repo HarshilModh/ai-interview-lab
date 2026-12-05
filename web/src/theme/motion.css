@@ -92,8 +92,6 @@ button.primary:hover:not(:disabled) svg { transform: translateX(2px); }
 
 /* ---------- editor ---------- */
 .tab { position: relative; transition: background-color var(--dur-2) ease-out, border-color var(--dur-2) ease-out, color var(--dur-2) ease-out; }
-.tab::after { content: ""; position: absolute; left: 8px; right: 8px; top: -1px; height: 2px; border-radius: 2px; background: var(--accent); transform: scaleX(0); transition: transform var(--dur-3) var(--ease-out); }
-.tab.active::after { transform: scaleX(1); }
 .tab-close { display: inline-flex; align-items: center; opacity: 0.55; transition: opacity var(--dur-1) ease-out, color var(--dur-1) ease-out; }
 .tab:hover .tab-close, .tab.active .tab-close, .tab-close:focus-visible { opacity: 1; }
 .empty-editor { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); color: var(--muted); text-align: center; padding: var(--space-6); animation: fade-up var(--dur-4) var(--ease-out) 120ms both; }
@@ -207,7 +205,7 @@ button.test-row:hover { background: var(--line-soft); }
 @media (prefers-reduced-motion: reduce) {
   :root { --shift: 0px; }
   *, *::before, *::after { animation-duration: 160ms !important; animation-delay: 0ms !important; scroll-behavior: auto !important; }
-  .dot.ok, .skeleton { animation: none !important; }
+  .dot.ok, .skeleton, .typing i { animation: none !important; }
   .run-bar::after { animation: none !important; width: 100%; opacity: 0.55; }
   .caret svg, .icon-button svg, button.primary svg { transition: none; }
   .challenge-card:hover { transform: none; }
@@ -225,3 +223,20 @@ button.test-row:hover { background: var(--line-soft); }
 
 /* ---------- rubric ---------- */
 .rubric-list li { animation: row-in var(--dur-3) var(--ease-out) calc(var(--i, 0) * 40ms) both; }
+
+/* ---------- assistant ---------- */
+@keyframes typing { 0%, 100% { opacity: 0.35; transform: none; } 50% { opacity: 1; transform: translateY(calc(var(--shift) * -0.4)); } }
+.turn { animation: row-in var(--dur-2) var(--ease-out) both; }
+.msg-steer { animation: row-in var(--dur-2) var(--ease-out) both; }
+.typing { display: inline-flex; gap: 4px; padding: 6px 0; }
+.typing i { width: 5px; height: 5px; border-radius: var(--rounded-xs); background: var(--assist); animation: typing 1s var(--ease-in-out) infinite; }
+.typing i:nth-child(2) { animation-delay: 120ms; }
+.typing i:nth-child(3) { animation-delay: 240ms; }
+.chat { animation: panel-in var(--dur-3) var(--ease-out) both; }
+.assist-pick { animation: fade-up var(--dur-4) var(--ease-out) 200ms both; }
+.codeblock-copy svg { transition: transform var(--dur-2) var(--ease-out); }
+
+/* Resizable panels: the line between panels changes colour without a fade. */
+@media (prefers-reduced-motion: reduce) {
+  .splitter::after { transition: none; }
+}

@@ -9,7 +9,7 @@ import { createApp } from "../src/app.js";
 import type { Deps } from "../src/attempts.js";
 import { loadChallenge } from "../src/challenges.js";
 import { FsStore } from "../src/store/FsStore.js";
-import { dockerReady, testSandbox } from "./helpers.js";
+import { dockerReady, noAssistant, testSandbox } from "./helpers.js";
 
 const CHALLENGE = "movie-watchlist";
 const HIDDEN_WORDS = ["patch.diff", "requireList", "toOffset", "ItemRepository.remove", "must respond with 201", "inverted"];
@@ -17,7 +17,7 @@ const HIDDEN_WORDS = ["patch.diff", "requireList", "toOffset", "ItemRepository.r
 describe.skipIf(!dockerReady)("API (needs Docker)", () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "lab-api-")));
   const sandbox = testSandbox();
-  const deps: Deps = { sandbox, store: new FsStore(root), testTimeoutMs: 8000 };
+  const deps: Deps = { sandbox, store: new FsStore(root), assistant: noAssistant(), testTimeoutMs: 8000 };
   let server: http.Server;
   let base: string;
 
@@ -188,6 +188,12 @@ describe.skipIf(!dockerReady)("API (needs Docker)", () => {
       expect(r.result.tests).toHaveLength(34);
       expect(r.result.tests.find((t: any) => t.status === "failed").message).toMatch(/expect/i);
       expect((await api("GET", `/api/attempts/${a.id}`)).json.score.passed).toBe(0);
+      // The output's tail is kept in the hidden meta/ folder, for the assistant's "attach test output".
+      const runs = path.join(root, a.id, "meta", "runs");
+      const latest = Math.max(...fs.readdirSync(runs).map(Number));
+      const saved = fs.readFileSync(path.join(runs, String(latest), "output.log"), "utf8");
+      expect(saved).toMatch(/Tests:\s+6 failed, 28 passed/);
+      expect(r.output.endsWith(saved)).toBe(true);
     }, 60_000);
 
     it("ignores a result file planted before the run", async () => {

@@ -3,10 +3,10 @@ import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import { ansi, colors, type ThemeName } from "../theme/tokens";
+import { ansi, editorColors, type ThemeName } from "../theme/tokens";
 
 function xtermTheme(name: ThemeName) {
-  const c = colors[name];
+  const c = editorColors(name);
   return {
     background: c.surface,
     foreground: c.code,

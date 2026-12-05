@@ -1,5 +1,5 @@
 import Editor, { type OnMount } from "@monaco-editor/react";
-import { CloseIcon, FileIcon } from "./Icons";
+import { CloseIcon, FileIcon, FileTypeIcon } from "./Icons";
 import { useEffect, useRef } from "react";
 import { languageFor } from "../monaco";
 import type { ThemeName } from "../theme/tokens";
@@ -23,11 +23,14 @@ interface Props {
   onClose: (path: string) => void;
   onChange: (path: string, value: string) => void;
   onSave: () => void;
-  onPaste: (path: string, chars: number, lines: number) => void;
+  /** A paste into the editor: the file and the pasted text (taken from the pasted range). */
+  onPaste: (path: string, text: string) => void;
+  /** The selected text, or "" when nothing is selected (the chat shows and sends it in current-file mode). */
+  onSelection: (text: string) => void;
   theme: ThemeName;
 }
 
-export function EditorTabs({ attemptId, tabs, activePath, buffers, readOnly, onSelect, onClose, onChange, onSave, onPaste, theme }: Props) {
+export function EditorTabs({ attemptId, tabs, activePath, buffers, readOnly, onSelect, onClose, onChange, onSave, onPaste, onSelection, theme }: Props) {
   // The editor command is registered once; keep it pointing at the latest handler.
   const saveRef = useRef(onSave);
   useEffect(() => {
@@ -40,12 +43,23 @@ export function EditorTabs({ attemptId, tabs, activePath, buffers, readOnly, onS
     pasteRef.current = { onPaste, activePath };
   }, [onPaste, activePath]);
 
+  const selectionRef = useRef(onSelection);
+  useEffect(() => {
+    selectionRef.current = onSelection;
+  }, [onSelection]);
+
   const onMount: OnMount = (editor, monaco) => {
+    // Tell the chat what is selected, and clear it when another file's model takes over.
+    editor.onDidChangeCursorSelection(() => {
+      const sel = editor.getSelection();
+      selectionRef.current(sel && !sel.isEmpty() ? (editor.getModel()?.getValueInRange(sel) ?? "") : "");
+    });
+    editor.onDidChangeModel(() => selectionRef.current(""));
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => saveRef.current());
     editor.onDidPaste((e) => {
       const { onPaste: report, activePath: path } = pasteRef.current;
       const text = editor.getModel()?.getValueInRange(e.range) ?? "";
-      if (path && text) report(path, text.length, text.split("\n").length);
+      if (path && text) report(path, text);
     });
   };
 
@@ -60,6 +74,7 @@ export function EditorTabs({ attemptId, tabs, activePath, buffers, readOnly, onS
           return (
             <div key={p} role="tab" aria-selected={p === activePath} className={`tab ${p === activePath ? "active" : ""}`} title={p}>
               <button className="tab-name" onClick={() => onSelect(p)}>
+                <FileTypeIcon name={p} />
                 {p.split("/").pop()}
                 {dirty && <span className="dirty-dot" aria-label="unsaved changes" />}
                 {b?.changedOnDisk && (
@@ -92,6 +107,20 @@ export function EditorTabs({ attemptId, tabs, activePath, buffers, readOnly, onS
               fontFamily: '"Geist Mono Variable", ui-monospace, Menlo, monospace',
               lineHeight: 20,
               renderLineHighlight: "line",
+              // Finish after VS Code, Zed and Cursor: breathing room at the top,
+              // a smooth caret, slim overlay scrollbars and a quiet gutter.
+              padding: { top: 12, bottom: 12 },
+              cursorBlinking: "smooth",
+              cursorSmoothCaretAnimation: "on",
+              smoothScrolling: true,
+              scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8, useShadows: false },
+              overviewRulerBorder: false,
+              hideCursorInOverviewRuler: true,
+              lineNumbersMinChars: 3,
+              glyphMargin: false,
+              lineDecorationsWidth: 12,
+              bracketPairColorization: { enabled: true },
+              guides: { bracketPairs: "active", indentation: true },
               scrollBeyondLastLine: false,
               automaticLayout: true,
               tabSize: 2,

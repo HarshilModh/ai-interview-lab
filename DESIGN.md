@@ -1,43 +1,44 @@
 ---
 version: beta
-name: Rehearse Scorecard
-description: "A practice tool that reads like a graded paper. Warm graphite (dark, default) and paper (light) surfaces, hairline borders, and no brand hue: the main action, the score bars and the brand mark are solid ink, so pass green and fail red are the only colours that carry meaning. Evidence leads: numbers, rule IDs and measurements are set in Geist Mono; prose in Geist. Squarer radii than a consumer app, like a printed form."
+name: Rehearse
+description: "A practice tool that reads like a graded paper. Near-black (dark, default) and paper (light) canvases after Linear and CodeRabbit, with the editor, tests and side panels floating on them as rounded panels edged by translucent hairlines, and no brand hue: ink is the main action, active tabs, focus, links and score bars. Teal marks the AI assistant only; pass, fail and warn stay product states; otherwise colour lives in the code (syntax and file glyphs). The code editor sits on plain neutral dark with One Dark syntax. Evidence leads: numbers, rule IDs and measurements are set in Geist Mono; prose and labels in Geist, sentence case. Soft radii (8px controls, 12px panels)."
 
 colors:
   # dark is the primary theme; light values follow in light-*
-  canvas: "#0C0D0B"
-  surface: "#141512"
-  sunken: "#191A17"
-  band: "#1F201C"
-  hairline: "#2A2B26"
-  hairline-soft: "#1F201C"
-  hairline-strong: "#3A3B35"
-  control-border: "#6E7066"
-  ink: "#F3F2EC"
-  ink-muted: "#CFCDC2"
-  ink-subtle: "#9A998E"
-  primary: "#F3F2EC"
-  on-primary: "#0C0D0B"
-  primary-strong: "#D9D8CF"
-  accent-soft: "#262722"
+  canvas: "#08090A"
+  surface: "#111214"
+  sunken: "#161719"
+  band: "#1C1D20"
+  hairline: "rgba(255,255,255,0.07)"
+  hairline-strong: "rgba(255,255,255,0.11)"
+  control-border: "#5E626A"
+  ink: "#F7F8F8"
+  ink-muted: "#D0D3D8"
+  ink-subtle: "#8A8F98"
+  accent: "#F7F8F8"
+  accent-soft: "#1F2023"
+  primary: "#F7F8F8"
+  on-primary: "#08090A"
+  assist: "#7FB0AE"
+  assist-soft: "#142222"
+  marker: "#F7F8F8 at 18%"
+  editor-surface: "#111214"
+  editor-strip: "#0E0F11"
   pass: "#4CC27A"
-  pass-soft: "#13241A"
   fail: "#FF7F7A"
-  fail-soft: "#2E1A18"
-  warn: "#FF9F5A"
-  warn-soft: "#2E1F14"
+  warn: "#F0B84A"
   light-canvas: "#F4F2EC"
   light-surface: "#FDFCF9"
-  light-sunken: "#F0EEE7"
-  light-hairline: "#E2DED3"
   light-ink: "#16150F"
-  light-ink-muted: "#3D3B33"
-  light-ink-subtle: "#66635A"
+  light-accent: "#16150F"
+  light-accent-soft: "#E8E5DC"
   light-primary: "#16150F"
   light-on-primary: "#FDFCF9"
+  light-assist: "#2F6B69"
+  light-marker: "#16150F at 18%"
   light-pass: "#1B7A3E"
   light-fail: "#B8312C"
-  light-warn: "#A04800"
+  light-warn: "#8A6100"
 
 typography:
   display-lg: { fontFamily: Geist, fontSize: 56px, fontWeight: 600, lineHeight: 1.10, letterSpacing: -1.8px }
@@ -50,11 +51,11 @@ typography:
   label: { fontFamily: Geist Mono, fontSize: 11px, fontWeight: 500, letterSpacing: 0.08em, textTransform: uppercase }
   mono: { fontFamily: Geist Mono, fontSize: 13px, fontWeight: 400, lineHeight: 1.50 }
 
-rounded: { xs: 3px, sm: 5px, md: 6px, lg: 10px, xl: 14px, pill: 9999px }
+rounded: { xs: 3px, sm: 6px, md: 8px, lg: 12px, xl: 16px, pill: 9999px }
 spacing: { xxs: 4px, xs: 8px, sm: 12px, md: 16px, lg: 24px, xl: 32px, xxl: 48px, section: 96px }
 ---
 
-# Rehearse Scorecard
+# Rehearse
 
 ## Idea
 
@@ -71,25 +72,65 @@ like a scorecard: the evidence leads and decoration stays out of the way.
 
 ## Colour
 
-No brand hue. Ink (off-white on graphite, near-black on paper) is the primary
-action, the score segments, active tabs, links and the brand mark. Pass green,
-fail red and warn orange are product states only, so they are the colour on
-any screen. A soft ink band (`--marker`) highlights the few words that carry
-the point, like a pencil underline.
+Surfaces follow Linear and CodeRabbit: a near-black canvas (#08090A) in the
+dark theme, paper in the light. Accents were tried and turned down (blue on
+slate, then copper, with amber and mauve explored), so the interface has no
+brand hue:
 
-Depth comes from the surface ladder (canvas, surface, sunken, band) and
-hairlines. Shadows are only for floating layers (dialogs).
+- **Ink** (off-white on near-black, near-black on paper) is you and your
+  actions: the main button, links, focus rings, the selected file, active
+  tabs, ticket IDs, the report's score segments and the brand mark.
+- **Teal** (`--assist`) is the AI assistant only: its reply label, chat icon,
+  typing dots, token meters, "messages left" counter and on switch.
+- A soft ink band (`--marker`) sits behind the few words that carry the point.
+- Pass green, fail red and warn amber are product states, never decoration.
+
+Colour otherwise lives in the code. The editor column (code, tabs, tests,
+terminal) uses plain neutral dark in the dark theme
+(`:root[data-theme="dark"] .center`, mirrored in `editorSurfaces` in
+`tokens.ts`). Dark syntax and terminal colours follow One Dark: violet
+keywords, gold types, blue functions, green strings, orange numbers; brackets
+cycle ink, blue and violet. The editor has 12px top padding, a smooth caret,
+slim 8px overlay scrollbars and no overview-ruler border, like VS Code, Zed and
+Cursor. File glyphs in the
+tree and tabs take the syntax hues by language.
+
+Panels float. The top bar and the file tree sit on the canvas; the editor,
+the tests/terminal panel and the task, chat and explain panels are rounded
+panels (`--rounded-lg`) on `--surface`, edged by a translucent hairline
+(`--hairline`) with a soft `--panel-shadow`, 6px apart. Translucent fills
+(`--fill-1` hover, `--fill-2` active, `--fill-3` segmented on) replace hard
+boxes for tabs, tree rows, buttons and cards, so they read the same on any
+layer. Tabs are pills; panel heads are quiet sentence-case labels. The picker
+page has a faint light from above (`--glow`).
+
+The side panel has three tabs: Task, Rubric and (when it is on) Assistant;
+the chat is a tab, not a column of its own, and stays mounted on the other
+tabs so a reply keeps streaming (its tab shows a dot meanwhile). The picker
+page is a wide page with a sandbox status pill, a hero, the challenges beside
+the assistant choice, and "How a round works" as four steps with small
+product drawings. The landing page adds a lit hero (glow over a faint grid),
+an eyebrow pill, a stats band, a strip of the tools it is built on, a
+workspace bento grid with small product drawings, numbered section labels
+with lit dividers, a questions section, and a closing call to action.
+
+The assistant chat follows Cursor and Linear: a two-row settings strip (what
+it sees and the model, then the token and context meters), your prompts as
+right-aligned bubbles, replies as open text under a small teal mark, the files
+it read as a compact step list, and one composer box that holds the input, the
+attach toggle and the Send button.
 
 ## Type
 
 Geist for interface and display text, 600 with negative tracking for display.
-Geist Mono for every number, ID, measurement, rule label and section label
-(11px uppercase, wide tracking). Mono is never decoration on prose.
+Geist Mono for every number, ID, measurement and score. Panel heads, message
+labels and report section titles are Geist 12.5px, weight 500, sentence case.
+Mono is never decoration on prose.
 
 ## Shapes
 
-Buttons and inputs 6px, cards 10px, product panels 14px, pills only for
-status. Score segments are short square-ended bars (`--rounded-xs`). Dashed
+Buttons, inputs and tabs 8px, tree rows and tags 6px, cards and panels 12px,
+floating cards (challenge, assistant pick) 16px, pills only for status. Score segments are short square-ended bars (`--rounded-xs`). Dashed
 hairlines separate a card's label row from its content.
 
 ## Accessibility

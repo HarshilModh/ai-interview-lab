@@ -1,31 +1,78 @@
 import { useEffect, useState } from "react";
-import { api, type ChallengeInfo } from "../api";
+import { api, type AssistantContext, type AssistantSettings, type AssistantStart, type ChallengeInfo, type Tier } from "../api";
 import type { ThemeName } from "../theme/tokens";
-import { ArrowIcon } from "./Icons";
+import { Disclosure } from "./Disclosure";
+import { ArrowIcon, CheckIcon, CloseIcon, SlidersIcon } from "./Icons";
 import { Wordmark } from "./Logo";
 import { ThemeToggle } from "./ThemeToggle";
 
 interface Props {
   disabled: boolean;
+  /** Whether the sandbox engine is ready: null while it is still being checked. */
+  ready: boolean | null;
   theme: ThemeName;
   onToggleTheme: () => void;
-  onStart: (id: string) => Promise<void>;
+  /** Start an attempt, with the assistant choice made on this screen. */
+  onStart: (id: string, assistant: AssistantStart) => Promise<void>;
+  /** Changes whenever a key was saved or removed in the settings dialog, so usability is checked again. */
+  settingsVersion: number;
+  onOpenSettings: () => void;
 }
 
-export function ChallengePicker({ disabled, theme, onToggleTheme, onStart }: Props) {
+// The two context modes, in the words the candidate sees.
+const MODES: { id: AssistantContext; title: string; text: string }[] = [
+  { id: "full-repo", title: "Full repository", text: "It can read, search and list every file in the repository." },
+  { id: "current-file", title: "Current file only", text: "It sees only the file you have open and your selection." },
+];
+
+// The two model tiers. The model names come from the server (.env).
+const TIERS: { id: Tier; title: string; text: string }[] = [
+  { id: "strong", title: "Strong", text: "The more capable model." },
+  { id: "weak", title: "Weak", text: "A smaller model: quicker, and more often wrong." },
+];
+
+// The message budgets offered, plus the configured default if it is not one of them.
+// null means no limit.
+const BUDGETS = [10, 20, 40];
+function budgetChoices(configured: number): (number | null)[] {
+  const list = BUDGETS.includes(configured) ? BUDGETS : [...BUDGETS, configured].sort((a, b) => a - b);
+  return [...list, null];
+}
+
+export function ChallengePicker({ disabled, ready, theme, onToggleTheme, onStart, settingsVersion, onOpenSettings }: Props) {
   const [challenges, setChallenges] = useState<ChallengeInfo[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState<string | null>(null);
 
+  // The assistant choice. `usable` comes from the server (is there a key?), and is asked again
+  // whenever the settings dialog changes the key.
+  const [settings, setSettings] = useState<AssistantSettings | null>(null);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+  const [wantAssistant, setWantAssistant] = useState(false);
+  const [context, setContext] = useState<AssistantContext>("full-repo");
+  // The model tier and message budget; undefined until chosen, so the server's defaults show first.
+  const [tierChoice, setTierChoice] = useState<Tier | undefined>(undefined);
+  const [budgetChoice, setBudgetChoice] = useState<number | null | undefined>(undefined);
+  const tier = tierChoice ?? settings?.defaults.tier ?? "strong";
+  const budget = budgetChoice === undefined ? (settings?.defaults.messageBudget ?? 20) : budgetChoice;
+  const usable = settings?.usable === true;
+  const on = wantAssistant && usable; // a removed key switches it off by itself
+
   useEffect(() => {
     api.challenges().then(setChallenges, (e) => setError(e.message));
   }, []);
+  useEffect(() => {
+    api.assistantSettings().then(
+      (r) => (setSettings(r), setSettingsError(null)),
+      (e) => setSettingsError(e.message),
+    );
+  }, [settingsVersion]);
 
   const start = async (id: string) => {
     setStarting(id);
     setError(null);
     try {
-      await onStart(id);
+      await onStart(id, { enabled: on, context, tier, messageBudget: budget });
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -37,12 +84,24 @@ export function ChallengePicker({ disabled, theme, onToggleTheme, onStart }: Pro
     <>
     <header className="picker-bar">
       <Wordmark size={24} />
-      <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+      <div className="picker-bar-end">
+        <span className={`sandbox-pill${ready ? " ok" : ready === false ? " bad" : ""}`} role="status">
+          <span className="sandbox-dot" aria-hidden="true" />
+          {ready === null ? "Checking the sandbox…" : ready ? "Sandbox ready" : "Sandbox not ready"}
+        </span>
+        <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+      </div>
     </header>
     <main className="picker">
-      <h1>Pick a challenge</h1>
-      <p className="lede">You get a repository with seeded bugs, tickets written as user complaints, and a test suite. Fix what you can; the report shows <mark>how you worked</mark>.</p>
+      <section className="picker-hero">
+        <span className="eyebrow-pill">Bug-fix practice · scored by published rules</span>
+        <h1>Pick a challenge</h1>
+        <p className="lede">You get a repository with seeded bugs, tickets written as user complaints, and a test suite. Fix what you can; the report shows <mark>how you worked</mark>.</p>
+      </section>
       {error && <div className="error-banner">{error}</div>}
+      <div className="picker-grid">
+      <div className="picker-main">
+      <h2 className="picker-section-label">Challenges{challenges ? <span className="count">{challenges.length}</span> : null}</h2>
       {challenges === null && !error && (
         <div className="skeleton-card" role="status" aria-label="Loading challenges">
           <span className="skeleton w60" />
@@ -53,6 +112,7 @@ export function ChallengePicker({ disabled, theme, onToggleTheme, onStart }: Pro
       <ul className="challenge-list">
         {challenges?.map((c, i) => (
           <li key={c.id} className="challenge-card" style={{ "--i": i } as React.CSSProperties}>
+            <div className="challenge-top">
             <div className="challenge-main">
               <h2>{c.title}</h2>
               <ul className="chips" aria-label="Stack">
@@ -67,9 +127,148 @@ export function ChallengePicker({ disabled, theme, onToggleTheme, onStart }: Pro
             <button className="primary" disabled={disabled || starting !== null} onClick={() => start(c.id)}>
               {starting === c.id ? "Starting…" : <>Start <ArrowIcon width={13} height={13} /></>}
             </button>
+            </div>
+            {/* The score you start from: one segment per seeded bug, filled as its tickets pass. */}
+            <div className="challenge-score">
+              <span className="challenge-score-label">Score</span>
+              <span className="challenge-segs" aria-hidden="true">
+                {Array.from({ length: c.bugCount }, (_, k) => <i key={k} />)}
+              </span>
+              <span className="challenge-score-value">0 / {c.bugCount}</span>
+            </div>
+            <p className="challenge-score-note">Your score is the number of tickets whose tests pass.</p>
           </li>
         ))}
       </ul>
+      </div>
+      <div className="picker-side">
+      <h2 className="picker-section-label">Assistant</h2>
+      <section className="assist-pick" aria-labelledby="assist-pick-h">
+        <div className="assist-pick-head">
+          <div>
+            <h2 id="assist-pick-h">AI assistant</h2>
+            <p className="muted">An optional chat that explains the code and gives hints. It never writes the fix for you, and it cannot change files, run anything or reach the internet.</p>
+          </div>
+          <label className="switch" title={usable ? undefined : "Set up a Gemini key to turn the assistant on"}>
+            <input type="checkbox" role="switch" checked={on} disabled={!usable} onChange={(e) => setWantAssistant(e.target.checked)} aria-label="Use the AI assistant in this attempt" />
+            <span className="switch-track" aria-hidden="true" />
+          </label>
+        </div>
+        {settings && !usable && (
+          <p className="assist-why">
+            <span>{settings.reason ?? "The assistant is not available."}</span>
+            <button className="small" onClick={onOpenSettings}>
+              <SlidersIcon width={12} height={12} /> Set up a key
+            </button>
+          </p>
+        )}
+        {settingsError && <p className="field-error">Could not check the assistant: {settingsError}</p>}
+        {on && settings && (
+          <>
+            <div className="assist-field">
+              <span className="assist-label-text" id="assist-context-h">What it can see</span>
+              <div className="assist-modes" role="radiogroup" aria-labelledby="assist-context-h">
+                {MODES.map((m) => (
+                  <button key={m.id} type="button" role="radio" aria-checked={context === m.id} className="mode" onClick={() => setContext(m.id)}>
+                    <strong>{m.title}</strong>
+                    <span>{m.text}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="assist-field">
+              <span className="assist-label-text" id="assist-model-h">Model</span>
+              <div className="assist-modes" role="radiogroup" aria-labelledby="assist-model-h">
+                {TIERS.map((t) => (
+                  <button key={t.id} type="button" role="radio" aria-checked={tier === t.id} className="mode" onClick={() => setTierChoice(t.id)}>
+                    <strong>
+                      {t.title} <code>{settings.defaults.models[t.id]}</code>
+                    </strong>
+                    <span>{t.text}</span>
+                  </button>
+                ))}
+              </div>
+              <span className="small-print">You can switch model during the attempt; the report lists which model gave each reply.</span>
+            </div>
+            <div className="assist-field">
+              <span className="assist-label-text" id="assist-budget-h">Messages</span>
+              <div className="segmented" role="radiogroup" aria-labelledby="assist-budget-h">
+                {budgetChoices(settings.defaults.messageBudget).map((b) => (
+                  <button key={b ?? "none"} type="button" role="radio" aria-checked={budget === b} onClick={() => setBudgetChoice(b)}>
+                    {b === null ? "No limit" : b}
+                  </button>
+                ))}
+              </div>
+              <span className="small-print">Each prompt that gets a reply uses one. Fixed for the attempt.</span>
+            </div>
+            <Disclosure />
+          </>
+        )}
+        <div className="assist-pick-foot">
+          <button className="small" onClick={onOpenSettings}>
+            <SlidersIcon width={12} height={12} /> Assistant settings
+          </button>
+        </div>
+      </section>
+      </div>
+      </div>
+
+      <section className="round" aria-labelledby="round-h">
+        <div className="round-head">
+          <h2 id="round-h">How a round works</h2>
+          <p className="muted">Everything a real round has, and nothing that gives it away.</p>
+        </div>
+        <ol className="steps">
+          <li>
+            <div className="step-visual sv-tickets" aria-hidden="true">
+              {["T1", "T2", "T3"].map((t, k) => (
+                <span key={t} className="sv-ticket" style={{ "--w": `${[78, 62, 70][k]}%` } as React.CSSProperties}>
+                  <b>{t}</b><i />
+                </span>
+              ))}
+            </div>
+            <span className="step-n">01</span>
+            <h3>Read the tickets</h3>
+            <p>Each ticket is a symptom, written like a bug report from a user. None names a file or a line.</p>
+          </li>
+          <li>
+            <div className="step-visual sv-term" aria-hidden="true">
+              <code><span className="sv-prompt">$</span> npm test</code>
+              <span className="sv-row bad"><CloseIcon width={11} height={11} /><i style={{ width: "64%" }} /></span>
+              <span className="sv-row ok"><CheckIcon width={11} height={11} /><i style={{ width: "48%" }} /></span>
+              <span className="sv-row ok"><CheckIcon width={11} height={11} /><i style={{ width: "56%" }} /></span>
+            </div>
+            <span className="step-n">02</span>
+            <h3>Reproduce in a sandbox</h3>
+            <p>A shell in the attempt's own container: start the service, call it, run one test file. No network.</p>
+          </li>
+          <li>
+            <div className="step-visual sv-code" aria-hidden="true">
+              <span><i className="kw" style={{ width: "18%" }} /><i className="fn" style={{ width: "34%" }} /></span>
+              <span className="del"><i className="kw" style={{ width: "12%" }} /><i style={{ width: "40%" }} /></span>
+              <span className="add"><i className="kw" style={{ width: "12%" }} /><i className="str" style={{ width: "46%" }} /></span>
+              <span><i style={{ width: "26%" }} /><i className="fn" style={{ width: "22%" }} /></span>
+            </div>
+            <span className="step-n">03</span>
+            <h3>Fix and run the tests</h3>
+            <p>Change the code, then run the suite. Tests and their config always come from the original.</p>
+          </li>
+          <li>
+            <div className="step-visual sv-report" aria-hidden="true">
+              {([["Reproduce", 4], ["Breakdown", 3], ["Testing", 4], ["Quality", 4], ["Time", 2]] as const).map(([n, v]) => (
+                <span key={n} className="sv-area">
+                  <span>{n}</span>
+                  <span className="sv-bars">{[1, 2, 3, 4].map((k) => <i key={k} className={k <= v ? "on" : ""} />)}</span>
+                </span>
+              ))}
+            </div>
+            <span className="step-n">04</span>
+            <h3>Finish for a report</h3>
+            <p>Five areas, each scored 1 to 4 by a published rule, with the measurements beside it.</p>
+          </li>
+        </ol>
+      </section>
+
       <dl className="facts">
         <div>
           <dt>Sandboxed</dt>

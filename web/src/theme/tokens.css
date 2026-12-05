@@ -1,13 +1,15 @@
 /*
- * Design tokens for the Scorecard system (DESIGN.md): warm graphite and paper
- * surfaces, hairline borders, and no brand hue. The main action, the score
- * bars and the brand mark are solid ink, so pass green and fail red are the
- * only colours that carry meaning. Dark is the primary theme.
+ * Design tokens for the Rehearse system (DESIGN.md): near-black (dark,
+ * primary) and paper (light) canvases after Linear and CodeRabbit, floating
+ * rounded panels edged by translucent hairlines, and no brand hue. Ink
+ * (off-white on near-black, near-black on paper) is the main action, active tabs, focus,
+ * links and score bars; teal is the AI assistant; a soft ink band is the
+ * marker. Pass, fail and warn stay product states. Colour otherwise lives in
+ * the code: syntax and file glyphs.
  * Light on :root, dark on [data-theme="dark"].
  *
  * Colours are mirrored in tokens.ts for the code editor and terminal;
  * tokens.test.ts checks that both files agree and that text meets contrast.
- * Pass, fail and warn are product states, never decoration.
  */
 :root {
   --bg: #F4F2EC;
@@ -39,64 +41,106 @@
   --pass-soft: #E6F3EA;
   --fail: #B8312C;
   --fail-soft: #FAE9E7;
-  --warn: #A04800;
-  --warn-soft: #FCEBDD;
-  --syn-kw: #8B2FC9;
+  --warn: #8A6100;
+  --warn-soft: #FBF0D6;
+  --syn-kw: #B0286F;
   --syn-fn: #1F55C9;
   --syn-str: #17703F;
   --syn-num: #A04800;
+  --assist: #2F6B69;
+  --assist-soft: #E3F0EF;
+  --hl: #16150F;
+  --syn-type: #0E6E66;
   --syn-comment: #6A675E;
   --edge-highlight: rgba(255, 255, 255, 0);
   --shadow-sm: 0 1px 2px rgba(22, 21, 15, 0.05);
   --shadow-md: 0 12px 32px -18px rgba(22, 21, 15, 0.22);
   --shadow-lg: 0 24px 60px -24px rgba(22, 21, 15, 0.3);
   --scrim: rgba(22, 21, 15, 0.32);
+  /* translucent layer: hairlines and fills that read the same on any surface */
+  --hairline: rgba(22, 21, 15, 0.08);
+  --hairline-strong: rgba(22, 21, 15, 0.13);
+  --fill-1: rgba(22, 21, 15, 0.03);
+  --fill-2: rgba(22, 21, 15, 0.06);
+  --fill-3: rgba(22, 21, 15, 0.09);
+  --panel-shadow: 0 1px 2px rgba(22, 21, 15, 0.04);
+  --button-shadow: 0 1px 2px rgba(22, 21, 15, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --glow: radial-gradient(70% 45% at 50% -10%, rgba(22, 21, 15, 0.05), transparent 70%);
   color-scheme: light;
 }
 
 :root[data-theme="dark"] {
-  --bg: #0C0D0B;
-  --surface: #141512;
-  --sunken: #191A17;
-  --band: #1F201C;
-  --line: #2A2B26;
-  --line-soft: #1F201C;
-  --line-strong: #3A3B35;
-  --control-border: #6E7066;
-  --ink: #F3F2EC;
-  --on-ink: #0C0D0B;
-  --ink-hover: #D9D8CF;
-  --text-2: #CFCDC2;
-  --muted: #9A998E;
-  --lineno: #9A998E;
-  --code: #DAD9CF;
-  --accent: #F3F2EC;
+  --bg: #08090A;
+  --surface: #111214;
+  --sunken: #161719;
+  --band: #1C1D20;
+  --line: #222327;
+  --line-soft: #1A1B1E;
+  --line-strong: #2E3035;
+  --control-border: #5E626A;
+  --ink: #F7F8F8;
+  --on-ink: #08090A;
+  --ink-hover: #E2E4E7;
+  --text-2: #D0D3D8;
+  --muted: #8A8F98;
+  --lineno: #7D828B;
+  --code: #C8CCD4;
+  --accent: #F7F8F8;
   --accent-strong: #FFFFFF;
-  --accent-soft: #262722;
-  --selection: #3A3B35;
-  --primary: #F3F2EC;
-  --on-primary: #0C0D0B;
+  --accent-soft: #1F2023;
+  --selection: #2B2E34;
+  --primary: #F7F8F8;
+  --on-primary: #08090A;
   --primary-hover: #FFFFFF;
-  --primary-focus: #CFCDC2;
-  --primary-strong: #D9D8CF;
+  --primary-focus: #D0D3D8;
+  --primary-strong: #E2E4E7;
   --brand-secure: #A8A48F;
   --pass: #4CC27A;
-  --pass-soft: #13241A;
+  --pass-soft: #0F2418;
   --fail: #FF7F7A;
-  --fail-soft: #2E1A18;
-  --warn: #FF9F5A;
-  --warn-soft: #2E1F14;
-  --syn-kw: #D6A3F5;
-  --syn-fn: #8EC1FF;
-  --syn-str: #8CD49E;
-  --syn-num: #FFB26B;
-  --syn-comment: #8F8E84;
-  --edge-highlight: rgba(255, 250, 235, 0.05);
+  --fail-soft: #2A1717;
+  --warn: #F0B84A;
+  --warn-soft: #2A2212;
+  --syn-kw: #C678DD;
+  --syn-fn: #61AFEF;
+  --syn-str: #98C379;
+  --syn-num: #D19A66;
+  --assist: #7FB0AE;
+  --assist-soft: #142222;
+  --hl: #F7F8F8;
+  --syn-type: #E5C07B;
+  --syn-comment: #7F848E;
+  --edge-highlight: rgba(255, 255, 255, 0.04);
   --shadow-sm: inset 0 1px 0 var(--edge-highlight);
   --shadow-md: inset 0 1px 0 var(--edge-highlight), 0 16px 40px -24px rgba(0, 0, 0, 0.9);
   --shadow-lg: inset 0 1px 0 var(--edge-highlight), 0 24px 60px -24px rgba(0, 0, 0, 0.95);
   --scrim: rgba(0, 0, 0, 0.6);
+  --hairline: rgba(255, 255, 255, 0.07);
+  --hairline-strong: rgba(255, 255, 255, 0.11);
+  --fill-1: rgba(255, 255, 255, 0.025);
+  --fill-2: rgba(255, 255, 255, 0.05);
+  --fill-3: rgba(255, 255, 255, 0.085);
+  --panel-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), 0 8px 24px -12px rgba(0, 0, 0, 0.6);
+  --button-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  --glow: radial-gradient(70% 45% at 50% -10%, rgba(255, 255, 255, 0.07), transparent 70%);
   color-scheme: dark;
+}
+
+/*
+ * The editor column (code, its tabs, tests and terminal) is plain neutral dark
+ * in the dark theme, with no slate tint, so code reads like a familiar editor.
+ * Mirrored in editorSurfaces in tokens.ts for Monaco and the terminal.
+ */
+:root[data-theme="dark"] .center {
+  --surface: #111214;
+  --sunken: #0E0F11;
+  --band: #1A1B1E;
+  --line: #1F2023;
+  --line-soft: #18191B;
+  --line-strong: #2C2E33;
+  --selection: #2B2E34;
+  --lineno: #7D828B;
+  --current-line: #16171A;
 }
 
 :root {
@@ -146,12 +190,12 @@
   --space-6: 24px;
   --space-8: 32px;
 
-  /* ---- radius: squarer than a consumer app, like a printed form ---- */
+  /* ---- radius: soft, like Linear; panels 12px, controls 8px ---- */
   --rounded-xs: 3px;     /* chips, score segments */
-  --rounded-sm: 5px;     /* inline tags */
-  --rounded-md: 6px;     /* buttons, inputs */
-  --rounded-lg: 10px;    /* cards */
-  --rounded-xl: 14px;    /* product panels */
+  --rounded-sm: 6px;     /* inline tags, tree rows */
+  --rounded-md: 8px;     /* buttons, inputs, tabs */
+  --rounded-lg: 12px;    /* cards, panels */
+  --rounded-xl: 16px;    /* floating cards */
   --rounded-xxl: 20px;
   --rounded-pill: 9999px;
   /* older names, on the same scale */
@@ -166,11 +210,11 @@
   --elevation-2: var(--sunken);
   --elevation-2-border: var(--line-strong);
   --elevation-3: var(--band);
-  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--ink) 28%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
 
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 
   /* ---- the marker: a pencil band behind a few words that carry the point ---- */
-  --marker: color-mix(in srgb, var(--ink) 16%, transparent);
+  --marker: color-mix(in srgb, var(--hl) 18%, transparent);
   --hatch: repeating-linear-gradient(135deg, var(--line) 0 1px, transparent 1px 6px);
 }

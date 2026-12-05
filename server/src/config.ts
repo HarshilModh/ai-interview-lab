@@ -1,10 +1,39 @@
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseEnv } from "node:util";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 /** Repository root (server/src -> ../..). */
 export const ROOT = path.resolve(here, "..", "..");
+
+// A plain "name -> value" map of environment variables. Functions take one as a
+// parameter (instead of reading process.env directly) so tests can supply a made-up one.
+export type Env = Record<string, string | undefined>;
+
+/**
+ * Load a `.env` file into `env` without overriding variables that are already
+ * set. A missing file is not an error.
+ */
+export function loadDotEnv(file: string, env: Env = process.env): void {
+  if (!fs.existsSync(file)) return; // no .env file: nothing to load, not an error
+  // parseEnv (built into Node) turns "NAME=value" lines into an object and skips comments.
+  const parsed = parseEnv(fs.readFileSync(file, "utf8"));
+  for (const [k, v] of Object.entries(parsed)) {
+    // Only fill in names that aren't set yet, so something typed in the terminal
+    // (GEMINI_API_KEY=... npm run dev) always beats the .env file.
+    if (env[k] === undefined) env[k] = v;
+  }
+}
+
+// Runs once when the server starts: pull the repo's .env file into process.env.
+// Tests must not depend on the developer's own `.env`, except the live check.
+// (vitest sets VITEST, so under tests the file is skipped unless the live check asks for it.)
+if (!process.env.VITEST || process.env.ASSISTANT_LIVE_TEST === "1") {
+  loadDotEnv(path.join(ROOT, ".env"));
+}
 
 export const config = {
   host: "127.0.0.1",
@@ -20,3 +49,106 @@ export const config = {
   maxTerminalsPerAttempt: 3,
   testTimeoutMs: Number(process.env.TEST_TIMEOUT_MS ?? 120_000),
 };
+
+// Which of the two configured models to use. "strong" is the capable default;
+// "weak" is a cheaper, less capable model (a deliberate handicap for harder practice).
+export type Tier = "strong" | "weak";
+
+/**
+ * Fixed limits on the assistant; not configurable, so every attempt is bounded the same way.
+ * (The message budget and token cap, which can be changed in .env, are further down.)
+ */
+export const ASSISTANT_LIMITS = {
+  // One "turn" is one candidate prompt and the reply. The model may use tools several
+  // times within it; each trip to the model is a "step". This caps the steps per turn.
+  maxToolSteps: 8,
+  // How long one request to the model may take, and how long a whole turn may take.
+  modelCallTimeoutMs: 60_000,
+  turnTimeoutMs: 180_000,
+  // read_file returns at most this many characters of a file.
+  readChars: 40_000,
+  // search returns at most this many matching lines, each cut to this many characters.
+  searchMatches: 100,
+  searchLineChars: 300,
+  // Longest regular expression or glob pattern the model may send to search/list_files.
+  searchPatternChars: 200,
+  /** Files larger than this are skipped by search. */
+  walkFileBytes: 1024 * 1024,
+  /** Most files one search or listing looks at. */
+  walkFiles: 20_000,
+  /** A search runs in a worker and is stopped after this long, so no pattern can stall the server. */
+  searchTimeoutMs: 5_000,
+  // list_files returns at most this many paths.
+  listPaths: 300,
+  // Pasted text longer than this is not compared against earlier replies (logged as tooLargeToMatch).
+  pasteMatchChars: 50_000,
+  // The largest message budget a candidate may choose when starting an attempt
+  // (they may also choose no limit at all).
+  maxMessageBudget: 200,
+  // Longest prompt the candidate may send.
+  promptChars: 4_000,
+  /** Test output attached to a prompt is cut to this many characters (from the end). */
+  testOutputChars: 20_000,
+  // The most tokens (roughly, word pieces) the model may write in one reply.
+  maxOutputTokens: 8_000,
+};
+
+// The settings that CAN be changed, through .env. Built by readAssistantConfig() below.
+export interface AssistantConfig {
+  /** A key from the environment. A key saved from the settings screen is read separately. */
+  envGeminiApiKey?: string;
+  // The model name for each tier, e.g. { strong: "gemini-3.8-flash", weak: "gemini-3.5-flash-lite" }.
+  models: Record<Tier, string>;
+  // The tier new attempts use.
+  tier: Tier;
+  // How many prompts one attempt may send, and the approximate token limit per attempt.
+  messageBudget: number;
+  tokenCap: number;
+  // The model's context window in tokens (how much one request can hold). Display only.
+  contextWindow: number;
+  // Where a key saved from the settings screen lives (outside the repository).
+  credentialsFile: string;
+}
+
+// Reads a setting that must be a whole number of at least 1 (like 20 messages).
+// A missing value silently uses the default; a bad one (-5, "abc") warns and uses the default,
+// so a typo in .env can't turn a limit off or break the server.
+function positiveInt(value: string | undefined, fallback: number, name: string): number {
+  if (value === undefined || value.trim() === "") return fallback;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 1) {
+    console.warn(`[config] ${name}=${JSON.stringify(value)} is not a positive whole number; using ${fallback}`);
+    return fallback;
+  }
+  return n;
+}
+
+// Trims spaces, and turns an empty string into undefined, so "GEMINI_API_KEY=" in
+// .env means "not set" rather than "a key that is empty".
+function nonEmpty(value: string | undefined): string | undefined {
+  const v = value?.trim();
+  return v ? v : undefined;
+}
+
+/**
+ * Assistant settings from the environment, with defaults. Read on every use, so changes need no restart.
+ * Each line below is: take the .env value if there is one, otherwise use the default.
+ */
+export function readAssistantConfig(env: Env = process.env): AssistantConfig {
+  // Where user settings live on Linux/macOS: $XDG_CONFIG_HOME if set, otherwise ~/.config.
+  const configHome = nonEmpty(env.XDG_CONFIG_HOME) ?? path.join(os.homedir(), ".config");
+  return {
+    envGeminiApiKey: nonEmpty(env.GEMINI_API_KEY),
+    models: {
+      strong: nonEmpty(env.ASSISTANT_MODEL_STRONG) ?? "gemini-3.8-flash",
+      weak: nonEmpty(env.ASSISTANT_MODEL_WEAK) ?? "gemini-3.5-flash-lite",
+    },
+    // Anything other than the exact word "weak" (including typos) falls back to "strong".
+    tier: nonEmpty(env.ASSISTANT_TIER) === "weak" ? "weak" : "strong",
+    messageBudget: positiveInt(env.ASSISTANT_MESSAGE_BUDGET, 20, "ASSISTANT_MESSAGE_BUDGET"),
+    tokenCap: positiveInt(env.ASSISTANT_TOKEN_CAP, 500_000, "ASSISTANT_TOKEN_CAP"),
+    // Gemini's Flash models take about a million tokens per request.
+    contextWindow: positiveInt(env.ASSISTANT_CONTEXT_WINDOW, 1_048_576, "ASSISTANT_CONTEXT_WINDOW"),
+    credentialsFile: nonEmpty(env.REHEARSE_CREDENTIALS_FILE) ?? path.join(configHome, "rehearse", "credentials.json"),
+  };
+}

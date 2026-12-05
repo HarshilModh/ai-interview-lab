@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, ApiError, type Attempt, type Health, type Report as ReportData, type RunResult, type TreeNode } from "./api";
+import { api, ApiError, PASTE_MATCH_CHARS, type AssistantStart, type AssistantView, type Attempt, type Health, type Report as ReportData, type RunResult, type TreeNode } from "./api";
+import { AssistantSettings } from "./components/AssistantSettings";
 import { BlockingNotice } from "./components/BlockingNotice";
 import { BottomPanel } from "./components/BottomPanel";
 import { ChallengePicker } from "./components/ChallengePicker";
+import { ChatPanel } from "./components/ChatPanel";
+import { layoutStyle, Splitter, useLayout } from "./components/Splitter";
 import { EditorTabs, type Buffer } from "./components/EditorTabs";
 import { ExplainStep } from "./components/ExplainStep";
 import { FileTree } from "./components/FileTree";
@@ -11,6 +14,21 @@ import { TaskPanel } from "./components/TaskPanel";
 import { TopBar } from "./components/TopBar";
 import { monaco } from "./monaco";
 import { useTheme } from "./theme/theme";
+
+/**
+ * Report a paste for the session log. The server matches the text against the assistant's
+ * code blocks and logs only the result, never the text. A paste longer than the matching
+ * limit is cut one character past it: enough for the server to see it is too large to
+ * match, without uploading all of it. The sizes are always of the whole paste.
+ */
+function reportPaste(attemptId: string, path: string, text: string) {
+  api.reportEvent(attemptId, "paste", {
+    path,
+    chars: text.length,
+    lines: text.split("\n").length,
+    text: text.slice(0, PASTE_MATCH_CHARS + 1),
+  });
+}
 
 const attemptIdFromHash = () => /^#\/attempt\/([a-z0-9]+)$/.exec(window.location.hash)?.[1] ?? null;
 
@@ -23,6 +41,8 @@ function setModelValue(attemptId: string, path: string, value: string) {
 export function App() {
   const { theme, toggle: toggleTheme } = useTheme();
   const [health, setHealth] = useState<Health | null>(null);
+  // Whether the assistant is replying, for the dot on its tab.
+  const [chatStreaming, setChatStreaming] = useState(false);
   const [healthError, setHealthError] = useState<string | null>(null);
   const [attemptId, setAttemptId] = useState<string | null>(attemptIdFromHash);
   const [attempt, setAttempt] = useState<Attempt | null>(null);
@@ -43,6 +63,14 @@ export function App() {
   const [explainBusy, setExplainBusy] = useState(false);
   const [explainError, setExplainError] = useState<string | null>(null);
   const [showTestsSignal, setShowTestsSignal] = useState(0);
+  /** The assistant settings dialog, and a counter the picker watches to check the key again after a change. */
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  // The panel sizes the candidate dragged to (Splitter.tsx), remembered on this browser.
+  const { layout, set: setPanelSize } = useLayout();
+  const [settingsVersion, setSettingsVersion] = useState(0);
+  /** What is selected in the editor, for the chat (the text in a ref, the line count in state for the screen). */
+  const selectionRef = useRef("");
+  const [selectionLines, setSelectionLines] = useState(0);
   /** A save that was refused because the file changed on disk, waiting for the candidate's choice. */
   const [conflict, setConflict] = useState<{ path: string; message: string } | null>(null);
 
@@ -51,6 +79,35 @@ export function App() {
   buffersRef.current = buffers;
   const tabsRef = useRef(tabs);
   tabsRef.current = tabs;
+  const activePathRef = useRef(activePath);
+  activePathRef.current = activePath;
+
+  const onSelection = useCallback((text: string) => {
+    selectionRef.current = text;
+    setSelectionLines(text ? text.split("\n").length : 0);
+  }, []);
+
+  /** The chat's view of the assistant, kept on the attempt so the top bar and the chat agree. */
+  const setAssistantView = useCallback((view: AssistantView) => setAttempt((a) => (a ? { ...a, assistant: view } : a)), []);
+  const noteUsage = useCallback(
+    (u: { messagesLeft: number | null; tokensUsed?: number }) =>
+      setAttempt((a) => {
+        if (!a || !a.assistant.enabled) return a;
+        const tokensUsed = u.tokensUsed ?? a.assistant.tokensUsed;
+        return { ...a, assistant: { ...a.assistant, messagesLeft: u.messagesLeft, tokensUsed, capReached: tokensUsed >= a.assistant.tokenCap } };
+      }),
+    [],
+  );
+  /** What current-file mode sends with a prompt: the open file as it is in the editor (saved or not) and the selection. */
+  const chatContext = useCallback(() => {
+    const path = activePathRef.current;
+    return path ? { content: buffersRef.current[path]?.current ?? "", selection: selectionRef.current } : null;
+  }, []);
+
+  /** Change one file's buffer, if its tab is still open (it may close while a request is in flight). */
+  const patchBuffer = useCallback((path: string, patch: Partial<Buffer>) => {
+    setBuffers((all) => (all[path] ? { ...all, [path]: { ...all[path], ...patch } } : all));
+  }, []);
 
   // --- health: poll so the blocking notice appears and clears without a reload
   useEffect(() => {
@@ -90,6 +147,8 @@ export function App() {
     setReportError(null);
     setBrowsingFiles(false);
     setExplainError(null);
+    selectionRef.current = "";
+    setSelectionLines(0);
     if (!attemptId) return;
     let stale = false;
     Promise.all([api.attempt(attemptId), api.tree(attemptId)]).then(
@@ -212,19 +271,19 @@ export function App() {
         const disk = await api.readFile(attemptId, path);
         if (disk.version === b.version) continue;
         if (isDirty) {
-          setBuffers((all) => (all[path] ? { ...all, [path]: { ...all[path], changedOnDisk: true } } : all));
+          patchBuffer(path, { changedOnDisk: true });
         } else {
           setModelValue(attemptId, path, disk.content);
-          setBuffers((all) => (all[path] ? { ...all, [path]: { saved: disk.content, current: disk.content, version: disk.version } } : all));
+          patchBuffer(path, { saved: disk.content, current: disk.content, version: disk.version, changedOnDisk: false });
         }
       } catch (e) {
         if (e instanceof ApiError && e.status === 404) {
-          if (isDirty) setBuffers((all) => (all[path] ? { ...all, [path]: { ...all[path], changedOnDisk: true } } : all));
+          if (isDirty) patchBuffer(path, { changedOnDisk: true });
           else dropTab(path); // deleted on disk and nothing unsaved to lose
         }
       }
     }
-  }, [attemptId]);
+  }, [attemptId, patchBuffer]);
 
   // Refresh shortly after terminal commands (several can finish in a burst) and when the window regains focus.
   const refreshTimer = useRef<number | null>(null);
@@ -248,12 +307,12 @@ export function App() {
         const content = b.current;
         try {
           const { version } = await api.writeFile(attemptId, path, content, b.version, force);
-          setBuffers((all) => (all[path] ? { ...all, [path]: { ...all[path], saved: content, version, changedOnDisk: false } } : all));
+          patchBuffer(path, { saved: content, version, changedOnDisk: false });
           setNotice(null);
         } catch (e: any) {
           ok = false;
           if (e instanceof ApiError && e.conflict) {
-            setBuffers((all) => (all[path] ? { ...all, [path]: { ...all[path], changedOnDisk: true } } : all));
+            patchBuffer(path, { changedOnDisk: true });
             setConflict({ path, message: e.message });
           } else {
             setNotice(`Could not save ${path}: ${e.message}`);
@@ -262,7 +321,7 @@ export function App() {
       }
       return ok;
     },
-    [attemptId],
+    [attemptId, patchBuffer],
   );
 
   const resolveConflict = async (choice: "overwrite" | "reload" | "cancel") => {
@@ -276,7 +335,7 @@ export function App() {
     try {
       const disk = await api.readFile(attemptId, c.path);
       setModelValue(attemptId, c.path, disk.content);
-      setBuffers((all) => (all[c.path] ? { ...all, [c.path]: { saved: disk.content, current: disk.content, version: disk.version } } : all));
+      patchBuffer(c.path, { saved: disk.content, current: disk.content, version: disk.version, changedOnDisk: false });
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) dropTab(c.path);
       else setNotice(`Could not reload ${c.path}.`);
@@ -389,17 +448,31 @@ export function App() {
     }
   };
 
-  const startAttempt = async (challengeId: string) => {
-    const a = await api.startAttempt(challengeId);
+  const startAttempt = async (challengeId: string, assistant: AssistantStart) => {
+    const a = await api.startAttempt(challengeId, assistant);
     window.location.hash = `#/attempt/${a.id}`;
   };
 
   const blocked = !engineUp && (health !== null || healthError !== null);
 
+  // The settings dialog is reachable from the picker and from the top bar, so it is made once here.
+  const settingsDialog = settingsOpen && (
+    <AssistantSettings onClose={() => setSettingsOpen(false)} onChanged={() => setSettingsVersion((n) => n + 1)} />
+  );
+
   if (!attemptId) {
     return (
       <>
-        <ChallengePicker disabled={!engineUp} theme={theme} onToggleTheme={toggleTheme} onStart={startAttempt} />
+        <ChallengePicker
+          disabled={!engineUp}
+          ready={health === null && healthError === null ? null : engineUp}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          onStart={startAttempt}
+          settingsVersion={settingsVersion}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
+        {settingsDialog}
         {blocked && <BlockingNotice health={health} error={healthError} />}
       </>
     );
@@ -433,6 +506,7 @@ export function App() {
         onRun={runTests}
         onFinish={() => setConfirmEnd(true)}
         onBack={() => (window.location.hash = "")}
+        onOpenSettings={() => setSettingsOpen(true)}
       />
       {ended && browsingFiles && (
         <div className="ended-banner">
@@ -474,7 +548,7 @@ export function App() {
           </div>
         )
       ) : (
-      <div className="workarea">
+      <div className="workarea" style={layoutStyle(layout)}>
         <FileTree
           tree={tree}
           activePath={activePath}
@@ -484,6 +558,8 @@ export function App() {
           onCreate={createFile}
           onRefresh={() => void refreshFromDisk()}
         />
+        {/* The draggable lines between panels: each resizes the panel on one side of it. */}
+        <Splitter panel="tree" label="Resize the file tree" side="before" axis="x" value={layout.tree} onChange={(px) => setPanelSize("tree", px)} />
         <div className="center">
           <EditorTabs
             attemptId={attempt.id}
@@ -493,11 +569,13 @@ export function App() {
             readOnly={frozen}
             onSelect={setActivePath}
             onClose={closeTab}
-            onChange={(path, value) => setBuffers((b) => (b[path] ? { ...b, [path]: { ...b[path], current: value } } : b))}
+            onChange={(path, value) => patchBuffer(path, { current: value })}
             onSave={saveActive}
-            onPaste={(path, chars, lines) => api.reportEvent(attempt.id, "paste", { path, chars, lines })}
+            onPaste={(path, text) => reportPaste(attempt.id, path, text)}
+            onSelection={onSelection}
             theme={theme}
           />
+          <Splitter panel="bottom" label="Resize the tests and terminal panel" side="after" axis="y" value={layout.bottom} onChange={(px) => setPanelSize("bottom", px)} />
           <BottomPanel
             attemptId={attempt.id}
             ended={frozen}
@@ -510,6 +588,7 @@ export function App() {
             theme={theme}
           />
         </div>
+        <Splitter panel="task" label="Resize the task panel" side="after" axis="x" value={layout.task} onChange={(px) => setPanelSize("task", px)} />
         {attempt.status === "finishing" ? (
           <ExplainStep
             attempt={attempt}
@@ -519,10 +598,32 @@ export function App() {
             onSkip={() => void explain({ skip: true })}
           />
         ) : (
-          <TaskPanel attempt={attempt} />
+          <TaskPanel
+            attempt={attempt}
+            assistantBusy={chatStreaming}
+            assistant={attempt.assistant.enabled && (
+          // key: a different attempt starts a fresh chat. It stays mounted on other tabs, so a streaming reply keeps going.
+          <ChatPanel
+            embedded
+            onStreamingChange={setChatStreaming}
+            key={attempt.id}
+            attemptId={attempt.id}
+            active={attempt.status === "active"}
+            assistant={attempt.assistant}
+            openPath={activePath}
+            selectionLines={selectionLines}
+            hasTestOutput={result !== null || output !== ""}
+            getContext={chatContext}
+            onView={setAssistantView}
+            onUsage={noteUsage}
+            onOpenSettings={() => setSettingsOpen(true)}
+          />
+            )}
+          />
         )}
       </div>
       )}
+      {settingsDialog}
       {conflict && (
         <div className="blocking" role="dialog" aria-label="File changed on disk">
           <div className="blocking-card">

@@ -43,3 +43,34 @@ The URLs above, retrieved 2026-11-11. The vendor pages contain marketing claims 
 - Section 2 ("What makes it worth using"): add a line that two direct competitors exist, and that the differentiators to protect are repo realism and stack coverage, the fallible assistant with a reveal, published rule-based scoring and replay, and the open-source local mode.
 - Section 12 (hosted phase): pricing should be set after trying NeetCode's and MockIF's plans, since both are candidate-priced.
 - Section 13, item 4: resolved as above, with one follow-up that needs a person: start a session on NeetCode's beta and on MockIF's free credits, and write down what the assistant can see and whether it ever gives a wrong answer. Account sign-up is left to the user.
+
+## Update, 2026-12-02
+
+Four more products, found while planning the assistant. Chai Prep and ChaiLabs come from their own pages, read on 2026-12-02. Educative and Hello Interview come from search-result summaries only (*secondary*); their pages were not read. Nobody's product was used hands-on.
+
+| Platform | Who pays | Can a candidate practise with an AI assistant? | Task format | Assistant | Feedback | Source |
+|---|---|---|---|---|---|---|
+| **Chai Prep, AI Interviews** (ChaiCode) | Candidates: ₹99 for one interview or review, 5 for ₹399, credits valid 30 days, no subscription. A portal for colleges and companies is sold separately, price not stated | Yes; the assistant is what is being assessed | AI coding round, 45 to 55 minutes in four timed phases (Read 10, Fix 10, Extend 15, Make it fast 15). A small existing codebase with planted defects, hidden tests and a performance test. 51 problems; Python, TypeScript or Java. Also code review (120 pull requests, graded at a chosen level), low-level design and system design rounds with an AI interviewer that pushes back. One clock per session; closing the tab does not stop it | No tools; sees only the open file. Model, limits and fallibility: not stated | Graded on approach, control over the assistant and whether the code was run, plus hidden tests. Prompts naming the class and approach score well; pasting the problem and taking the output scores badly even when tests pass. Each problem has a written rubric applied by an "AI grader"; the rubric text is not published. The debrief quotes the candidate's prompts and lists three things to practise; it is "not a score out of ten". Where code runs is unclear: one page says everything runs in the browser, the other says sessions run "a real sandbox" | [dsa.chaicode.com/interview](https://dsa.chaicode.com/interview), [dsa.chaicode.com](https://dsa.chaicode.com/) |
+| **ChaiLabs** (ChaiCode) | Candidates; first 2 chapters of every lab free with a Google or GitHub sign-in, paid plan prices not stated | Yes, as a tutor | Learning labs, not an interview round: 81 labs across many languages, a browser editor and terminal, and a container per lab with the language, database and tools installed. An "Interview bug cases" section asks you to reproduce a bug, fix it, add a test and explain it | An AI tutor in the editor that explains rather than handing over answers. Repo access and fallibility: not stated | Tests per task on Check; points; Hard mode keeps solutions locked; a certificate per finished lab | [chaicode.com/products/chailabs](https://chaicode.com/products/chailabs), [labs.chaicode.com](https://labs.chaicode.com/) |
+| **Educative, AI-assisted coding** | Not read | Yes (*secondary*) | Practice for an AI-assisted coding round, in stages (*secondary*) | Can be switched on or off by stage (*secondary*) | Scoring per stage (*secondary*) | [educative.io/ai-assisted-coding](https://www.educative.io/ai-assisted-coding) |
+| **Hello Interview, AI coding** | Not read | Yes (*secondary*) | An in-browser sandbox, or your own editor and AI tools (*secondary*) | Your own tools in the open-ended mode (*secondary*) | You upload your code and AI chat afterwards and get a hire or no-hire rating with feedback (*secondary*) | [hellointerview.com](https://www.hellointerview.com/learn/ai-coding/overview/how-to-prepare) |
+
+### Gap statement, revised
+
+Chai Prep is the closest competitor so far (row one). It already sells what milestone 4 plans: a repo-based round with planted defects and hidden tests, the assistant allowed and graded on how the candidate steers it, and a debrief that quotes the candidate's prompts. It has far more content than Rehearse (51 problems against one) and a candidate price of ₹99 per round. ChaiLabs shows that a browser editor, a terminal and a container per session are now ordinary for a large education brand (row two).
+
+Of the differentiators in `PLAN.md` section 2, these remain unstated by any of the six products:
+
+- **Repeatable, published rules.** Chai Prep uses an AI grader over an unpublished rubric. The same Rehearse session always gets the same scorecard, and each score shows its rule and evidence.
+- **A full-repo assistant with tools, and a fallible assistant with a reveal.** Chai Prep's assistant is current-file only, and none of the pages mention planted wrong answers.
+- **Tamper-proof scoring** stated as a property: protected tests restored from a baseline, a fresh sandbox per scored run, answers never reachable.
+- **Local, open source and bring your own key.**
+- **Session replay.**
+
+"Multi-file repos with a real test suite" is no longer a differentiator on its own: Chai Prep states a codebase with planted defects and hidden tests, though not its size or a terminal.
+
+Ideas worth taking from Chai Prep: the four timed phases (Read, Fix, Extend, Make it fast) as a template shape for staged rounds, and quoting the candidate's own prompts in the narrative (milestone 7).
+
+### Decision
+
+**Changed.** The positioning narrows to rules, confinement and openness: published repeatable scoring, a full-repo and fallible assistant, tamper-proof runs, and the local open-source mode. Hosted pricing for candidates in India is anchored by ₹99 per round. A hands-on check now matters more: one Chai Prep coding round (₹99) shows the real assistant, sandbox and debrief, and should come before the scoring rules for prompt quality and checking the AI are written. Purchase and sign-up are left to the user.

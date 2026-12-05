@@ -35,7 +35,130 @@ export interface Attempt {
   /** While finishing: the final run has not been recorded yet. */
   finalRunPending: boolean;
   running?: boolean;
+  /** The assistant in this attempt: off (with why, if it was asked for), or its settings and what is left. */
+  assistant: AssistantView;
 }
+
+// ---------------- THE ASSISTANT ----------------
+// These mirror the server's own types (server/src/assistant/*). No key ever appears in any of them.
+
+export type AssistantContext = "full-repo" | "current-file";
+export type Tier = "strong" | "weak";
+
+/** What the candidate chooses for the assistant before starting (attemptSettings.ts, AssistantRequest). */
+export interface AssistantStart {
+  enabled: boolean;
+  context: AssistantContext;
+  tier: Tier;
+  /** null: no message limit. */
+  messageBudget: number | null;
+}
+
+/** The assistant as the attempt view shows it (attemptSettings.ts, assistantView). */
+export type AssistantView =
+  | { enabled: false; offReason: string | null }
+  | {
+      enabled: true;
+      context: AssistantContext;
+      /** The tier chosen at the start; each prompt may use another (TurnRequest.tier). */
+      tier: Tier;
+      provider: string;
+      modelId: string;
+      /** Each tier's model for this attempt; a tier missing here can't be picked. */
+      models: Partial<Record<Tier, string>>;
+      /** The model's context window in tokens, null when unknown. */
+      contextWindow: number | null;
+      /** null: no message limit. */
+      messageBudget: number | null;
+      messagesLeft: number | null;
+      tokenCap: number;
+      tokensUsed: number;
+      capReached: boolean;
+      turnInProgress: boolean;
+    };
+
+/** The settings screen (keySettings.ts, settingsView). Says where the key comes from, never the key. */
+export interface AssistantSettings {
+  provider: string;
+  usable: boolean;
+  reason: string | null;
+  keySet: boolean;
+  keySource: "environment" | "settings-file" | null;
+  canChangeKey: boolean;
+  defaults: { messageBudget: number; maxMessageBudget: number; tokenCap: number; tier: Tier; models: Record<Tier, string> };
+}
+
+export interface CodeBlock {
+  index: number;
+  lang: string | null;
+  text: string;
+}
+export interface ToolActivity {
+  tool: string;
+  target: string;
+  ok: boolean;
+}
+
+/** One prompt and its reply, rebuilt by the server from the session log (conversation.ts). */
+export interface ConversationTurn {
+  promptSeq: number;
+  ts: string;
+  text: string;
+  context: string;
+  openFile: string | null;
+  selection: boolean;
+  testOutput: boolean;
+  /** Messages sent while the reply streamed. A delivered one sits after `atChar` characters of the reply. */
+  steers: { id: string; text: string; delivered: boolean; atChar: number | null; reason: string | null }[];
+  reply: {
+    replySeq: number;
+    text: string;
+    blocks: CodeBlock[];
+    toolCalls: ToolActivity[];
+    endReason: string;
+    note: string | null;
+    charged: boolean;
+    modelId: string;
+    /** The tier picked for that prompt; null on replies from before tiers could be switched. */
+    tier: Tier | null;
+    /** Input tokens of the reply's last model call: how full the context window was. */
+    contextTokens: number | null;
+  } | null;
+}
+
+/** What one turn sends: the prompt, the open file (and selection) and whether to attach test output. */
+export interface TurnRequest {
+  text: string;
+  file?: { path: string; content?: string; selection?: string };
+  attachTestOutput?: boolean;
+  /** The model tier for this prompt; the attempt's starting tier when absent. */
+  tier?: Tier;
+}
+
+/** The events of a streaming turn, in the order the server sends them (turn.ts, TurnEvent). */
+export type TurnEvent =
+  | { type: "start"; promptSeq: number }
+  | { type: "text"; delta: string }
+  | { type: "tool"; id: string; kind: string; target: string; ok: boolean }
+  | { type: "steer"; id: string; delivered: true; step: number }
+  | { type: "steer"; id: string; delivered: false; reason: string }
+  | {
+      type: "done";
+      replySeq: number | null;
+      endReason: string;
+      note: string | null;
+      usage: { inputTokens: number; outputTokens: number };
+      charged: boolean;
+      messagesLeft: number | null;
+      tokensUsed: number;
+      contextTokens: number | null;
+    }
+  | { type: "error"; replySeq: number | null; message: string; kind: string; charged: false; messagesLeft: number | null };
+
+/** The longest paste the server compares with replies (ASSISTANT_LIMITS.pasteMatchChars). */
+export const PASTE_MATCH_CHARS = 50_000;
+/** The longest prompt the server accepts (ASSISTANT_LIMITS.promptChars). */
+export const PROMPT_CHARS = 4_000;
 export interface ReportArea {
   key: string;
   label: string;
@@ -67,8 +190,24 @@ export interface Report {
   tickets: ReportTicket[];
   suggestions: { area: string; text: string }[];
   explanations: { status: "submitted" | "skipped" | "none"; answered: number };
+  /** Absent on reports written before the assistant existed: treat as no assistant. */
+  assistant?: ReportAssistant;
   notes: string[];
 }
+export type ReportAssistant =
+  | { enabled: false }
+  | {
+      enabled: true;
+      provider: string;
+      modelId: string;
+      tier: string;
+      context: AssistantContext;
+      messageBudget: number | null;
+      messagesUsed: number;
+      tokens: { input: number; output: number; total: number };
+      /** Absent on reports from before model switching. */
+      modelsUsed?: { modelId: string; replies: number }[];
+    };
 export const EXPLANATION_LIMIT = 600;
 export interface TreeNode {
   name: string;
@@ -108,6 +247,9 @@ export class ApiError extends Error {
   }
 }
 
+// Shown when fetch itself fails: the server is not running or not reachable.
+const SERVER_DOWN = "Cannot reach the server. Is `npm run dev` still running?";
+
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
@@ -117,7 +259,7 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
-    throw new ApiError(0, "Cannot reach the server. Is `npm run dev` still running?");
+    throw new ApiError(0, SERVER_DOWN);
   }
   const text = await res.text();
   let json: any = null;
@@ -135,7 +277,8 @@ const file = (id: string, path: string) => `/api/attempts/${id}/file?path=${enco
 export const api = {
   health: () => request<Health>("GET", "/api/health"),
   challenges: () => request<{ challenges: ChallengeInfo[] }>("GET", "/api/challenges").then((r) => r.challenges),
-  startAttempt: (challengeId: string) => request<Attempt>("POST", "/api/attempts", { challengeId }),
+  startAttempt: (challengeId: string, assistant?: AssistantStart) =>
+    request<Attempt>("POST", "/api/attempts", { challengeId, assistant }),
   attempt: (id: string) => request<Attempt>("GET", `/api/attempts/${id}`),
   /** Abandon: ends the attempt at once, with no final run or explain step. */
   abandonAttempt: (id: string) => request<Attempt>("DELETE", `/api/attempts/${id}`),
@@ -167,24 +310,35 @@ export const api = {
   runTests: (id: string, onOutput: (chunk: string) => void) => streamRun(`/api/attempts/${id}/test-runs`, onOutput),
   /** Finish: freezes the attempt and streams the final run like any other run. */
   finish: (id: string, onOutput: (chunk: string) => void) => streamRun(`/api/attempts/${id}/finish`, onOutput),
+
+  // ---------------- the assistant ----------------
+  assistantSettings: () => request<AssistantSettings>("GET", "/api/assistant/settings"),
+  /** Save a Gemini key on the server. The response says a key is set; it never contains the key. */
+  saveGeminiKey: (key: string) => request<AssistantSettings>("PUT", "/api/assistant/settings/gemini-key", { key }),
+  removeGeminiKey: () => request<AssistantSettings>("DELETE", "/api/assistant/settings/gemini-key"),
+  conversation: (id: string) =>
+    request<{ turns: ConversationTurn[]; assistant: AssistantView }>("GET", `/api/attempts/${id}/assistant/conversation`),
+  /**
+   * Send one prompt. Refusals (no messages left, a turn already running...) throw an ApiError
+   * before anything streams; after that every event goes to onEvent, ending with `done` or `error`.
+   */
+  turn: (id: string, body: TurnRequest, onEvent: (e: TurnEvent) => void) =>
+    streamTurn(`/api/attempts/${id}/assistant/turns`, body, onEvent),
+  /** Add a message to the running reply. Its outcome arrives later as a `steer` event on the turn. */
+  steer: (id: string, text: string) =>
+    request<{ id: string }>("POST", `/api/attempts/${id}/assistant/turns/current/steer`, { text }),
+  /** End the running reply now; the turn's stream then ends with `done` and the reason "stopped". */
+  stopTurn: (id: string) => request<{ stopping: true }>("POST", `/api/attempts/${id}/assistant/turns/current/stop`),
 };
 
-async function streamRun(url: string, onOutput: (chunk: string) => void): Promise<RunResult> {
-  let res: Response;
-  try {
-    res = await fetch(url, { method: "POST" });
-  } catch {
-    throw new ApiError(0, "Cannot reach the server. Is `npm run dev` still running?");
-  }
-  if (!res.ok || !res.body) {
-    const j = await res.json().catch(() => null);
-    throw new ApiError(res.status, j?.error ?? `The test run could not start (${res.status}).`);
-  }
-  const reader = res.body.getReader();
+/**
+ * Read a server-sent event stream: "event: name\ndata: {json}\n\n" blocks. Calls onBlock
+ * with each block's name and parsed data. Shared by test runs and assistant turns.
+ */
+async function readSse(res: Response, onBlock: (event: string, data: any) => void): Promise<void> {
+  const reader = res.body!.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
-  let result: RunResult | null = null;
-  let error: string | null = null;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -195,13 +349,49 @@ async function streamRun(url: string, onOutput: (chunk: string) => void): Promis
       buffer = buffer.slice(sep + 2);
       const event = /^event: (.*)$/m.exec(block)?.[1];
       const data = /^data: (.*)$/m.exec(block)?.[1];
-      if (!event || !data) continue;
-      const payload = JSON.parse(data);
-      if (event === "output") onOutput(payload.chunk);
-      else if (event === "result") result = payload;
-      else if (event === "error") error = payload.message;
+      if (event && data) onBlock(event, JSON.parse(data));
     }
   }
+}
+
+async function streamTurn(url: string, body: TurnRequest, onEvent: (e: TurnEvent) => void): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  } catch {
+    throw new ApiError(0, SERVER_DOWN);
+  }
+  // A refusal is plain JSON with an error message, sent before the stream opens.
+  if (!res.ok || !res.body) {
+    const j = await res.json().catch(() => null);
+    throw new ApiError(res.status, j?.error ?? `The assistant could not answer (${res.status}).`);
+  }
+  try {
+    await readSse(res, (type, data) => onEvent({ type, ...data } as TurnEvent));
+  } catch {
+    // The connection dropped mid-reply (server stopped). Whatever was logged comes back with the conversation.
+    throw new ApiError(0, SERVER_DOWN);
+  }
+}
+
+async function streamRun(url: string, onOutput: (chunk: string) => void): Promise<RunResult> {
+  let res: Response;
+  try {
+    res = await fetch(url, { method: "POST" });
+  } catch {
+    throw new ApiError(0, SERVER_DOWN);
+  }
+  if (!res.ok || !res.body) {
+    const j = await res.json().catch(() => null);
+    throw new ApiError(res.status, j?.error ?? `The test run could not start (${res.status}).`);
+  }
+  let result: RunResult | null = null;
+  let error: string | null = null;
+  await readSse(res, (event, payload) => {
+    if (event === "output") onOutput(payload.chunk);
+    else if (event === "result") result = payload;
+    else if (event === "error") error = payload.message;
+  });
   if (error) throw new ApiError(500, error);
   if (!result) throw new ApiError(500, "The test run ended without a result.");
   return result;

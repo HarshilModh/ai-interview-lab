@@ -9,7 +9,7 @@ import { createApp } from "../src/app.js";
 import type { Deps } from "../src/attempts.js";
 import { FsStore } from "../src/store/FsStore.js";
 import { attachTerminals, type Terminals } from "../src/terminal.js";
-import { dockerReady, testSandbox } from "./helpers.js";
+import { dockerReady, noAssistant, testSandbox } from "./helpers.js";
 
 interface Term {
   ws: WebSocket;
@@ -27,7 +27,7 @@ describe.skipIf(!dockerReady)("terminal (needs Docker)", () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "lab-term-")));
   const sandbox = testSandbox();
   const store = new FsStore(root);
-  const deps: Deps = { sandbox, store, testTimeoutMs: 8000 };
+  const deps: Deps = { sandbox, store, assistant: noAssistant(), testTimeoutMs: 8000 };
   let server: http.Server;
   let terminals: Terminals;
   let base: string;
@@ -267,7 +267,7 @@ describe.skipIf(!dockerReady)("terminal (needs Docker)", () => {
     fs.rmSync(path.join(dir, "meta"), { recursive: true, force: true });
     fs.rmSync(path.join(dir, "baseline"), { recursive: true, force: true });
     fs.mkdirSync(path.join(dir, "out"));
-    const fresh: Deps = { sandbox, store: new FsStore(root) };
+    const fresh: Deps = { sandbox, store: new FsStore(root), assistant: noAssistant() };
     const srv = createApp(fresh).listen(0, "127.0.0.1");
     await new Promise((r) => srv.once("listening", r));
     try {

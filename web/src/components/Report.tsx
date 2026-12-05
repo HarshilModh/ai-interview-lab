@@ -54,7 +54,6 @@ function AreaRow({ area, index }: { area: ReportArea; index: number }) {
 
 /** The report of an ended attempt: score, band, areas with their rule and evidence, tickets and suggestions. */
 export function Report({ report, onFiles, onBack }: Props) {
-  const score = report.finalScore ? `${report.finalScore.passed} of ${report.finalScore.total}` : "no scored run";
   return (
     <main className="report" aria-label="Report">
       <div className="report-inner">
@@ -111,6 +110,46 @@ export function Report({ report, onFiles, onBack }: Props) {
             </tbody>
           </table>
           <p className="muted small-print">Scores come from fixed rules over your session (rules version {report.rulesVersion}); the same session always gives the same scores.</p>
+        </section>
+
+        <section aria-labelledby="assistant-h">
+          <h3 id="assistant-h">Assistant</h3>
+          {report.assistant?.enabled ? (
+            <dl className="assist-facts">
+              <dt>Provider</dt>
+              <dd>{report.assistant.provider}</dd>
+              <dt>Model</dt>
+              <dd>
+                <code>{report.assistant.modelId}</code> ({report.assistant.tier} tier)
+              </dd>
+              {(report.assistant.modelsUsed ?? []).length > 1 && (
+                // The candidate switched model during the attempt: which model gave how many replies.
+                <>
+                  <dt>Models used</dt>
+                  <dd>
+                    {report.assistant.modelsUsed!.map((m, i) => (
+                      <span key={m.modelId}>
+                        {i > 0 && ", "}
+                        <code>{m.modelId}</code> ({m.replies} {m.replies === 1 ? "reply" : "replies"})
+                      </span>
+                    ))}
+                  </dd>
+                </>
+              )}
+              <dt>Context</dt>
+              <dd>{report.assistant.context === "current-file" ? "Current file only" : "Full repository"}</dd>
+              <dt>Messages used</dt>
+              <dd>
+                {report.assistant.messageBudget === null ? `${report.assistant.messagesUsed} (no limit)` : `${report.assistant.messagesUsed} of ${report.assistant.messageBudget}`}
+              </dd>
+              <dt>Tokens used</dt>
+              <dd>
+                {report.assistant.tokens.total.toLocaleString("en")} ({report.assistant.tokens.input.toLocaleString("en")} in, {report.assistant.tokens.output.toLocaleString("en")} out)
+              </dd>
+            </dl>
+          ) : (
+            <p className="muted">No assistant in this round.</p>
+          )}
         </section>
 
         <section aria-labelledby="tickets-h">

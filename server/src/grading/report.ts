@@ -1,4 +1,4 @@
-import type { LabEvent, Score } from "../store/Store.js";
+import type { AssistantContext, AssistantSettings, LabEvent, Score } from "../store/Store.js";
 import type { ChallengeFacts, DiffStats } from "./facts.js";
 import { buildScorecard, type Area, type Band, type Suggestion } from "./scorecard.js";
 import { computeSignals, type Signals } from "./signals.js";
@@ -16,6 +16,26 @@ export interface ReportTicket {
   explanation: string | null;
 }
 
+/**
+ * The assistant as it was in this round. Settings come from the attempt record (fixed at
+ * start); usage is recounted from the log, so generating the report twice gives the same
+ * numbers. Holds names and counts only, never a credential.
+ */
+export type ReportAssistant =
+  | { enabled: false }
+  | {
+      enabled: true;
+      provider: string;
+      modelId: string;
+      tier: string;
+      context: AssistantContext;
+      messageBudget: number | null; // null: no limit
+      messagesUsed: number;
+      tokens: { input: number; output: number; total: number };
+      /** Each model that answered and how many replies it gave, in order of first use. */
+      modelsUsed: { modelId: string; replies: number }[];
+    };
+
 export interface Report {
   rulesVersion: number;
   generatedAt: string;
@@ -32,18 +52,61 @@ export interface Report {
   tickets: ReportTicket[];
   suggestions: Suggestion[];
   explanations: { status: "submitted" | "skipped" | "none"; answered: number };
+  assistant: ReportAssistant;
   notes: string[];
 }
 
 export interface ReportInput {
   attemptId: string;
   challenge: { id: string; title: string };
-  record: { bugIds: string[]; bugTests: Record<string, string[]> | null; createdAt: string; lastScore: Score | null };
+  record: {
+    bugIds: string[];
+    bugTests: Record<string, string[]> | null;
+    createdAt: string;
+    lastScore: Score | null;
+    /** Absent on attempts made before the assistant existed: treated as no assistant. */
+    assistant?: AssistantSettings;
+  };
   facts: ChallengeFacts;
   events: LabEvent[];
   diff: DiffStats;
   outcome: "finished" | "abandoned";
   generatedAt: string;
+}
+
+/**
+ * The assistant section. Messages used are counted the way the server charged them:
+ * a reply event with `charged` (the candidate got reply text) costs one, and so does a
+ * steer event with `charged` (a delivered steer that reply text followed). Tokens are the
+ * sum of every reply's usage, over all its steps.
+ */
+function assistantSection(settings: AssistantSettings | undefined, events: LabEvent[]): ReportAssistant {
+  if (!settings?.enabled) return { enabled: false };
+  const d = (e: LabEvent) => e.data as any;
+  const replies = events.filter((e) => e.type === "reply");
+  const messagesUsed = events.filter((e) => (e.type === "reply" || e.type === "steer") && d(e).charged === true).length;
+  const input = replies.reduce((n, e) => n + (Number(d(e).usage?.inputTokens) || 0), 0);
+  const output = replies.reduce((n, e) => n + (Number(d(e).usage?.outputTokens) || 0), 0);
+  // The candidate can switch model during the attempt: count the replies each model gave.
+  const modelsUsed: { modelId: string; replies: number }[] = [];
+  for (const e of replies) {
+    const id = String(d(e).modelId ?? "");
+    if (!id) continue;
+    const m = modelsUsed.find((x) => x.modelId === id);
+    if (m) m.replies++;
+    else modelsUsed.push({ modelId: id, replies: 1 });
+  }
+  return {
+    enabled: true,
+    provider: settings.provider,
+    modelId: settings.modelId,
+    tier: settings.tier,
+    context: settings.context,
+    messageBudget: settings.messageBudget,
+    messagesUsed,
+    tokens: { input, output, total: input + output },
+    modelsUsed,
+  };
 }
 
 /** The report as a pure function of stored data. Everything except generatedAt is repeatable. */
@@ -53,10 +116,12 @@ export function buildReport(input: ReportInput): Report {
     { bugIds: record.bugIds, bugTests: record.bugTests, createdAt: record.createdAt },
     events, facts, input.diff,
   );
-  const card = buildScorecard(signals, record.lastScore);
+  const assistant = assistantSection(record.assistant, events);
+  const card = buildScorecard(signals, record.lastScore, assistant.enabled);
 
   const explain = [...events].reverse().find((e) => e.type === "explain-submit");
-  const answers: Record<string, string> = explain && !(explain.data as any).skipped ? ((explain.data as any).answers ?? {}) : {};
+  const explainSkipped = (explain?.data as any)?.skipped === true;
+  const answers: Record<string, string> = explain && !explainSkipped ? ((explain.data as any).answers ?? {}) : {};
   const answered = Object.values(answers).filter((a) => a.trim()).length;
 
   const tickets: ReportTicket[] = record.bugIds.map((id, i) => {
@@ -86,7 +151,7 @@ export function buildReport(input: ReportInput): Report {
   if (!signals.logComplete) notes.push("The session log starts partway through this attempt, so areas that need the early history are not scored.");
   if (!signals.fixedKnown) notes.push("The log holds no test results, so which tickets were fixed is not known. The final score is shown as recorded.");
   if (input.outcome === "finished" && !explain) notes.push("No explanations were given.");
-  else if (explain && (explain.data as any).skipped) notes.push("The explain step was skipped, so no explanations were given.");
+  else if (explainSkipped) notes.push("The explain step was skipped, so no explanations were given.");
 
   return {
     rulesVersion: card.rulesVersion,
@@ -102,7 +167,8 @@ export function buildReport(input: ReportInput): Report {
     signals,
     tickets,
     suggestions: card.suggestions,
-    explanations: { status: !explain ? "none" : (explain.data as any).skipped ? "skipped" : "submitted", answered },
+    explanations: { status: !explain ? "none" : explainSkipped ? "skipped" : "submitted", answered },
+    assistant,
     notes,
   };
 }
@@ -119,6 +185,23 @@ export function renderMarkdown(r: Report): string {
   out.push(`- Readiness: **${r.band}** (${r.bandRule})`);
   out.push(`- Rules version: ${r.rulesVersion}`, "");
   if (r.notes.length) out.push(...r.notes.map((n) => `> ${n}`), "");
+  // The assistant section. Older stored reports have no `assistant` field: shown as none.
+  const a = r.assistant ?? { enabled: false };
+  out.push("## Assistant", "");
+  if (!a.enabled) out.push("No assistant in this round.", "");
+  else {
+    out.push(
+      `- Provider: ${a.provider}`,
+      `- Model: ${a.modelId} (${a.tier} tier)`,
+      `- Context: ${a.context === "current-file" ? "current file only" : "full repository"}`,
+      ...((a.modelsUsed ?? []).length > 1
+        ? [`- Models used: ${a.modelsUsed.map((m) => `${m.modelId} (${m.replies} ${m.replies === 1 ? "reply" : "replies"})`).join(", ")}`]
+        : []),
+      `- Messages used: ${a.messageBudget === null ? `${a.messagesUsed} (no limit)` : `${a.messagesUsed} of ${a.messageBudget}`}`,
+      `- Tokens used: ${a.tokens.total.toLocaleString("en")} (${a.tokens.input.toLocaleString("en")} in, ${a.tokens.output.toLocaleString("en")} out)`,
+      "",
+    );
+  }
   out.push("## Scorecard", "", "| Area | Score | Rule | Evidence |", "|---|---|---|---|");
   for (const a of r.areas) {
     out.push(`| ${a.label} | ${a.score ?? "not scored"} | ${esc(a.score === null ? (a.reason ?? "") : a.rule)} | ${esc(a.evidence)} |`);

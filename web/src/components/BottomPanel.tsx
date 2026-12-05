@@ -18,7 +18,8 @@ interface Props {
   theme: ThemeName;
 }
 
-const MAX_TERMINALS = 2;
+// A candidate can open up to two terminals; these are their ids.
+const TERMINAL_IDS = [1, 2];
 
 export function BottomPanel(props: Props) {
   const { attemptId, ended, showTestsSignal, onTerminalCommand, theme } = props;
@@ -38,7 +39,7 @@ export function BottomPanel(props: Props) {
     setTerminals((t) => t.filter((x) => x !== id));
     setTab("tests");
   };
-  const nextId = [1, 2].find((n) => !terminals.includes(n));
+  const nextId = TERMINAL_IDS.find((n) => !terminals.includes(n)); // undefined once both are open
 
   return (
     <section className="bottom">
@@ -67,7 +68,7 @@ export function BottomPanel(props: Props) {
                 </button>
               </span>
             ))}
-            {terminals.length > 0 && terminals.length < MAX_TERMINALS && nextId && (
+            {terminals.length > 0 && nextId && (
               <button className="add" aria-label="Open another terminal" title="Open another terminal" onClick={() => openTerminal(nextId)}>
                 <PlusIcon />
               </button>

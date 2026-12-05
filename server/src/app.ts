@@ -2,11 +2,17 @@ import express, { type NextFunction, type Request, type Response } from "express
 import {
   logEvent, requireActive, requireAttempt, startAttempt, viewAttempt, workspaceDir, type Deps,
 } from "./attempts.js";
+import { assistantView } from "./assistant/attemptSettings.js";
+import { matchPaste, type CodeBlock } from "./assistant/codeBlocks.js";
+import { conversationFromEvents } from "./assistant/conversation.js";
+import { removeKey, saveKey, settingsView } from "./assistant/keySettings.js";
+import { runTurn, steerTurn, stopTurn } from "./assistant/turn.js";
 import { listChallenges, toPublic } from "./challenges.js";
+import { ASSISTANT_LIMITS } from "./config.js";
 import { HttpError } from "./errors.js";
 import { abandonAttempt, finishAttempt, reportFor, resumeFinalRun, submitExplanations } from "./finish.js";
 import { getHealth } from "./health.js";
-import { isRunning, runTests } from "./runner.js";
+import { isRunning, runTests, type RunEvent } from "./runner.js";
 import { readTree, readWorkspaceFile, resolveInside, writeWorkspaceFile } from "./workspace.js";
 
 type Handler = (req: Request, res: Response) => Promise<unknown>;
@@ -46,6 +52,21 @@ function sseWriter(res: Response) {
   };
 }
 
+/**
+ * Stream a test run (or the final run) as server-sent events: `output` chunks, then one `result`.
+ * An error before the first event is thrown (a normal JSON error); after it, it becomes an `error` event.
+ */
+async function streamRun(res: Response, failMessage: string, run: (emit: (e: RunEvent) => void) => Promise<unknown>) {
+  const { send, opened } = sseWriter(res);
+  try {
+    await run((e) => (e.type === "output" ? send("output", { chunk: e.chunk }) : send("result", e)));
+  } catch (e) {
+    if (!opened()) throw e;
+    send("error", { message: e instanceof HttpError ? e.message : failMessage });
+  }
+  res.end();
+}
+
 export const LOCAL_HOSTS = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/;
 
 export function createApp(deps: Deps) {
@@ -72,7 +93,7 @@ export function createApp(deps: Deps) {
   }));
 
   app.post("/api/attempts", wrap(async (req, res) => {
-    const rec = await startAttempt(deps, req.body?.challengeId);
+    const rec = await startAttempt(deps, req.body?.challengeId, req.body?.assistant);
     const { challenge } = await requireAttempt(deps.store, rec.id);
     res.status(201).json(await viewAttempt(deps, rec, challenge));
   }));
@@ -94,17 +115,7 @@ export function createApp(deps: Deps) {
   // Finish: server-sent events for the final run, like test-runs.
   app.post("/api/attempts/:id/finish", wrap(async (req, res) => {
     const { rec, challenge } = await requireAttempt(deps.store, req.params.id);
-    const { send, opened } = sseWriter(res);
-    try {
-      await finishAttempt(deps, rec, challenge, (e) => {
-        if (e.type === "output") send("output", { chunk: e.chunk });
-        else send("result", e);
-      });
-    } catch (e) {
-      if (!opened()) throw e;
-      send("error", { message: e instanceof HttpError ? e.message : "the final test run failed unexpectedly" });
-    }
-    res.end();
+    await streamRun(res, "the final test run failed unexpectedly", (emit) => finishAttempt(deps, rec, challenge, emit));
   }));
 
   app.post("/api/attempts/:id/explanations", wrap(async (req, res) => {
@@ -168,6 +179,20 @@ export function createApp(deps: Deps) {
     if (type === "paste") {
       data.chars = count(d.chars);
       data.lines = count(d.lines);
+      // PASTE MATCHING. When the browser sends the pasted text, compare it with the code
+      // blocks of this attempt's earlier replies and log which one it came from (if any).
+      // The text itself is only used here: it is never written to the log.
+      if (typeof d.text === "string") {
+        if (d.text.length > ASSISTANT_LIMITS.pasteMatchChars) {
+          data.tooLargeToMatch = true; // too big to compare; the size above is still logged
+        } else {
+          // Each reply event stored its fenced blocks when it ended; its seq names the reply.
+          const replies = (await deps.store.readEvents(rec.id))
+            .filter((e) => e.type === "reply" && Array.isArray(e.data.blocks))
+            .map((e) => ({ replySeq: e.seq, blocks: e.data.blocks as CodeBlock[] }));
+          data.match = matchPaste(d.text, replies); // { replySeq, block, kind } or null
+        }
+      }
     }
     await logEvent(deps.store, rec.id, type, data);
     res.status(202).json({ ok: true });
@@ -178,17 +203,61 @@ export function createApp(deps: Deps) {
     const { rec, challenge } = await requireAttempt(deps.store, req.params.id);
     requireActive(rec);
     if (isRunning(rec.id)) throw new HttpError(409, "a test run is already in progress");
+    await streamRun(res, "the test run failed unexpectedly", (emit) => runTests(deps, rec, challenge, emit));
+  }));
+
+  // ---------------- THE ASSISTANT ----------------
+
+  // One turn: the candidate's prompt in, the reply out as server-sent events
+  // (`start`, `text`, `tool`, `steer`, then `done` or `error`). Checks fail as plain JSON.
+  app.post("/api/attempts/:id/assistant/turns", wrap(async (req, res) => {
+    const { rec } = await requireAttempt(deps.store, req.params.id);
     const { send, opened } = sseWriter(res);
+    // Fires if the browser goes away before the reply is finished, which stops the model.
+    const gone = new AbortController();
+    res.on("close", () => {
+      if (!res.writableEnded) gone.abort();
+    });
     try {
-      await runTests(deps, rec, challenge, (e) => {
-        if (e.type === "output") send("output", { chunk: e.chunk });
-        else send("result", e);
-      });
+      await runTurn(deps, rec, req.body, ({ type, ...data }) => {
+        if (!res.destroyed) send(type, data);
+      }, gone.signal);
     } catch (e) {
-      if (!opened()) throw e;
-      send("error", { message: e instanceof HttpError ? e.message : "the test run failed unexpectedly" });
+      if (!opened()) throw e; // before the stream: a normal JSON error
+      if (!res.destroyed) {
+        send("error", { message: e instanceof HttpError ? e.message : "the assistant failed unexpectedly", kind: "other", charged: false });
+      }
     }
-    res.end();
+    if (!res.destroyed) res.end();
+  }));
+
+  // While a reply streams: add a steering message to it (its outcome arrives on the
+  // turn's own stream as a `steer` event), or stop it. 202: accepted, not yet done.
+  app.post("/api/attempts/:id/assistant/turns/current/steer", wrap(async (req, res) => {
+    const { rec } = await requireAttempt(deps.store, req.params.id);
+    res.status(202).json(steerTurn(rec, req.body));
+  }));
+  app.post("/api/attempts/:id/assistant/turns/current/stop", wrap(async (req, res) => {
+    const { rec } = await requireAttempt(deps.store, req.params.id);
+    stopTurn(rec);
+    res.status(202).json({ stopping: true });
+  }));
+
+  // The conversation so far, rebuilt from the session log (after a reload or a restart).
+  app.get("/api/attempts/:id/assistant/conversation", wrap(async (req, res) => {
+    const { rec } = await requireAttempt(deps.store, req.params.id);
+    res.json({ turns: conversationFromEvents(await deps.store.readEvents(rec.id)), assistant: assistantView(rec) });
+  }));
+
+  // The settings screen. No response ever contains the key.
+  app.get("/api/assistant/settings", wrap(async (_req, res) => {
+    res.json(settingsView(deps.assistant));
+  }));
+  app.put("/api/assistant/settings/gemini-key", wrap(async (req, res) => {
+    res.json(saveKey(deps.assistant, req.body));
+  }));
+  app.delete("/api/assistant/settings/gemini-key", wrap(async (_req, res) => {
+    res.json(removeKey(deps.assistant));
   }));
 
   app.use("/api", (_req, res) => {

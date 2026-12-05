@@ -1,3 +1,5 @@
+import type { Tier } from "../config.js";
+
 export interface Score {
   /** Target tests (those broken by the attempt's bugs) that now pass. */
   passed: number;
@@ -21,6 +23,49 @@ export interface AttemptRecord {
   bugTests?: Record<string, string[]>;
   /** How the attempt ended. Set when it ends. */
   outcome?: "finished" | "abandoned";
+  /**
+   * The assistant settings, fixed when the attempt started. Absent on attempts made
+   * before the assistant existed, which are treated as "assistant off".
+   */
+  assistant?: AssistantSettings;
+  /** Running totals for the limits and the status view. Only set when the assistant is on. */
+  assistantUsage?: AssistantUsage;
+}
+
+/**
+ * "full-repo": the assistant can read the whole workspace through its three tools.
+ * "current-file": no tools; each prompt carries only the file open in the editor.
+ */
+export type AssistantContext = "full-repo" | "current-file";
+
+/**
+ * Either ON, with everything copied from the configuration at the moment the attempt
+ * started (so changing .env later never changes a running attempt), or OFF, with the
+ * reason when the candidate asked for it but no provider could be used.
+ */
+export type AssistantSettings =
+  | {
+      enabled: true;
+      context: AssistantContext;
+      messageBudget: number | null; // prompts this attempt may send; null means no limit
+      tokenCap: number; // approximate token limit for the whole attempt
+      tier: Tier; // the tier chosen at the start: "strong" or "weak"
+      provider: "gemini" | "fake";
+      modelId: string; // e.g. "gemini-3.8-flash": the starting tier's model
+      // Both tiers' models, recorded at the start so the candidate can switch tier during
+      // the attempt without .env edits changing which model answers. Absent on attempts
+      // started before switching existed: those can only use `modelId`.
+      models?: Record<Tier, string>;
+      // The size of the model's context window in tokens, for the "context used" meter.
+      contextWindow?: number;
+    }
+  | { enabled: false; offReason?: string };
+
+/** What the assistant has used so far in one attempt. */
+export interface AssistantUsage {
+  messagesUsed: number; // prompts that got reply text (failed turns are not counted)
+  inputTokens: number; // tokens read by the model, summed over every step of every turn
+  outputTokens: number; // tokens written by the model
 }
 
 /** One entry in an attempt's session log. */

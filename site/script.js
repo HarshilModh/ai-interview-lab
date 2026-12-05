@@ -95,7 +95,7 @@
   if (scrub && stage && strip) {
     var PHASES = [0, 41, 730, 1608, 2462]; // start, first run, T5 fixed, T2 fixed, Finish
     var SCORES = ["0 / 6", "0 / 6", "1 / 6", "2 / 6", "4 / 6"];
-    var ASSIST = [1100, 2462]; // 18:20 the assistant tab opens (preview) and stays until Finish
+    var ASSIST = [1100, 2462]; // 18:20 the assistant tab opens and stays until Finish
     var clock = document.getElementById("clock");
     var score = document.getElementById("st-score");
     var status = document.getElementById("st-status");
@@ -200,4 +200,30 @@
       });
     });
   }
+})();
+
+// Copy the agent setup prompt.
+(function () {
+  var btn = document.getElementById("agent-copy");
+  var pre = document.getElementById("agent-prompt");
+  if (!btn || !pre) return;
+  var timer = null;
+  btn.addEventListener("click", function () {
+    var done = function () {
+      btn.textContent = "Copied";
+      clearTimeout(timer);
+      timer = setTimeout(function () { btn.textContent = "Copy prompt"; }, 1600);
+    };
+    // Fallback: select the prompt and copy it the old way (it stays selected if that fails too).
+    var fallback = function () {
+      var r = document.createRange(); r.selectNodeContents(pre);
+      var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+      try { if (document.execCommand("copy")) done(); } catch (e) {}
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(pre.textContent).then(done, fallback);
+    } else {
+      fallback();
+    }
+  });
 })();

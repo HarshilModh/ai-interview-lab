@@ -4,7 +4,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { DockerSandbox } from "../src/sandbox/DockerSandbox.js";
-import type { SandboxSpec } from "../src/sandbox/Sandbox.js";
+import type { Sandbox, SandboxSpec } from "../src/sandbox/Sandbox.js";
+import { readAssistantConfig, type AssistantConfig } from "../src/config.js";
+import type { AssistantService } from "../src/assistant/AIProvider.js";
+import { fakeProvider, type FakeOptions, type FakeProvider } from "../src/assistant/providers/fake.js";
 
 export const IMAGE = "interview-sandbox";
 
@@ -38,6 +41,54 @@ export function testSandbox() {
     containerPrefix: `labtest-${tag}-`,
     imageVersion: IMAGE_VERSION,
   });
+}
+
+/** Assistant configuration for tests: the defaults, with a credentials file that doesn't exist. */
+export function testAssistantConfig(over: Partial<AssistantConfig> = {}): AssistantConfig {
+  return {
+    ...readAssistantConfig({ REHEARSE_CREDENTIALS_FILE: path.join(os.tmpdir(), `lab-no-creds-${rid(6)}.json`) }),
+    ...over,
+  };
+}
+
+/** An assistant whose provider is never usable, for tests that do not exercise the assistant. */
+export function noAssistant(): AssistantService {
+  const provider = fakeProvider({ status: { usable: false, reason: "no assistant in tests" } });
+  const cfg = testAssistantConfig();
+  return { provider: () => provider, config: () => cfg };
+}
+
+/**
+ * An assistant backed by a scripted fake provider. `config` overrides the budget, token
+ * cap and so on; it can be changed later through the returned `cfg` object.
+ */
+export function fakeAssistant(
+  opts: FakeOptions & { config?: Partial<AssistantConfig> } = {},
+): AssistantService & { fake: FakeProvider; cfg: AssistantConfig } {
+  const fake = fakeProvider(opts);
+  const cfg = testAssistantConfig(opts.config);
+  return { provider: () => fake, config: () => cfg, fake, cfg };
+}
+
+/**
+ * A sandbox that pretends everything is ready and runs nothing, for API tests of the
+ * assistant that don't need Docker. Running tests through it is an error.
+ */
+export function stubSandbox(): Sandbox {
+  return {
+    available: async () => ({ engine: true, image: "current" }),
+    depsReady: async () => true,
+    start: async () => {},
+    ensure: async () => {},
+    exec: async () => ({ exitCode: 0, timedOut: false, output: "" }),
+    runOnce: async () => {
+      throw new Error("the stub sandbox cannot run tests");
+    },
+    shell: () => ({ file: "true", args: [] }),
+    stop: async () => {},
+    status: async () => "running",
+    cleanupOrphans: async () => 0,
+  };
 }
 
 export function tmpSpec(deps: SandboxSpec["deps"] = []): SandboxSpec {

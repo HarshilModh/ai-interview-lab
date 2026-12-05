@@ -45,6 +45,19 @@ function notScored(key: AreaKey, label: string, reason: string): Area {
   return { key, label, score: null, rule: "Not scored", evidence: "", reason };
 }
 
+/**
+ * The 2 / 4 / 8 ladder that "Testing discipline" and "Code quality" share (lower is better):
+ * at most 2 -> 4, at most 4 -> 3, at most 8 -> 2, more -> 1.
+ * `atMost(2)` words a step, e.g. "median of at most 2 saves between runs"; `over` words the last one.
+ * The rule text is stored in reports, so the wording must not change.
+ */
+function ladder(value: number, atMost: (limit: number) => string, over: string): { score: Score; rule: string } {
+  for (const [limit, score] of [[2, 4], [4, 3], [8, 2]] as const) {
+    if (value <= limit) return { score, rule: `${score}: ${atMost(limit)}` };
+  }
+  return { score: 1, rule: `1: ${over}` };
+}
+
 function reproduce(s: Signals): Area {
   const label = "Reproduce before fixing";
   if (!s.logComplete) return notScored("reproduce", label, INCOMPLETE);
@@ -73,24 +86,11 @@ function discipline(s: Signals): Area {
   const label = "Testing discipline";
   if (!s.logComplete) return notScored("discipline", label, INCOMPLETE);
   const evidenceBase = `${plural(s.runs, "run")}, median ${s.savesBetweenRuns === null ? "n/a" : num(s.savesBetweenRuns)} saves between runs`;
-  let score: Score;
-  let rule: string;
-  if (s.runs < 2 || s.savesBetweenRuns === null) {
-    score = 1;
-    rule = "1: fewer than 2 test runs";
-  } else if (s.savesBetweenRuns <= 2) {
-    score = 4;
-    rule = "4: median of at most 2 saves between runs";
-  } else if (s.savesBetweenRuns <= 4) {
-    score = 3;
-    rule = "3: median of at most 4 saves between runs";
-  } else if (s.savesBetweenRuns <= 8) {
-    score = 2;
-    rule = "2: median of at most 8 saves between runs";
-  } else {
-    score = 1;
-    rule = "1: median of more than 8 saves between runs";
-  }
+  // Fewer than 2 runs leaves nothing to measure between runs: the lowest score.
+  let { score, rule } =
+    s.runs < 2 || s.savesBetweenRuns === null
+      ? { score: 1 as Score, rule: "1: fewer than 2 test runs" }
+      : ladder(s.savesBetweenRuns, (n) => `median of at most ${n} saves between runs`, "median of more than 8 saves between runs");
   let evidence = `${evidenceBase}.`;
   if (s.regressionsAtEnd > 0 && score > 2) {
     score = 2;
@@ -110,21 +110,7 @@ function quality(s: Signals): Area {
   }
   const ratio = s.changedLines / s.minimalFixLines;
   const r = Math.round(ratio * 10) / 10;
-  let score: Score;
-  let rule: string;
-  if (ratio <= 2) {
-    score = 4;
-    rule = "4: changed lines at most 2 times the minimal fix";
-  } else if (ratio <= 4) {
-    score = 3;
-    rule = "3: changed lines at most 4 times the minimal fix";
-  } else if (ratio <= 8) {
-    score = 2;
-    rule = "2: changed lines at most 8 times the minimal fix";
-  } else {
-    score = 1;
-    rule = "1: changed lines more than 8 times the minimal fix";
-  }
+  let { score, rule } = ladder(ratio, (n) => `changed lines at most ${n} times the minimal fix`, "changed lines more than 8 times the minimal fix");
   let evidence = `${s.changedLines} lines changed against about ${s.minimalFixLines} for the fixes you made (${num(r)}x).`;
   if (s.unrelatedFiles.length > 0) {
     score = clamp(score - 1);
@@ -171,16 +157,26 @@ function time(s: Signals): Area {
   return { key: "time", label, score, rule, evidence };
 }
 
-/** Rules version 1: every area is a fixed threshold over the signals. */
-export function buildAreas(s: Signals): Area[] {
+// Why "Prompt quality" and "Checking the AI" have no score. With no assistant there is
+// nothing to judge; with one, their rules are not written yet (a later rules version).
+// Both texts are stored in reports, so the wording must not change.
+const NO_ASSISTANT = "no assistant in this round";
+const RULES_LATER = "the rules for this area come in a later version, so the assistant's use is recorded but not scored";
+
+/**
+ * Rules version 1: every area is a fixed threshold over the signals.
+ * `hadAssistant` only changes the reason the two assistant areas are not scored.
+ */
+export function buildAreas(s: Signals, hadAssistant = false): Area[] {
+  const assistantReason = hadAssistant ? RULES_LATER : NO_ASSISTANT;
   return [
     reproduce(s),
     breakdown(s),
     discipline(s),
     quality(s),
     time(s),
-    notScored("prompts", "Prompt quality", "no assistant in this round"),
-    notScored("checking", "Checking the AI", "no assistant in this round"),
+    notScored("prompts", "Prompt quality", assistantReason),
+    notScored("checking", "Checking the AI", assistantReason),
     notScored("explanation", "Explanation", "explanations are recorded and will be graded when a judge is available"),
   ];
 }
@@ -247,8 +243,8 @@ export function buildSuggestions(s: Signals, areas: Area[]): Suggestion[] {
  * `finalScore` stands in for the per-bug count when the bug-to-test mapping is
  * unavailable (an old attempt whose bugs were since removed).
  */
-export function buildScorecard(s: Signals, finalScore?: { passed: number; total: number } | null): Scorecard {
-  const areas = buildAreas(s);
+export function buildScorecard(s: Signals, finalScore?: { passed: number; total: number } | null, hadAssistant = false): Scorecard {
+  const areas = buildAreas(s, hadAssistant);
   const useScore = (!s.perBugAvailable || !s.fixedKnown) && finalScore;
   const { band, rule } = useScore ? bandFor(finalScore.passed, finalScore.total, areas) : bandFor(s.fixedBugs.length, s.bugCount, areas);
   return { rulesVersion: RULES_VERSION, areas, band, bandRule: rule, suggestions: buildSuggestions(s, areas) };

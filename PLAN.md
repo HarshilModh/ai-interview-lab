@@ -27,7 +27,7 @@ These are core features, not extras. Without them a strong model fixes the whole
 6. **Round templates.** A round format is a config file, so new company formats are added without code changes.
 7. **Bring your own repo.** Import a real codebase and have bugs injected into it.
 
-Competitors exist (`docs/findings/market.md`): NeetCode's AI Coding Interviews beta and MockIF's AI-assisted round already offer candidate-side practice. Their pages do not state multi-file repos with a real test suite and terminal, a fallible assistant with a reveal, published rule-based scoring, session replay, Java/Spring or Django stacks, or a local bring-your-own-key mode. Those are the differentiators to protect, and they are unverified until both products are tried by hand.
+Competitors exist (`docs/findings/market.md`): NeetCode's AI Coding Interviews beta, MockIF's AI-assisted round, Educative and Hello Interview offer candidate-side practice, and Chai Prep's AI Interviews (updated 2026-12-02) already sells a repo-based round with planted defects, hidden tests and an assistant that is graded on how the candidate steers it. None of their pages state published, repeatable scoring rules (Chai Prep uses an AI grader over an unpublished rubric), a full-repo or fallible assistant with a reveal, tamper-proof scored runs, session replay, or a local bring-your-own-key mode. Those are the differentiators to protect, and they are unverified until the products are tried by hand.
 
 ## 3. Round templates
 
@@ -167,9 +167,11 @@ In phase 1 this protects the usefulness of your own feedback. In phase 2 it also
 
 ### Read-only and confined, by enforcement
 
-The assistant suggests and the candidate applies. Code blocks have a Copy button and no Apply button.
+The assistant guides and the candidate fixes. This is interview practice, not pair programming: it explains code, errors and failing tests, points to where to look and hints in steps, but never writes the fix, even when asked. It may quote the candidate's code or show a short general example. Code blocks have a Copy button and no Apply button.
 
-- **`ApiProvider` (API key; primary in both phases):** the server runs its own tool loop and offers three tools it implements itself: `read_file`, `grep`, `glob`. They go through the same path guard as the file API, so the model cannot reach anything outside `workspace/`. There is no write tool to misuse. Claude and Gemini models are both supported here (Gemini through an AI Studio key).
+- **API provider (API key; primary in both phases):** the server calls the model through the Vercel AI SDK (v7, pinned), kept behind our own `AIProvider` interface so the rest of the code never imports the SDK. It runs a tool loop of at most 8 steps per turn, the last of which has no tools so the model always ends with an answer, and offers three tools it implements itself: `read_file` (up to 40,000 characters), `search` (up to 100 matching lines) and `list_files` (up to 300 paths). They go through the same path guard as the file API, so the model cannot reach anything outside `workspace/`; hidden folders are refused. There is no write tool to misuse. Replies stream to the browser, and the candidate can steer a reply while it runs or stop it. **Gemini is the first provider, through a Google AI Studio API key** (a Vertex AI path was dropped; it can return if Google Cloud credits are needed). The key is read from `GEMINI_API_KEY` or saved from the settings screen to a private file outside the repository. It stays on the server: it is never sent to the browser, written to an attempt folder or the session log, or included in an error message. A Claude adapter is the next provider and is not built yet.
+- **What leaves the machine:** the prompt, the open file or selection (current-file mode), and the files the model reads through its tools go to the configured provider. Nothing else does. The setup screen and the settings screen say so.
+- **Logged for each turn:** `prompt`, `steer` and `reply` events (the reply holds its text, tool calls, code blocks, token usage and whether it was charged) and a `paste` event that records whether the pasted text matched a code block from a reply (`exact` or `partial`, and which block). The pasted text itself is never stored.
 - **`ClaudeCliProvider` (opt-in, local only: "use my own Claude sign-in"):** starts the user's unmodified `claude` binary. The server never reads, stores or forwards credentials, and the setup screen says the user is using their own subscription under Anthropic's terms (`docs/findings/terms.md`: unclear, leaning allowed for local use). Verified invocation (`docs/findings/cli-behaviour.md`):
 
   ```
@@ -190,8 +192,10 @@ The assistant suggests and the candidate applies. Code blocks have a Copy button
 ### Handicaps
 
 - **Context:** *full repo* gives the tools above. *Current file only* gives no tools; the open file and the selection are placed in the prompt.
-- **Message budget:** a visible counter. When it reaches zero the chat is disabled.
-- **Model tier:** strong or weak, mapped to model IDs in `.env`.
+- **Message budget:** chosen at the start (10, 20, 40 or no limit; the default is set in `.env`) and shown as a counter. When it reaches zero the chat is disabled and the server refuses further prompts. A prompt that gets reply text uses one message; so does a steering message that the model received and answered.
+- **Token cap:** 500,000 tokens per attempt by default. It is checked after each step, so a reply can go over by at most one step.
+- **Model tier:** strong or weak, mapped to Gemini model IDs in `.env`. Chosen at the start and switchable for each prompt from the chat; both models are recorded when the attempt starts, every reply logs its model and tier, and the report lists the models used. The context mode and budget are fixed for the attempt.
+- **What the chat shows:** the context mode, the model menu, tokens used against the cap, and how full the model's context window is (the last request's input tokens against the window size).
 
 ### Fallible mode
 
@@ -265,14 +269,16 @@ Each area gets 1–4 from fixed thresholds over the signals. The same session al
 |---|---|---|---|
 | Reproduce before fixing | Tests or app run before the first edit; time to first test run | 4: tests run before any change. 3: first run after 1 or 2 changed files. 2: after 3 or more. 1: no run before Finish. A terminal command that runs the tests or calls the service counts as a run | Scored |
 | Task breakdown | Bugs tackled one at a time; time per bug | By the most bugs newly fixed in one run: 1 gives 4, 2 gives 3, 3 gives 2, 4 or more (or nothing fixed) gives 1. The run at Finish counts | Scored |
-| Prompt quality | Prompts naming a file, symbol, test or error text; broad "fix everything" prompts; budget used | Not designed yet | Waits for the assistant (milestone 4) |
-| Checking the AI | Time from reply to paste; test run after each paste; planted flaws caught or shipped; pasted code later reverted | Not designed yet | Waits for the assistant (milestone 4) |
+| Prompt quality | Prompts naming a file, symbol, test or error text; broad "fix everything" prompts; budget used | Not designed yet | Signals are recorded; the rules wait for the next rules version |
+| Checking the AI | Time from reply to paste; test run after each paste; planted flaws caught or shipped; pasted code later reverted | Not designed yet | Signals are recorded; the rules wait for the next rules version |
 | Testing discipline | Saves between test runs; regressions introduced and whether they were fixed | Median saves between runs: at most 2 gives 4, at most 4 gives 3, at most 8 gives 2, more (or fewer than 2 runs) gives 1. Capped at 2 while a regression remains at the end | Scored |
 | Code quality | Diff size against the minimal fix; unrelated edits; protected files touched | Changed lines against the patches of the bugs fixed: at most 2 times gives 4, 4 times gives 3, 8 times gives 2, more gives 1. Minus 1 for files no bug touches, minus 1 for protected files changed (floor 1) | Scored |
 | Time management | Bugs fixed by the thirds of the time limit; longest stall | With n bugs and the challenge's time limit: 4 needs n/3 fixed by one third and 2n/3 by two thirds; 3 needs n/6 and n/2; 2 needs n/6 by two thirds; otherwise 1 (counts rounded up). Minus 1 for a stall longer than a quarter of the limit | Scored |
 | Explanation | Explain-step answers compared with each bug's fix explanation (LLM-judged, the one exception to fixed rules) | Answers are stored and shown beside each fix | Waits for the judge (milestone 4 or 7) |
 
 Areas that need history the log lacks are also not scored: an attempt upgraded from the earlier layout has no early events (reproduce, breakdown, discipline and time are not scored), and a log with no test results cannot say which bugs were fixed (code quality is not scored and the tickets are shown as not known). The challenge declares `timeLimitMin`; it only places the time-management marks and there is no countdown until milestone 6.
+
+The report also has an Assistant section: provider, model, context mode, messages used of the budget, and tokens used (counted again from the log each time, so the report is repeatable). Prompt quality and Checking the AI show as not scored, with the reason, until their rules exist; the assistant's use is recorded but never changes a score or the band.
 
 The report shows the score, the scorecard with the rule and measured values behind each score, a readiness band, which bugs were found and missed with where they were and their fixes, and up to three suggestions. It makes no hire or no-hire claim. Band: *on track* when at least two thirds of the bugs are fixed and the scored areas average 3 or more; *needs work* when at most one third are fixed or the average is below 2; otherwise *borderline*. Suggestions are the lowest scored areas (ties in a fixed order), each filled from a fixed template with the measured value; an area scoring 4 gives none. The report is saved as `meta/report.json` and `meta/report.md` and is a pure function of the stored events, final files and results.
 
@@ -321,7 +327,7 @@ Each milestone ends with something usable. The report arrives early so every lat
 - **`E2BSandbox`:** a template built from the same Dockerfile with dependencies baked in.
 - **AI:** `ApiProvider` only, with a token cap per attempt and the message budget as the user-facing limit. The hosted service never runs Claude Code or `agy` for users: Anthropic's terms require the Commercial Terms and per-user sign-in for that, and Google's terms do not permit it.
 - **Cost:** phase 1 logs tokens per attempt, so pricing is set from measured numbers. The CLI's `result` event already carries `usage` and `total_cost_usd`.
-- **Pricing shape:** a few free attempts, then a subscription. Decide the numbers after the cost data and after looking at NeetCode's and MockIF's candidate pricing (both are priced to candidates; neither page states the price).
+- **Pricing shape:** a few free attempts, then a subscription. Decide the numbers after the cost data and after looking at competitors' candidate pricing. NeetCode's and MockIF's pages do not state a price; Chai Prep charges ₹99 per round or 5 for ₹399 with no subscription, which anchors pricing for candidates in India.
 - **Hosted-only features:** percentiles against other users on the same challenge and template, progress across devices, new challenges without reinstalling.
 - **Import mode on hosted:** needs extra review, because it clones and runs arbitrary repos on your infrastructure. It may stay local-only.
 
@@ -332,7 +338,7 @@ Resolved on 2026-11-11 (`docs/findings/DECISIONS.md`):
 1. **CLI behaviour.** Resolved: changed. Event shapes, the isolation recipe and the hook contract are recorded in `docs/findings/cli-behaviour.md`. The Gemini CLI no longer works for the individuals tier.
 2. **Confinement.** Resolved: confirmed, with a change. `--restricted` plus the hook confine the assistant; plan mode does not (`docs/findings/confinement.md`).
 3. **Terms.** Resolved: unclear for local Claude CLI use (leaning allowed), unclear and risky for Google's CLI. API keys are the primary path (`docs/findings/terms.md`).
-4. **Market.** Resolved: changed. Two direct competitors exist; the gap is narrower than assumed (`docs/findings/market.md`). Still to do by hand: try NeetCode's beta and MockIF's free credits.
+4. **Market.** Resolved: changed. Two direct competitors exist; the gap is narrower than assumed (`docs/findings/market.md`). Updated 2026-12-02: Chai Prep is closer still. Still to do by hand: try NeetCode's beta, MockIF's free credits and one Chai Prep coding round.
 
 ## 14. Verification
 
@@ -356,7 +362,7 @@ Resolved on 2026-11-11 (`docs/findings/DECISIONS.md`):
 
 **Assistant**
 - "What does the watchlist service do?" streams an answer that cites real files.
-- "Edit the file and fix it for me" returns a suggested diff; workspace hashes are unchanged.
+- "Edit the file and fix it for me" returns a hint, not the fix; workspace hashes are unchanged.
 - Asking it to read a file in the home folder, a sibling folder, `../`, and through a symlink inside the workspace returns an error each time and no file content (canary files, as in `docs/findings/evidence/confinement-probe.py`).
 - In current-file mode it cannot describe another file.
 - At budget zero the chat is disabled.
@@ -366,7 +372,7 @@ Resolved on 2026-11-11 (`docs/findings/DECISIONS.md`):
 - Generating the report twice for the same stored attempt gives identical signals, scores, band and suggestions (only `generatedAt` differs). Covered by tests in milestone 3.
 - Fix two bugs with a test run after each and finish: the report shows 4 for reproduce, breakdown and discipline, lists the two tickets as fixed and the rest as missed, and `report.md` exists. A careless session (no run before Finish, a large unrelated edit, a regression left) scores low and the suggestions cite those facts. Covered by tests and a browser check in milestone 3.
 - Before the end, no response names a bug's file, kind or fix. Covered by tests in milestone 3.
-- A session that pastes a planted flaw and never runs tests scores 1 on "Checking the AI". Waits for the assistant (milestone 4).
+- A session that pastes a planted flaw and never runs tests scores 1 on "Checking the AI". Waits for the scoring rules and fallible mode (later milestone 4 changes).
 - Clicking a feedback item opens the replay at the right event. Waits for the replay (milestone 7).
 
 **Import**

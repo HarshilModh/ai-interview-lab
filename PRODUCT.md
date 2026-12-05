@@ -33,9 +33,11 @@ Works today:
 - Browser IDE: file tree, editor, terminal in a sandbox with no network, tests with streamed output, live score.
 - Tamper-proof scoring and a session log of saves, pastes, runs and commands.
 - Finish, explain step and report: scorecard, readiness band (on track, borderline, needs work), each ticket fixed or missed with its fix, up to three suggestions.
+- Read-only AI assistant, optional per attempt and off until you add your own Google AI Studio (Gemini) key. It explains code, errors and failing tests and hints at where to look, but never writes the fix: this is interview practice. It can read, search and list the repository's files and cannot change anything. You choose full repository or current file only, a strong or weak model (switchable during the attempt) and a message budget; a token cap applies, the chat shows tokens and context used, and you can steer a reply while it streams or stop it. The report shows how many messages and tokens were used. With the assistant on, your prompts, the open file or selection and the files the assistant reads are sent to Google through your key; nothing else is.
 
 Not built yet (must be labelled as such wherever shown):
-- The read-only AI assistant (bring your own API key) and the areas that depend on it: prompt quality, checking the AI, judged explanations.
+- The scoring areas that depend on the assistant (prompt quality, checking the AI) and judged explanations. Their signals are recorded now; the report shows these areas as not scored.
+- A Claude provider, a fallible assistant that sometimes gives a wrong fix, and Vertex AI.
 - Bug pools, the countdown timer, round templates, more stacks, staged rounds, imported repositories, a hosted version.
 
 Terminology: attempt, challenge, ticket, scored run, protected files, report, readiness band. No company names anywhere in the product or its content.
@@ -51,7 +53,7 @@ Terminology: attempt, challenge, ticket, scored run, protected files, report, re
 1. Honest about what works: anything not built is labelled as next or later.
 2. The score has to mean something: integrity rules come before features.
 3. Feedback a candidate can act on: every score names its rule and evidence.
-4. Local first: nothing leaves the candidate's machine.
+4. Local first, and honest about what leaves: attempts, files, scores and the session log stay on the candidate's machine. The one exception is the optional assistant, which sends the prompt, the open file or selection and the files it reads to the configured provider, through the candidate's own key. The app says so wherever the assistant is switched on, and the key never reaches the browser, the attempt folder or the log.
 
 ## Accessibility & Inclusion
 

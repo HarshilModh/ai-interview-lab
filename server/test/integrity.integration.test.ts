@@ -9,7 +9,7 @@ import { createApp } from "../src/app.js";
 import type { Deps } from "../src/attempts.js";
 import { loadChallenge } from "../src/challenges.js";
 import { FsStore } from "../src/store/FsStore.js";
-import { dockerReady, testSandbox, tmpSpec } from "./helpers.js";
+import { dockerReady, noAssistant, testSandbox, tmpSpec } from "./helpers.js";
 
 const CHALLENGE = "movie-watchlist";
 const sh = (args: string[]) => execFileSync("docker", args, { encoding: "utf8" });
@@ -69,7 +69,7 @@ describe.skipIf(!dockerReady)("integrity and session log through the API (needs 
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "lab-int-")));
   const sandbox = testSandbox();
   const store = new FsStore(root);
-  const deps: Deps = { sandbox, store, testTimeoutMs: 8000 };
+  const deps: Deps = { sandbox, store, assistant: noAssistant(), testTimeoutMs: 8000 };
   let server: http.Server;
   let base: string;
 

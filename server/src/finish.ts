@@ -4,13 +4,16 @@ import { HttpError } from "./errors.js";
 import { challengeFacts, gatherDiffStats } from "./grading/facts.js";
 import { finalRunMissing, fixedBugIds, resolveBugTests } from "./grading/outcome.js";
 import { buildReport, renderMarkdown, type Report } from "./grading/report.js";
-import { isRunning, runTests, type RunEvent } from "./runner.js";
+import { isRunning, requireSandboxReady, runTests, type RunEvent } from "./runner.js";
 import type { AttemptRecord } from "./store/Store.js";
 
 export const EXPLANATION_LIMIT = 600;
 
 /** Attempts whose final run is being made by this process right now. */
 const finalRunsInFlight = new Set<string>();
+
+/** A test run or a final run is going on for this attempt, so it must not finish, explain or end yet. */
+const busy = (attemptId: string) => isRunning(attemptId) || finalRunsInFlight.has(attemptId);
 
 /** Assemble the report from stored data and save both forms. The only writer of report files. */
 export async function writeReport(
@@ -25,7 +28,7 @@ export async function writeReport(
   const report = buildReport({
     attemptId: rec.id,
     challenge: { id: c.id, title: c.title },
-    record: { bugIds: rec.bugIds, bugTests: resolveBugTests(rec, c), createdAt: rec.createdAt, lastScore: rec.lastScore },
+    record: { bugIds: rec.bugIds, bugTests: resolveBugTests(rec, c), createdAt: rec.createdAt, lastScore: rec.lastScore, assistant: rec.assistant },
     facts: challengeFacts(c, rec.bugIds),
     events,
     diff,
@@ -69,12 +72,8 @@ export async function finishAttempt(deps: Deps, rec: AttemptRecord, c: Challenge
   const { sandbox, store } = deps;
   if (rec.status === "finishing") throw new HttpError(409, "this attempt has already been finished");
   if (rec.status !== "active") throw new HttpError(409, "this attempt has ended");
-  if (isRunning(rec.id) || finalRunsInFlight.has(rec.id)) {
-    throw new HttpError(409, "A test run is in progress. Wait for it to finish, then finish the attempt.");
-  }
-  const health = await sandbox.available();
-  if (!health.engine) throw new HttpError(503, "Docker is not running. Start your Docker engine, then try again.");
-  if (health.image !== "current") throw new HttpError(503, "Setup is incomplete. Run `npm run setup`, then try again.");
+  if (busy(rec.id)) throw new HttpError(409, "A test run is in progress. Wait for it to finish, then finish the attempt.");
+  await requireSandboxReady(deps);
 
   finalRunsInFlight.add(rec.id);
   try {
@@ -95,7 +94,7 @@ export async function finishAttempt(deps: Deps, rec: AttemptRecord, c: Challenge
  */
 export function resumeFinalRun(deps: Deps, rec: AttemptRecord, c: Challenge, events: { type: string }[]): void {
   if (rec.status !== "finishing" || !finalRunMissing(events as any)) return;
-  if (isRunning(rec.id) || finalRunsInFlight.has(rec.id)) return;
+  if (busy(rec.id)) return;
   finalRunsInFlight.add(rec.id);
   void (async () => {
     try {
@@ -115,7 +114,7 @@ export async function submitExplanations(deps: Deps, rec: AttemptRecord, c: Chal
   if (rec.status === "ended") throw new HttpError(409, "this attempt has ended");
   if (rec.status !== "finishing") throw new HttpError(409, "finish the attempt before explaining");
   const events = await deps.store.readEvents(rec.id);
-  if (finalRunMissing(events) || isRunning(rec.id) || finalRunsInFlight.has(rec.id)) {
+  if (finalRunMissing(events) || busy(rec.id)) {
     throw new HttpError(409, "the final test run has not finished yet");
   }
   if (body?.skip === true) {
@@ -139,9 +138,7 @@ export async function submitExplanations(deps: Deps, rec: AttemptRecord, c: Chal
 /** End without a final run or explanations. The report says so. */
 export async function abandonAttempt(deps: Deps, rec: AttemptRecord, c: Challenge): Promise<AttemptRecord> {
   if (rec.status === "ended") throw new HttpError(409, "this attempt has ended");
-  if (isRunning(rec.id) || finalRunsInFlight.has(rec.id)) {
-    throw new HttpError(409, "A test run is in progress. Wait for it to finish, then end the attempt.");
-  }
+  if (busy(rec.id)) throw new HttpError(409, "A test run is in progress. Wait for it to finish, then end the attempt.");
   await logEvent(deps.store, rec.id, "abandon", { score: rec.lastScore });
   return closeAttempt(deps, rec, c, "abandoned");
 }
@@ -154,8 +151,7 @@ function outcomeFromLog(rec: AttemptRecord, events: { type: string }[]): "finish
 export async function reportFor(deps: Deps, rec: AttemptRecord, c: Challenge): Promise<Report> {
   if (rec.status !== "ended") throw new HttpError(409, "the report is available once the attempt has ended");
   const stored = (await deps.store.getReport(rec.id)) as Report | null;
-  if (stored) return stored;
-  return writeReport(deps, rec, c, outcomeFromLog(rec, await deps.store.readEvents(rec.id)));
+  return stored ?? regenerateReport(deps, rec, c);
 }
 
 /** Rebuild the report from stored data. Everything but generatedAt comes out the same. */

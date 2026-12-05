@@ -177,6 +177,105 @@ describe("report", () => {
   });
 });
 
+describe("report: the assistant (6.1)", () => {
+  // A round with the weak tier in current-file mode: two prompts, one with a delivered
+  // steer that reply text followed, and one turn that failed before any text (not charged).
+  const settings = {
+    enabled: true as const, context: "current-file" as const, messageBudget: 15, tokenCap: 500_000,
+    tier: "weak" as const, provider: "gemini" as const, modelId: "gemini-weak-model",
+  };
+  function withAssistant(): ReportInput {
+    const i = input();
+    i.record.assistant = settings;
+    const reply = (m: number, charged: boolean, inputTokens: number, outputTokens: number) =>
+      ev(m, "reply", { text: charged ? "answer" : "", charged, usage: { inputTokens, outputTokens } });
+    const [start, firstRun, ...rest] = i.events;
+    i.events = [
+      start, firstRun,
+      ev(2, "prompt", { text: "What does removeMovie do?" }),
+      ev(2.2, "steer", { text: "look at ids.ts too", delivered: true, charged: true }),
+      reply(2.5, true, 1200, 300),
+      ev(3, "prompt", { text: "And the sort?" }),
+      ev(3.1, "steer", { text: "never mind", delivered: false, charged: false }),
+      reply(3.2, false, 800, 0),
+      ev(4, "prompt", { text: "Thanks" }),
+      reply(4.1, true, 900, 100),
+      ...rest,
+    ];
+    return i;
+  }
+
+  it("names the provider, model, context, budget, messages used and tokens used", () => {
+    expect(buildReport(withAssistant()).assistant).toEqual({
+      enabled: true,
+      provider: "gemini",
+      modelId: "gemini-weak-model",
+      tier: "weak",
+      context: "current-file",
+      messageBudget: 15,
+      messagesUsed: 3, // two charged replies and one charged steer
+      tokens: { input: 2900, output: 400, total: 3300 },
+      modelsUsed: [], // these replies name no model
+    });
+    const md = renderMarkdown(buildReport(withAssistant()));
+    expect(md).toContain("- Provider: gemini");
+    expect(md).toContain("- Model: gemini-weak-model (weak tier)");
+    expect(md).toContain("- Context: current file only");
+    expect(md).toContain("- Messages used: 3 of 15");
+    expect(md).toContain("- Tokens used: 3,300 (2,900 in, 400 out)");
+    expect(md).not.toContain("Models used");
+  });
+
+  it("lists each model that answered when the candidate switched, and says when there was no message limit", () => {
+    const i = withAssistant();
+    i.record.assistant = { ...i.record.assistant!, messageBudget: null } as typeof i.record.assistant;
+    let n = 0;
+    i.events = i.events.map((e) => (e.type === "reply" ? { ...e, data: { ...e.data, modelId: n++ === 1 ? "gemini-strong-model" : "gemini-weak-model" } } : e));
+    const r = buildReport(i);
+    expect(r.assistant).toMatchObject({ messageBudget: null, modelsUsed: [{ modelId: "gemini-weak-model", replies: 2 }, { modelId: "gemini-strong-model", replies: 1 }] });
+    const md = renderMarkdown(r);
+    expect(md).toContain("- Models used: gemini-weak-model (2 replies), gemini-strong-model (1 reply)");
+    expect(md).toContain("- Messages used: 3 (no limit)");
+  });
+
+  it("says there was no assistant, for rounds without one and for older records", () => {
+    const off = input();
+    off.record.assistant = { enabled: false, offReason: "no key" };
+    for (const i of [input(), off]) {
+      const r = buildReport(i);
+      expect(r.assistant).toEqual({ enabled: false });
+      expect(renderMarkdown(r)).toContain("## Assistant\n\nNo assistant in this round.");
+    }
+  });
+
+  it("marks both assistant areas as not scored until their rules exist, and the band ignores them", () => {
+    const withA = buildReport(withAssistant());
+    const without = buildReport(input());
+    for (const key of ["prompts", "checking"]) {
+      expect(withA.areas.find((a) => a.key === key)).toMatchObject({ score: null, reason: expect.stringMatching(/later version/) });
+      expect(without.areas.find((a) => a.key === key)).toMatchObject({ score: null, reason: "no assistant in this round" });
+    }
+    // Same band and rule either way: only the other areas decide it.
+    expect([withA.band, withA.bandRule]).toEqual([without.band, without.bandRule]);
+    expect(renderMarkdown(withA)).toMatch(/Prompt quality \| not scored \| the rules for this area come in a later version/);
+  });
+
+  it("contains no credential", () => {
+    // The report only sees stored data, which never holds a key; check nothing key-like leaks in.
+    const r = buildReport(withAssistant());
+    expect(JSON.stringify(r) + renderMarkdown(r)).not.toMatch(/apiKey|api_key|AIza/i);
+  });
+
+  it("is repeatable for a round with replies", () => {
+    const a = buildReport({ ...withAssistant(), generatedAt: "2026-01-01T11:00:00.000Z" });
+    const b = buildReport({ ...withAssistant(), generatedAt: "2027-06-01T00:00:00.000Z" });
+    const { generatedAt: _a, ...restA } = a;
+    const { generatedAt: _b, ...restB } = b;
+    expect(restA).toEqual(restB);
+    expect(renderMarkdown({ ...a, generatedAt: "" })).toBe(renderMarkdown({ ...b, generatedAt: "" }));
+  });
+});
+
 describe("report storage", () => {
   it("writes both files under meta/ and reads the JSON back, outside the workspace", async () => {
     const store = new FsStore(tmp());

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { ansi, colors, type ThemeName } from "./tokens";
+import { ansi, colors, editorColors, editorSurfaces, type ThemeName } from "./tokens";
 
 const css = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "tokens.css"), "utf8");
 
@@ -65,6 +65,12 @@ const pairs: Pair[] = [
   ["syn-str", "surface", TEXT, "strings"],
   ["syn-num", "surface", TEXT, "numbers"],
   ["syn-comment", "surface", TEXT, "comments"],
+  ["syn-type", "surface", TEXT, "types"],
+  ["assist", "surface", TEXT, "assistant label"],
+  ["assist", "bg", TEXT, "assistant label on page"],
+  ["assist", "sunken", TEXT, "assistant counter"],
+  ["assist", "assist-soft", TEXT, "assistant chip"],
+  ["accent", "accent-soft", NON_TEXT, "selected option border"],
   ["accent", "surface", NON_TEXT, "focus ring"],
   ["accent", "bg", NON_TEXT, "focus ring on page"],
   ["control-border", "surface", NON_TEXT, "input borders"],
@@ -84,5 +90,25 @@ describe.each(["light", "dark"] as ThemeName[])("contrast in the %s theme", (the
   });
   it("terminal dim text", () => {
     expect(contrast(ansi[theme].brightBlack, c.surface)).toBeGreaterThanOrEqual(NON_TEXT);
+  });
+});
+
+describe("the editor column's neutral dark surfaces", () => {
+  it("tokens.css and tokens.ts agree", () => {
+    expect(cssBlock(':root[data-theme="dark"] .center')).toEqual(Object.fromEntries(Object.entries(editorSurfaces.dark)));
+  });
+  describe.each(["light", "dark"] as ThemeName[])("contrast in the %s theme", (theme) => {
+    const c = editorColors(theme);
+    it.each(["ink", "code", "lineno", "muted", "text-2", "syn-kw", "syn-fn", "syn-type", "syn-str", "syn-num", "syn-comment", "pass", "fail", "warn", "accent"] as const)(
+      "%s on the editor surface and its strips",
+      (fg) => {
+        expect(contrast(c[fg], c.surface), `${fg} on surface`).toBeGreaterThanOrEqual(TEXT);
+        expect(contrast(c[fg], c["current-line"]), `${fg} on current line`).toBeGreaterThanOrEqual(TEXT);
+        expect(contrast(c[fg], c.sunken), `${fg} on sunken`).toBeGreaterThanOrEqual(TEXT);
+      },
+    );
+    it.each((["red", "green", "yellow", "blue", "magenta", "cyan", "white"] as const).map((k) => [k]))("terminal %s", (k) => {
+      expect(contrast(ansi[theme][k], c.surface)).toBeGreaterThanOrEqual(TEXT);
+    });
   });
 });

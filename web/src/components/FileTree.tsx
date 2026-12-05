@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { TreeNode } from "../api";
-import { ChevronIcon, PlusIcon, RefreshIcon } from "./Icons";
+import { ChevronIcon, FileTypeIcon, PlusIcon, RefreshIcon } from "./Icons";
 
 interface Props {
   tree: TreeNode[];
@@ -58,6 +58,7 @@ export function FileTree({ tree, activePath, dirty, readOnly, onOpen, onCreate, 
             onClick={() => onOpen(n.path)}
             title={n.path}
           >
+            <FileTypeIcon name={n.name} />
             {n.name}
             {dirty.has(n.path) && <span className="dirty-dot" aria-label="unsaved" />}
           </button>

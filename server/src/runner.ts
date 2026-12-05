@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { baselineDir, changedManifest, logEvent, metaDir, workspaceDir, type Deps } from "./attempts.js";
 import { depsVolume, type Challenge } from "./challenges.js";
-import { config } from "./config.js";
+import { ASSISTANT_LIMITS, config } from "./config.js";
 import { HttpError } from "./errors.js";
 import { buildStaging, diffProtected, type FileChange } from "./protected.js";
 import { reportParsers, type TestResult } from "./reportParsers.js";
@@ -27,8 +27,22 @@ export type RunEvent =
 
 const running = new Set<string>();
 
+/** Each run's output tail is saved as meta/runs/<n>/output.log (hidden from the candidate's tools). */
+export const OUTPUT_FILE = "output.log";
+
+/** Where run `n` of an attempt keeps its files. */
+export const runDirOf = (deps: Pick<Deps, "store">, attemptId: string, n: number) =>
+  path.join(metaDir(deps.store, attemptId), "runs", String(n));
+
 export function isRunning(attemptId: string): boolean {
   return running.has(attemptId);
+}
+
+/** Refuse with a 503 unless Docker is up and the test image is current. Used before any run (including the final one). */
+export async function requireSandboxReady(deps: Pick<Deps, "sandbox">): Promise<void> {
+  const health = await deps.sandbox.available();
+  if (!health.engine) throw new HttpError(503, "Docker is not running. Start your Docker engine, then try again.");
+  if (health.image !== "current") throw new HttpError(503, "Setup is incomplete. Run `npm run setup`, then try again.");
 }
 
 function nextRunNumber(runsDir: string): number {
@@ -56,16 +70,14 @@ export async function runTests(
 ): Promise<void> {
   const timeoutMs = deps.testTimeoutMs ?? config.testTimeoutMs;
   if (running.has(rec.id)) throw new HttpError(409, "a test run is already in progress");
-  const health = await deps.sandbox.available();
-  if (!health.engine) throw new HttpError(503, "Docker is not running. Start your Docker engine, then try again.");
-  if (health.image !== "current") throw new HttpError(503, "Setup is incomplete. Run `npm run setup`, then try again.");
+  await requireSandboxReady(deps);
 
   running.add(rec.id);
   const started = Date.now();
   const { store } = deps;
   const runsDir = path.join(metaDir(store, rec.id), "runs");
   const n = nextRunNumber(runsDir);
-  const runDir = path.join(runsDir, String(n));
+  const runDir = runDirOf(deps, rec.id, n);
   const work = path.join(runDir, "work");
   const out = path.join(runDir, "out");
   try {
@@ -75,10 +87,21 @@ export async function runTests(
     fs.mkdirSync(out, { recursive: true });
     buildStaging(workspace, baseline, challenge.protected, work);
 
+    // Keep the tail of the output, so the assistant can be shown it later when the candidate
+    // attaches "the latest test output". Taken from here, never from the browser.
+    const keep = ASSISTANT_LIMITS.testOutputChars;
+    let output = "";
     const res = await deps.sandbox.runOnce(
       { attemptId: rec.id, runId: String(n), workDir: work, outDir: out, deps: [{ volume: depsVolume(challenge.id), target: challenge.depsTarget }] },
       ["sh", "-lc", challenge.testCmd],
-      { timeoutMs, onOutput: (chunk) => emit({ type: "output", chunk }) },
+      {
+        timeoutMs,
+        onOutput: (chunk) => {
+          output += chunk;
+          if (output.length > keep * 2) output = output.slice(-keep); // trim now and then, not on every chunk
+          emit({ type: "output", chunk });
+        },
+      },
     );
 
     const finish = async (
@@ -89,6 +112,11 @@ export async function runTests(
       fileErrors: { file: string; message: string }[] = [],
     ) => {
       const durationMs = Date.now() - started;
+      try {
+        fs.writeFileSync(path.join(runDir, OUTPUT_FILE), output.slice(-keep));
+      } catch {
+        /* the output is a convenience for the assistant; losing it must not fail the run */
+      }
       await logEvent(store, rec.id, "test-run", {
         run: n,
         status,

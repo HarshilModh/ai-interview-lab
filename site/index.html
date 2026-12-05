@@ -30,6 +30,7 @@ document.documentElement.classList.add("js");
     <nav aria-label="Main" class="nav">
       <a href="#top" class="brand"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M6.5 20V4.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M15.4 17.2L18.4 20.6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M6.5 4.5H12a4.75 4.75 0 0 1 0 9.5H10.2" stroke="currentColor" style="color: var(--primary)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.2 11.9L10.2 14L12.2 16.1" stroke="currentColor" style="color: var(--primary)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Rehearse</span></a>
       <div class="nav-links">
+        <a href="#workspace" class="nav-link">Workspace</a>
         <a href="#round" class="nav-link">How a round works</a>
         <a href="#honest" class="nav-link">Scoring</a>
         <a href="#report" class="nav-link">The report</a>
@@ -48,6 +49,7 @@ document.documentElement.classList.add("js");
   <section id="top" class="hero" aria-labelledby="hero-h">
     <div class="hero-head">
       <div class="hero-copy">
+      <a href="#status" class="eyebrow-pill rise"><span class="ep-dot" aria-hidden="true"></span>An early, open project · runs on your machine<svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
       <h1 id="hero-h">Rehearse the AI-assisted coding round. <span class="hl-accent">See how you actually work.</span></h1>
       <div class="hero-side rise" style="animation-delay: 90ms">
         <p class="lede">Fix seeded bugs in a real repository, with a sandboxed terminal and tests that cannot be gamed. Rehearse scores the habits behind your fixes, not only the fixes.</p>
@@ -83,7 +85,7 @@ document.documentElement.classList.add("js");
         <ol class="marks">
           <li style="--x: 1.14%"><button type="button" data-t="41"><span class="mono">00:41</span>First test run</button></li>
           <li style="--x: 20.28%"><button type="button" data-t="730"><span class="mono">12:10</span>T5 fixed</button></li>
-          <li style="--x: 30.56%" class="ai"><button type="button" data-t="1100"><span class="mono">18:20</span>Asked the assistant <em>Preview</em></button></li>
+          <li style="--x: 30.56%" class="ai"><button type="button" data-t="1100"><span class="mono">18:20</span>Asked the assistant</button></li>
           <li style="--x: 44.67%"><button type="button" data-t="1608"><span class="mono">26:48</span>T2 fixed</button></li>
           <li style="--x: 68.39%" class="end"><button type="button" data-t="2462"><span class="mono">41:02</span>Finish and report</button></li>
         </ol>
@@ -125,7 +127,7 @@ document.documentElement.classList.add("js");
             <div class="veil"><span>Frozen. Final run on the original tests.</span></div>
           </div>
           <div class="st-side">
-            <div class="side-tabs"><span class="tab-t">Tickets</span><span class="tab-a">Assistant <em class="pv">Preview</em></span></div>
+            <div class="side-tabs"><span class="tab-t">Tickets</span><span class="tab-a">Assistant</span></div>
             <div class="side-panes">
               <div class="side-tickets">
                 <p><b>T5</b>Creating a watchlist responds with plain success instead of created.</p>
@@ -135,7 +137,7 @@ document.documentElement.classList.add("js");
               <div class="st-assist">
                 <div class="as-q">Run only the test for the duplicate-movie ticket.</div>
                 <div class="as-a">Run <code>npx jest -t "adding the same movie twice"</code>. It gets 201 where it expects 409, so the second add is accepted. That reproduces T2.</div>
-                <div class="as-foot">Suggestions only · 14 of 20 left</div>
+                <div class="as-foot">Hints only · 14 of 20 left</div>
               </div>
             </div>
           </div>
@@ -158,7 +160,92 @@ document.documentElement.classList.add("js");
     </div>
   </section>
 
-  <section id="round" class="sec" aria-labelledby="round-h">
+  <section class="proof" aria-label="The round in numbers">
+    <dl class="stats">
+      <div><dt>Files in a layered service</dt><dd>~20</dd></div>
+      <div><dt>Tickets written as user complaints</dt><dd>6</dd></div>
+      <div><dt>Tests already passing at the start</dt><dd>~30</dd></div>
+      <div><dt>Scored areas, 1 to 4 each</dt><dd>5</dd></div>
+      <div><dt>Network access in the sandbox</dt><dd>0</dd></div>
+    </dl>
+    <div class="tools-strip">
+      <p>Built on the tools of a real round</p>
+      <ul>
+        <li>Node 22</li><li>Express</li><li>TypeScript</li><li>Jest</li><li>SQLite</li><li>Docker</li><li>Monaco</li><li>xterm.js</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="workspace" class="sec" data-eyebrow="01 · The workspace" aria-labelledby="workspace-h">
+    <div class="sec-head">
+      <h2 id="workspace-h" class="reveal">One workspace, built like the real thing.</h2>
+      <p class="sec-lede">An editor, a terminal, a test runner and a side panel, all in the browser and all running on your machine.</p>
+    </div>
+    <ul class="bento">
+      <li class="bx wide">
+        <div class="bx-art bx-editor" aria-hidden="true">
+          <div class="bx-tabs"><span class="on">lists.ts</span><span>listService.ts</span></div>
+          <div class="bx-code mono">
+            <div><i>12</i>router.<b class="fn">post</b>(<b class="str">'/'</b>, (req, res) =&gt; {</div>
+            <div class="del"><i>13</i>  res.<b class="fn">json</b>(lists.<b class="fn">createList</b>(req.body?.name));</div>
+            <div class="add"><i>13</i>  res.<b class="fn">status</b>(<b class="num">201</b>).<b class="fn">json</b>(lists.<b class="fn">createList</b>(req.body?.name));</div>
+            <div><i>14</i>});</div>
+          </div>
+        </div>
+        <h3>An editor you already know</h3>
+        <p>The Monaco editor, with tabs, a file tree, syntax colours and unsaved changes kept per file.</p>
+      </li>
+      <li class="bx">
+        <div class="bx-art bx-term mono" aria-hidden="true">
+          <div><span class="ps">$</span> curl -s https://example.com</div>
+          <div class="err">curl: (6) Could not resolve host</div>
+          <div><span class="ps">$</span> npx jest tests/lists.test.ts</div>
+          <div class="dim">Tests: 1 failed, 4 passed</div>
+        </div>
+        <h3>A terminal in a sandbox</h3>
+        <p>A shell in the attempt&#8217;s own container, with no network and limits on CPU and memory.</p>
+      </li>
+      <li class="bx">
+        <div class="bx-art bx-log" aria-hidden="true">
+          <div><span class="mono">00:41</span><b>Test run</b><em>1 / 6</em></div>
+          <div><span class="mono">03:12</span><b>Saved</b><em>listService.ts</em></div>
+          <div><span class="mono">05:30</span><b>Pasted</b><em>4 lines</em></div>
+          <div><span class="mono">12:10</span><b>Test run</b><em>2 / 6</em></div>
+        </div>
+        <h3>Every action on the record</h3>
+        <p>Saves, pastes, runs and terminal commands go into the session log that the report is built from.</p>
+      </li>
+      <li class="bx wide">
+        <div class="bx-art bx-tests" aria-hidden="true">
+          <div class="bx-banner">Tests and config from the original</div>
+          <div class="row fail"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg><span>list items adding the same movie twice returns 409</span></div>
+          <div class="row pass"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>lists creating a list responds with 201 Created</span></div>
+          <div class="row pass"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>movies fetches one movie by id</span></div>
+        </div>
+        <h3>Tests that cannot be gamed</h3>
+        <p>Scored runs take the tests from an untouched copy in a fresh container, so editing a test changes nothing.</p>
+      </li>
+      <li class="bx">
+        <div class="bx-art bx-panel" aria-hidden="true">
+          <div class="bx-seg"><span>Task</span><span>Rubric</span><span class="on">Assistant</span></div>
+          <div class="bx-bubble">Where should I start?</div>
+          <div class="bx-reply"><i></i><i></i><i class="s"></i></div>
+        </div>
+        <h3>Task, rubric and assistant</h3>
+        <p>One side panel holds the tickets, the rules you are scored by and, if you turn it on, the assistant.</p>
+      </li>
+      <li class="bx wide">
+        <div class="bx-art bx-explain" aria-hidden="true">
+          <div class="bx-q"><b>T5</b>Creating a watchlist responds with plain success instead of created.</div>
+          <div class="bx-a">POST /lists defaulted to 200; it must return 201 Created, so the client can tell a new list was made.</div>
+        </div>
+        <h3>Explain each fix in a sentence</h3>
+        <p>After a final run on frozen files, you say what was wrong and why your change is right. Answers are kept with the report.</p>
+      </li>
+    </ul>
+  </section>
+
+  <section id="round" class="sec" data-eyebrow="02 · The round" aria-labelledby="round-h">
     <div class="sec-head">
       <h2 id="round-h" class="reveal">Everything a real round has. Nothing that gives it away.</h2>
       <p class="sec-lede">A layered service of about twenty files, six tickets written as user complaints, a terminal in a sandbox and a test suite that scores you. The answers stay out of reach until you finish.</p>
@@ -203,7 +290,7 @@ document.documentElement.classList.add("js");
     </div>
   </section>
 
-  <section id="honest" class="sec" aria-labelledby="honest-h">
+  <section id="honest" class="sec" data-eyebrow="03 · Scoring" aria-labelledby="honest-h">
     <div class="sec-head">
       <h2 id="honest-h" class="reveal">A score you cannot talk your way into.</h2>
       <p class="sec-lede">Practice only helps if the number means something. These are the rules the scorer follows, and each one has a test that proves it.</p>
@@ -225,7 +312,7 @@ document.documentElement.classList.add("js");
     </dl>
   </section>
 
-  <section id="report" class="sec" aria-labelledby="report-h">
+  <section id="report" class="sec" data-eyebrow="04 · The report" aria-labelledby="report-h">
     <div class="report-split">
       <div class="report-copy">
         <h2 id="report-h" class="reveal">A report on how you worked, not only what you fixed.</h2>
@@ -246,18 +333,18 @@ document.documentElement.classList.add("js");
           <li><span class="mono">04</span><b>Code quality</b><p>Changed lines at most 2 times the minimal fix.</p></li>
           <li><span class="mono">05</span><b>Time management</b><p>2 of 6 fixed by 20 min and 4 by 40 min, in a 60-minute round.</p></li>
         </ol>
-        <p class="rb-foot"><span class="chip">Later</span>Prompt quality and checking the AI are scored once the assistant exists.</p>
+        <p class="rb-foot"><span class="chip">Later</span>Prompt quality and checking the AI: the assistant&#8217;s use is recorded today and scored in a later rules version.</p>
       </figure>
     </div>
   </section>
 
-  <section id="next" class="sec" aria-labelledby="next-h">
+  <section id="next" class="sec" data-eyebrow="05 · The assistant" aria-labelledby="next-h">
     <div class="next">
       <div class="next-copy">
-        <span class="chip">Next</span>
-        <h2 id="next-h" class="reveal">Then the assistant: helpful, never in charge.</h2>
-        <p class="sec-lede">Bring your own API key. It reads the repository and suggests diffs; it never edits a file, so you apply every change yourself. Harder rounds limit it to the open file, cap your messages, or let it be wrong now and then.</p>
-        <p class="note">In development. The editor, terminal, tests and report work today.</p>
+        <span class="chip">Works today</span>
+        <h2 id="next-h" class="reveal">The assistant: helpful, never in charge.</h2>
+        <p class="sec-lede">Bring your own Gemini key. It explains the code and gives hints, and never writes the fix, so every change is yours. It can read the whole repository or only the file you have open, your messages can be capped, and you can switch between a strong and a weaker model.</p>
+        <p class="note">Off unless you turn it on. The report lists which model gave each reply.</p>
       </div>
       <div class="chat tile reveal">
         <div class="a1">What does this service do, and where should I start?</div>
@@ -267,12 +354,12 @@ document.documentElement.classList.add("js");
             <pre class="mono"><span class="add">npx jest -t "a removed movie no longer appears"</span></pre>
           </div>
         </div>
-        <div class="a3"><span>Suggestions only. Copy, never apply.</span><span class="mono">12 of 20 messages left</span></div>
+        <div class="a3"><span>Hints only. It never writes the fix.</span><span class="mono">12 of 20 messages left</span></div>
       </div>
     </div>
   </section>
 
-  <section id="status" class="sec" aria-labelledby="status-h">
+  <section id="status" class="sec" data-eyebrow="06 · Status" aria-labelledby="status-h">
     <div class="sec-head">
       <h2 id="status-h" class="reveal">What works today, and what is next.</h2>
       <p class="sec-lede">This is an early, open project. The list below is its honest state.</p>
@@ -281,11 +368,75 @@ document.documentElement.classList.add("js");
       <li><span class="st works">Works</span><b>Bug-fix round, Express and TypeScript</b><span>Movie watchlist service, six seeded bugs</span></li>
       <li><span class="st works">Works</span><b>Sandboxed tests and terminal</b><span>No network, CPU and memory limits, non-root</span></li>
       <li><span class="st works">Works</span><b>Tamper-proof scoring and session log</b><span>Saves, pastes, runs and commands recorded</span></li>
-      <li><span class="st works">Works</span><b>Finish, explain step and report</b><span>Scorecard from published rules; no assistant areas yet</span></li>
-      <li><span class="st next">Next</span><b>Read-only AI assistant</b><span>Bring your own API key</span></li>
-      <li><span class="st later">Later</span><b>Bug pools, timer and round formats</b><span>New tickets each attempt; limited and untrusted assistant rounds</span></li>
+      <li><span class="st works">Works</span><b>Finish, explain step and report</b><span>Scorecard from published rules; assistant areas not scored yet</span></li>
+      <li><span class="st works">Works</span><b>Read-only AI assistant</b><span>Your own Gemini key; whole repository or open file; message cap</span></li>
+      <li><span class="st later">Later</span><b>Bug pools, timer and round formats</b><span>New tickets each attempt; rounds where the assistant can be wrong</span></li>
+      <li><span class="st next">Next</span><b>Rounds in the cloud</b><span>Hosted sandboxes such as E2B or Daytona; no Docker needed</span></li>
       <li><span class="st later">Later</span><b>Django, Spring Boot, staged rounds, your own repo</b><span>More stacks and imported codebases</span></li>
     </ol>
+  </section>
+
+  <section id="cloud" class="sec" data-eyebrow="07 · Coming soon" aria-labelledby="cloud-h">
+    <div class="soon">
+      <div class="soon-copy">
+        <span class="soon-pill"><span class="soon-dot" aria-hidden="true"></span>Coming soon</span>
+        <h2 id="cloud-h" class="reveal">Rehearse in the cloud.</h2>
+        <p class="sec-lede">Today every round runs in Docker on your machine. Next, a round will be able to run in a hosted sandbox from providers such as E2B or Daytona, so all you need is a browser.</p>
+        <ul class="soon-points">
+          <li><b>No Docker, no setup</b><span>Open a link and start the round.</span></li>
+          <li><b>The same rules</b><span>A fresh, isolated sandbox for every attempt, and the same scoring.</span></li>
+          <li><b>Local stays</b><span>Running everything on your own machine remains an option.</span></li>
+        </ul>
+      </div>
+      <figure class="soon-art" aria-label="Planned: your browser connects to a hosted sandbox from a provider such as E2B or Daytona, instead of Docker on your machine.">
+        <div class="sa-node sa-browser" aria-hidden="true">
+          <div class="sa-bar"><i></i><i></i><i></i><span>rehearse · Movie Watchlist</span></div>
+          <div class="sa-lines"><i style="width:72%"></i><i style="width:54%"></i><i style="width:63%"></i></div>
+          <span class="sa-label">Your browser</span>
+        </div>
+        <div class="sa-link" aria-hidden="true"><span class="sa-pulse"></span></div>
+        <div class="sa-node sa-cloud" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18.5h10.5a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.6 9.1 4.75 4.75 0 0 0 7 18.5z"/></svg>
+          <b>Hosted sandbox</b>
+          <span class="sa-sub">Isolated · one per attempt</span>
+          <ul class="sa-providers"><li>E2B</li><li>Daytona</li><li>and more</li></ul>
+        </div>
+        <div class="sa-today" aria-hidden="true"><span class="st works">Today</span>Docker on your machine</div>
+      </figure>
+    </div>
+  </section>
+
+  <section id="faq" class="sec" data-eyebrow="08 · Questions" aria-labelledby="faq-h">
+    <div class="sec-head">
+      <h2 id="faq-h" class="reveal">Questions, answered plainly.</h2>
+      <p class="sec-lede">What it needs, what leaves your machine, and what the score means.</p>
+    </div>
+    <div class="faq">
+      <details>
+        <summary>What do I need to run it?</summary>
+        <p>Node 22 and Docker. Setup downloads the sandbox image and dependencies once; after that, practice runs offline.</p>
+      </details>
+      <details>
+        <summary>Do I need an API key?</summary>
+        <p>Only for the assistant, which is off unless you turn it on. Bring your own Gemini key, from a <code>.env</code> file or the assistant settings screen. Everything else works without one.</p>
+      </details>
+      <details>
+        <summary>Does my code leave my machine?</summary>
+        <p>The sandbox has no network. If you turn the assistant on, your questions and the code it is allowed to see are sent to the model you chose.</p>
+      </details>
+      <details>
+        <summary>Can I make the tests pass by editing them?</summary>
+        <p>No. Scored runs take the tests and their configuration from an untouched copy, and the result says which of your edits were not used.</p>
+      </details>
+      <details>
+        <summary>Is this a hiring test?</summary>
+        <p>No. It is practice with original repositories and no real assessment content. The report gives a readiness band and three things to change next time, not a verdict.</p>
+      </details>
+      <details>
+        <summary>Which languages and stacks can I practise?</summary>
+        <p>Today, one bug-fix round in Express and TypeScript. Django, Spring Boot, staged rounds and your own repository are planned.</p>
+      </details>
+    </div>
   </section>
 
   <section id="start" class="sec" aria-labelledby="start-h">
@@ -293,11 +444,53 @@ document.documentElement.classList.add("js");
       <div>
         <h2 id="start-h" class="reveal">Your next round starts in three commands.</h2>
         <p class="sec-lede">Setup downloads the sandbox image and dependencies once. After that, practice runs offline. Then open <a href="/app/"><code>127.0.0.1:5173/app</code></a>.</p>
+        <div class="close-actions">
+          <a href="/app/" class="btn-primary">Open the app</a>
+          <a href="#report" class="btn-ghost">See what the report measures</a>
+        </div>
       </div>
       <pre class="close-cmd mono"><span class="ps">$</span> npm install
 <span class="ps">$</span> npm run setup
 <span class="ps">$</span> npm run dev</pre>
     </div>
+      <div class="agent">
+        <div class="agent-head">
+          <div>
+            <span class="agent-kicker">Or hand it to your agent</span>
+            <h3>Paste one prompt into Claude Code, Codex, Antigravity or any coding agent.</h3>
+            <p>It clones the repository, installs anything missing, builds the sandbox, starts the app and checks that it is ready. It stops only for admin rights and, if you want the assistant, your key.</p>
+          </div>
+          <button type="button" id="agent-copy" class="btn-primary" aria-describedby="agent-prompt-label">Copy prompt</button>
+        </div>
+        <div class="agent-box">
+          <div class="agent-bar"><span id="agent-prompt-label">Setup prompt</span><span class="agent-tags"><b>Claude Code</b><b>Codex</b><b>Antigravity</b></span></div>
+          <!-- TODO: replace https://github.com/OWNER/REPO.git with the real clone URL once the repository is public. -->
+          <pre id="agent-prompt" class="agent-prompt mono" tabindex="0">Set up and start Rehearse, a local practice app for AI-assisted coding rounds, on this machine, end to end. Do every step yourself; stop only where a step says "ask me".
+
+1. Get the code: clone https://github.com/OWNER/REPO.git into a folder named rehearse and work inside it. If that folder already holds this repository, pull the latest changes instead.
+
+2. Prerequisites:
+   - Node 22 or newer. If it is missing or older, install it (with nvm or fnm if present, otherwise Homebrew on macOS, NodeSource on Debian or Ubuntu, winget on Windows).
+   - Docker with a running engine, so that `docker info` succeeds. If Docker is installed but stopped, start it (Docker Desktop or OrbStack) and wait until `docker info` works. If it is not installed, install Docker Desktop (or OrbStack on macOS).
+   - Linux only: a C++ compiler, make and Python 3, because node-pty builds from source.
+   Ask me before any step that needs an administrator password or installs a desktop app.
+
+3. Install dependencies: `npm install`.
+
+4. Build the sandbox: `npm run setup`. It builds a sandbox image of about 600 MB once and is the only step that uses the network. Let it finish.
+
+5. The AI assistant is optional. Ask me whether I want it. If yes, copy `.env.example` to `.env` and ask me to paste my Gemini API key into `GEMINI_API_KEY` myself. Never print, log or commit the key. If no, skip this step; everything else works without a key.
+
+6. Start the app: run `npm run dev` in the background and leave it running.
+
+7. Check it works: poll `curl -s http://127.0.0.1:5173/api/health` until it returns `"ready":true`. If it returns an `action`, do what it says and check again.
+
+8. Open http://127.0.0.1:5173/app in my browser, then tell me it is ready and how to stop it.
+
+If a step fails, read the error, fix the cause and retry, and tell me what you changed. Do not edit the project's source code or tests to make a step pass.</pre>
+        </div>
+      </div>
+
   </section>
   </main>
 

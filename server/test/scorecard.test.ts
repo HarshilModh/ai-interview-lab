@@ -10,7 +10,7 @@ const base: Signals = {
   changedLines: 12, minimalFixLines: 12, unrelatedFiles: [], protectedTouched: [],
   fixedByMark: [2, 4, 6], marksMinutes: [20, 40, 60], longestStallMinutes: 3,
   prompts: [], specificPrompts: 0, broadPrompts: 0, messagesUsed: 0, messageBudget: undefined,
-  aiPastes: [], checkedPastes: 0, medianMinutesReplyToPaste: null,
+  aiPastes: [], checkedPastes: 0, medianMinutesReplyToPaste: null, flaws: null,
   pastes: 0, pastedChars: 0, terminalCommands: 0,
 };
 const area = (s: Partial<Signals>, key: string) => buildAreas({ ...base, ...s }).find((a) => a.key === key)!;
@@ -153,7 +153,7 @@ describe("the assistant areas in the band and the suggestions", () => {
     const careless = buildScorecard({ ...base, savesBetweenRuns: 5, ...promptsOf(0, 3), ...pastesOf(0, 3) }, null, true);
     expect(good.band).toBe("on track");
     expect(careless.band).toBe("borderline");
-    expect(careless.rulesVersion).toBe(2);
+    expect(careless.rulesVersion).toBe(3);
   });
   it("suggests checking pasted code, citing the count", () => {
     const card = buildScorecard({ ...base, ...promptsOf(1, 0), ...pastesOf(1, 2) }, null, true);

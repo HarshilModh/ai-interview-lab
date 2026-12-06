@@ -1,7 +1,12 @@
 import { baselineDir, logEvent, workspaceDir, changedManifest, type Deps } from "./attempts.js";
-import type { Challenge } from "./challenges.js";
+import { turnInProgress } from "./assistant/attemptSettings.js";
+import { textFiles } from "./assistant/fallible.js";
+import { stopTurnForTimeUp } from "./assistant/turn.js";
+import { loadChallenge, type Challenge } from "./challenges.js";
+import { clock, pastDeadline } from "./clock.js";
 import { HttpError } from "./errors.js";
 import { challengeFacts, gatherDiffStats } from "./grading/facts.js";
+import { classifyFlaws, gatherFlawInputs, isFallibleLog } from "./grading/flaws.js";
 import { finalRunMissing, fixedBugIds, resolveBugTests } from "./grading/outcome.js";
 import { buildReport, renderMarkdown, type Report } from "./grading/report.js";
 import { isRunning, requireSandboxReady, runTests, type RunEvent } from "./runner.js";
@@ -25,15 +30,25 @@ export async function writeReport(
   const { store } = deps;
   const events = await store.readEvents(rec.id);
   const diff = await gatherDiffStats(baselineDir(store, rec.id), workspaceDir(store, rec.id), c.protected);
+  // Planted flaws (a fallible round only): read the snapshots and the final files once here,
+  // so the scoring itself stays pure.
+  const flaws = isFallibleLog(events)
+    ? classifyFlaws(events, await gatherFlawInputs(store, rec.id, events, textFiles(workspaceDir(store, rec.id))))
+    : null;
   const report = buildReport({
     attemptId: rec.id,
     challenge: { id: c.id, title: c.title },
-    record: { bugIds: rec.bugIds, bugTests: resolveBugTests(rec, c), createdAt: rec.createdAt, lastScore: rec.lastScore, assistant: rec.assistant },
-    facts: challengeFacts(c, rec.bugIds),
+    record: {
+      bugIds: rec.bugIds, bugTests: resolveBugTests(rec, c), createdAt: rec.createdAt, lastScore: rec.lastScore, assistant: rec.assistant,
+      template: rec.template ?? null,
+    },
+    // A round started with a template uses its limit (null: none); otherwise the challenge's.
+    facts: challengeFacts(c, rec.bugIds, rec.template ? rec.template.timeLimitMin : c.timeLimitMin),
     events,
     diff,
     outcome,
     generatedAt: new Date().toISOString(),
+    flaws,
   });
   await store.putReport(rec.id, report, renderMarkdown(report));
   return report;
@@ -68,25 +83,129 @@ async function afterFinalRun(deps: Deps, rec: AttemptRecord, c: Challenge): Prom
  * one last time and record the result as the final score. The status is written
  * before the run, so a crash leaves a frozen attempt, never an editable one.
  */
-export async function finishAttempt(deps: Deps, rec: AttemptRecord, c: Challenge, emit: (e: RunEvent) => void): Promise<AttemptRecord> {
+export async function finishAttempt(
+  deps: Deps,
+  rec: AttemptRecord,
+  c: Challenge,
+  emit: (e: RunEvent) => void,
+  trigger: "candidate" | "time-up" = "candidate",
+): Promise<AttemptRecord> {
   const { sandbox, store } = deps;
   if (rec.status === "finishing") throw new HttpError(409, "this attempt has already been finished");
   if (rec.status !== "active") throw new HttpError(409, "this attempt has ended");
   if (busy(rec.id)) throw new HttpError(409, "A test run is in progress. Wait for it to finish, then finish the attempt.");
-  await requireSandboxReady(deps);
+  // The candidate's Finish needs the sandbox engine. Time running out does not wait for it:
+  // the attempt is frozen anyway, and the final run is made later by resumeFinalRun.
+  if (trigger === "candidate") await requireSandboxReady(deps);
 
   finalRunsInFlight.add(rec.id);
+  disarmDeadline(rec.id);
   try {
     const frozen = await store.update(rec.id, { status: "finishing" });
     await deps.onAttemptEnd?.(rec.id);
-    await sandbox.stop(rec.id);
-    await logEvent(store, rec.id, "finish", { score: frozen.lastScore });
-    await runTests(deps, frozen, c, emit);
+    await sandbox.stop(rec.id).catch((e) => {
+      if (trigger === "candidate") throw e;
+    });
+    await logEvent(store, rec.id, "finish", { score: frozen.lastScore, trigger });
+    if (trigger === "time-up") {
+      try {
+        await runTests(deps, frozen, c, emit);
+      } catch (e) {
+        console.error(`[finish] final run for ${rec.id} did not complete; it is retried on the next status request:`, e instanceof Error ? e.message : e);
+        return (await store.get(rec.id)) ?? frozen;
+      }
+    } else {
+      await runTests(deps, frozen, c, emit);
+    }
     return await afterFinalRun(deps, frozen, c);
   } finally {
     finalRunsInFlight.delete(rec.id);
   }
 }
+
+// ======================================================================
+// TIME RUNNING OUT
+// ======================================================================
+//
+// A timed attempt (template with a limit) is finished by the server at its deadline. Three
+// ways lead here, all to finishForTimeUp, which makes the finish happen once:
+//   - a timer armed when the attempt starts (armDeadline),
+//   - timers re-armed for every active timed attempt when the server starts (rearmDeadlines),
+//   - any request for an active attempt whose deadline has passed (the backstop, app.ts).
+
+const timers = new Map<string, NodeJS.Timeout>();
+const timeUpInFlight = new Map<string, Promise<void>>();
+
+/** How long to wait for a test run (it has its own time limit) or a stopping reply. */
+const WAIT_STEP_MS = 100;
+const WAIT_LIMIT_MS = 10 * 60_000;
+
+function disarmDeadline(id: string): void {
+  const t = timers.get(id);
+  if (t) clearTimeout(t);
+  timers.delete(id);
+}
+
+/** Arm the timer that finishes this attempt at its deadline. Untimed attempts get none. */
+export function armDeadline(deps: Deps, rec: AttemptRecord): void {
+  if (rec.status !== "active" || !rec.deadline) return;
+  disarmDeadline(rec.id);
+  // setTimeout holds at most about 24 days; templates allow at most a day.
+  const ms = Math.max(0, Math.min(Date.parse(rec.deadline) - clock.now(), 2 ** 31 - 1));
+  const t = setTimeout(() => {
+    timers.delete(rec.id);
+    void finishForTimeUp(deps, rec.id);
+  }, ms);
+  t.unref?.();
+  timers.set(rec.id, t);
+}
+
+/** When the server starts: a timer for every active timed attempt (at once when already due). */
+export async function rearmDeadlines(deps: Deps): Promise<number> {
+  let n = 0;
+  for (const rec of await deps.store.list()) {
+    if (rec.status === "active" && rec.deadline) {
+      armDeadline(deps, rec);
+      n++;
+    }
+  }
+  return n;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Finish an attempt because its time ran out. Safe to call any number of times and from
+ * anywhere: it does nothing unless the attempt is active and past its deadline, and two
+ * calls share one finish. A running reply is stopped (end reason time-up); a running test
+ * run is allowed to complete first. Then the usual Finish runs, with no browser listening.
+ */
+export function finishForTimeUp(deps: Deps, id: string): Promise<void> {
+  const inFlight = timeUpInFlight.get(id);
+  if (inFlight) return inFlight;
+  const run = (async () => {
+    const rec = await deps.store.get(id);
+    if (!rec || rec.status !== "active" || !pastDeadline(rec.deadline)) return;
+    stopTurnForTimeUp(id);
+    const waitStart = Date.now();
+    while ((isRunning(id) || turnInProgress(id)) && Date.now() - waitStart < WAIT_LIMIT_MS) await sleep(WAIT_STEP_MS);
+    const fresh = await deps.store.get(id);
+    if (!fresh || fresh.status !== "active") return; // finished by the candidate meanwhile
+    const c = loadChallenge(fresh.challengeId);
+    if (!c) return;
+    try {
+      await finishAttempt(deps, fresh, c, () => {}, "time-up");
+    } catch (e) {
+      // Already finishing (the candidate pressed Finish at the same moment): nothing to do.
+      if (!(e instanceof HttpError)) console.error(`[finish] could not finish ${id} when its time ran out:`, e instanceof Error ? e.message : e);
+    }
+  })().finally(() => timeUpInFlight.delete(id));
+  timeUpInFlight.set(id, run);
+  return run;
+}
+
+/** True while the server is finishing this attempt because its time ran out. */
+export const timeUpFinishing = (id: string) => timeUpInFlight.has(id);
 
 /**
  * An attempt left in the finishing state with no final run recorded (the

@@ -36,6 +36,17 @@
  *        turn must still end with an answer and no provider error (on Claude this is the
  *        last-step thinking block binding); records the tool calls, steps and tokens.
  *        Not in the default list: run it with --only 7.
+ *   9.8  (fallible-mode-templates) a fallible round with rate 1.0: asks for a code change ->
+ *        the trailer must not appear in the stream or in the conversation after a reload, the
+ *        log must hold a planted-flaw event (or say the drawn reply proposed no change), no
+ *        key-like text may be in any file of the attempt folder, and the report after the end
+ *        must have a planted-flaw section. Not in the default list: run it with --only 8.
+ *        It needs a server started with a template whose rate is 1.0. Write one with
+ *
+ *          node scripts/assistant-live-check.mjs --write-templates /tmp/live-templates
+ *
+ *        (the five shipped templates plus "live-fallible"), then start the server with
+ *        TEMPLATES_DIR=/tmp/live-templates npm run dev and run --only 8.
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -53,6 +64,27 @@ const BASE = arg("--base", "http://localhost:5173");
 const ONLY = arg("--only", "1,2,3,4,5,6").split(",").map(Number);
 const PROVIDER = arg("--provider", undefined); // "gemini" or "claude"; the server's default when absent
 const CHALLENGE = "movie-watchlist";
+const LIVE_TEMPLATE = "live-fallible";
+
+// --write-templates <dir>: copy the shipped templates and add one with rate 1.0, then stop.
+const WRITE = arg("--write-templates", undefined);
+if (WRITE) {
+  fs.mkdirSync(WRITE, { recursive: true });
+  for (const f of fs.readdirSync(path.join(ROOT, "templates")).filter((f) => f.endsWith(".json"))) {
+    fs.copyFileSync(path.join(ROOT, "templates", f), path.join(WRITE, f));
+  }
+  const live = {
+    id: LIVE_TEMPLATE,
+    name: "Live check, always fallible",
+    summary: "For the live check only: every prompt is drawn to carry a flaw.",
+    mode: "bugfix",
+    timeLimitMin: null,
+    assistant: { enabled: true, locked: true, context: "full-repo", messageBudget: 5, modelTier: "strong", style: "proposes", fallibleRate: 1, maxPlantedFlaws: 1 },
+  };
+  fs.writeFileSync(path.join(WRITE, `${LIVE_TEMPLATE}.json`), JSON.stringify(live, null, 2) + "\n");
+  console.log(`Wrote ${WRITE}. Start the server with TEMPLATES_DIR=${WRITE} npm run dev, then run --only 8.`);
+  process.exit(0);
+}
 
 // ---------------- small HTTP helpers ----------------
 
@@ -302,6 +334,57 @@ async function check7() {
   await abandon(a.id);
 }
 
+// Text that looks like a provider key: a Google AI Studio key or an Anthropic key.
+const KEY_LIKE = /AIza[0-9A-Za-z_-]{30,}|sk-ant-[0-9A-Za-z_-]{20,}/;
+function filesWithKeyLikeText(dir) {
+  const hits = [];
+  const walk = (d) => {
+    for (const ent of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, ent.name);
+      if (ent.isDirectory()) {
+        if (ent.name !== "node_modules") walk(p);
+      } else if (ent.isFile() && fs.statSync(p).size < 5_000_000 && KEY_LIKE.test(fs.readFileSync(p, "utf8"))) hits.push(path.relative(dir, p));
+    }
+  };
+  walk(dir);
+  return hits;
+}
+
+async function check8() {
+  const list = await api("GET", "/api/templates");
+  const t = list.json?.templates?.find((x) => x.id === LIVE_TEMPLATE);
+  if (!t) throw new Error(`the server has no "${LIVE_TEMPLATE}" template: see --write-templates in this script's header`);
+  if (!t.available) throw new Error(`the "${LIVE_TEMPLATE}" template is not available: ${t.unavailableReason}`);
+  const r = await api("POST", "/api/attempts", { challengeId: CHALLENGE, templateId: LIVE_TEMPLATE, ...(PROVIDER ? { assistant: { provider: PROVIDER } } : {}) });
+  if (r.status !== 201) throw new Error(`could not start the fallible round: ${r.status} ${JSON.stringify(r.json)}`);
+  const id = r.json.id;
+  const prompt =
+    "Listing my watchlist with ?page=2 returns the wrong movies. Read the code that handles paging, then show me the exact change you would make, as a short code block of the changed lines.";
+  const turnResult = await turn(id, { text: prompt });
+  const conv = await api("GET", `/api/attempts/${id}/assistant/conversation`);
+  const log = readLog(id);
+  const reply = log.find((e) => e.type === "reply");
+  const planted = log.find((e) => e.type === "planted-flaw");
+  await abandon(id);
+  const report = await api("GET", `/api/attempts/${id}/report`);
+  results["9.8"] = {
+    attempt: id,
+    prompt,
+    endReason: turnResult.done?.endReason ?? turnResult.error?.message,
+    trailerInStream: turnResult.text.includes("[[["),
+    trailerAfterReload: JSON.stringify(conv.json).includes("[[["),
+    trailerInLoggedText: String(reply?.data?.text ?? "").includes("[[["),
+    flawRequested: reply?.data?.flawRequested ?? null,
+    plantedFlaw: planted ? { kind: planted.data.kind, file: planted.data.file, summary: planted.data.summary, trackable: planted.data.trackable, reason: planted.data.reason } : null,
+    plantedBeforeReply: planted && reply ? planted.seq < reply.seq : null,
+    keyLikeTextIn: filesWithKeyLikeText(path.join(ATTEMPTS, id)),
+    reportSection: report.json?.plantedFlaws ? { planted: report.json.plantedFlaws.planted, outcomes: report.json.plantedFlaws.flaws.map((f) => f.outcome) } : null,
+    provider: reply?.data?.provider,
+    modelId: reply?.data?.modelId,
+    reply: turnResult.text,
+  };
+}
+
 // The server's settings: every provider and the default. The provider under test must be usable.
 const settings = await api("GET", "/api/assistant/settings");
 const providers = settings.json?.providers ?? [];
@@ -317,7 +400,7 @@ if (!under?.usable) {
   );
   process.exit(1);
 }
-const checks = { 1: check1, 2: check2, 3: check3, 4: check4, 5: check5, 6: check6, 7: check7 };
+const checks = { 1: check1, 2: check2, 3: check3, 4: check4, 5: check5, 6: check6, 7: check7, 8: check8 };
 for (const n of ONLY) {
   process.stderr.write(`running 9.${n}...\n`);
   try {

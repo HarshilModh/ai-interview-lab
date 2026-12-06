@@ -1,0 +1,14 @@
+{
+  "id": "free-practice",
+  "name": "Free practice",
+  "summary": "No timer. Choose whether you want an assistant and how it works.",
+  "mode": "any",
+  "timeLimitMin": null,
+  "assistant": {
+    "enabled": false,
+    "locked": false,
+    "context": "full-repo",
+    "style": "guide",
+    "fallibleRate": 0
+  }
+}

@@ -248,7 +248,7 @@ describe("report: the assistant (6.1)", () => {
     }
   });
 
-  it("scores both assistant areas under rules version 2, and marks them not applicable without an assistant", () => {
+  it("scores both assistant areas under rules version 3 (as in 2 with no planted flaw), and marks them not applicable without an assistant", () => {
     // Link each reply to the prompt before it, as the server does, and add a pasted block.
     const i = withAssistant();
     let lastPrompt = 0;
@@ -262,7 +262,7 @@ describe("report: the assistant (6.1)", () => {
     i.events.splice(finishAt, 0, { ...pasteEv, seq: i.events[finishAt].seq - 0.5 }); // just before Finish
     const withA = buildReport(i);
     const without = buildReport(input());
-    expect(withA.rulesVersion).toBe(2);
+    expect(withA.rulesVersion).toBe(3);
     // "What does removeMovie do?" names a function; "Thanks" names nothing; the failed turn is not counted.
     expect(withA.areas.find((a) => a.key === "prompts")).toMatchObject({
       score: 3, evidence: "1 of 2 prompts specific, 0 broad; 3 of 15 messages used.",
@@ -278,7 +278,7 @@ describe("report: the assistant (6.1)", () => {
     expect([unlinked.band, unlinked.bandRule]).toEqual([without.band, without.bandRule]);
     // The readable report carries the rule and the evidence of both areas, and the version.
     const md = renderMarkdown(withA);
-    expect(md).toContain("- Rules version: 2");
+    expect(md).toContain("- Rules version: 3");
     expect(md).toContain("| Prompt quality | 3 | 3: at least 1/2 specific and at most 1 broad | 1 of 2 prompts specific, 0 broad; 3 of 15 messages used. |");
     expect(md).toMatch(/\| Checking the AI \| 1 \| 1: fewer than 1\/3 checked \| 0 of 1 paste of assistant code checked; median [\d.]+ min from reply to paste\. \|/);
     expect(renderMarkdown(unlinked)).toContain("| Checking the AI | not scored | no assistant code was pasted |  |");

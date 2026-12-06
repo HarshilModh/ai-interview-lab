@@ -89,10 +89,22 @@ export function TaskPanel({ attempt, assistant, assistantBusy = false }: { attem
         ) : (
           <>
             <p className="time-limit">
-              <span className="time-limit-num">{attempt.timeLimitMin} min</span>
-              <span>
-                Nominal time limit. There is no countdown; it places the time-management marks in your report.
-              </span>
+              {attempt.timeLimitMin === null ? (
+                <>
+                  <span className="time-limit-num">No limit</span>
+                  <span>This round has no time limit, so time management is not scored.</span>
+                </>
+              ) : attempt.template !== null ? (
+                <>
+                  <span className="time-limit-num">{attempt.timeLimitMin} min</span>
+                  <span>The countdown is in the top bar. At zero the attempt finishes by itself: unsaved changes are not kept.</span>
+                </>
+              ) : (
+                <>
+                  <span className="time-limit-num">{attempt.timeLimitMin} min</span>
+                  <span>Nominal time limit. There is no countdown; it places the time-management marks in your report.</span>
+                </>
+              )}
             </p>
             <Markdown text={attempt.task} />
             <h3>

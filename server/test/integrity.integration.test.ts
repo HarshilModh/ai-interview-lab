@@ -269,7 +269,7 @@ describe.skipIf(!dockerReady)("integrity and session log through the API (needs 
         expect(text).not.toContain(b);
         expect(text).not.toContain(JSON.parse(fs.readFileSync(path.join(c.dir, "bugs", b, "bug.json"), "utf8")).fix);
       }
-      expect(text).not.toMatch(/targetTests|bugIds|"seed"/);
+      expect(text).not.toMatch(/targetTests|bugIds|"seed"|"fallible"|fallibleRate|maxPlanted|\[\[\[\/?FLAW|planted-flaw|flawRequested/);
     });
   });
 

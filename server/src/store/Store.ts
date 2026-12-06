@@ -36,7 +36,21 @@ export interface AttemptRecord {
   assistant?: AssistantSettings;
   /** Running totals for the limits and the status view. Only set when the assistant is on. */
   assistantUsage?: AssistantUsage;
+  /**
+   * The round template the attempt was started with, copied at the start so editing the
+   * file never changes a running attempt. Absent: started without a template (or before
+   * templates existed).
+   */
+  template?: { id: string; name: string; timeLimitMin: number | null };
+  /**
+   * When the round's time runs out (ISO 8601). Only set for an attempt started with a
+   * template that has a time limit; the server finishes the attempt at this moment.
+   */
+  deadline?: string;
 }
+
+/** guide: hints, never the fix. proposes: may show a proposed change as a short code block. */
+export type AssistantStyle = "guide" | "proposes";
 
 /**
  * "full-repo": the assistant can read the whole workspace through its three tools.
@@ -71,6 +85,15 @@ export type AssistantSettings =
       providers?: Partial<
         Record<"gemini" | "claude" | "fake", { models: Record<Tier, string>; contextWindow: number }>
       >;
+      // From the round template. Absent on attempts started without one: guide, tier free.
+      style?: AssistantStyle;
+      /** The template locks the tier: a prompt naming another tier is refused. */
+      tierLocked?: boolean;
+      /**
+       * Hidden from the candidate: how often a reply is asked to contain one planted flaw,
+       * and the most flaws planted in this attempt. Only set when the rate is above 0.
+       */
+      fallible?: { rate: number; maxPlanted: number };
     }
   | { enabled: false; offReason?: string };
 

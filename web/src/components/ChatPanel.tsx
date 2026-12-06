@@ -11,8 +11,9 @@ import {
 import {
   endTurn, errorOpensSettings, failTurn, fromServer, joinQueued, layoutTurn, modelChoices, newLiveTurn, providerLabel, startingChoice, turnNote, windowFor, type Shown, type Steer,
 } from "./chatModel";
-import { ChatIcon, ChevronIcon, CheckIcon, CloseIcon, ListIcon, MinusIcon, SearchIcon, SendIcon, SlidersIcon, StopIcon, FileIcon } from "./Icons";
+import { ChatIcon, ChevronIcon, CheckIcon, CloseIcon, InfoIcon, ListIcon, MinusIcon, SearchIcon, SendIcon, SlidersIcon, StopIcon, FileIcon } from "./Icons";
 import { ReplyText } from "./ReplyText";
+import { mayBeWrongNote } from "./rounds";
 
 type On = Extract<AssistantView, { enabled: true }>;
 
@@ -351,6 +352,8 @@ export function ChatPanel({ attemptId, active, assistant, openPath, selectionLin
     );
   }
 
+  // A round that fixes the tier offers only that tier, on each usable provider.
+  const choices = modelChoices(assistant).filter((c) => !assistant.tierLocked || c.tier === assistant.tier);
   const last = turns[turns.length - 1];
   const statusText = streaming ? "The assistant is replying." : last && !last.live && last.endReason ? "The reply has finished." : "";
 
@@ -374,8 +377,13 @@ export function ChatPanel({ attemptId, active, assistant, openPath, selectionLin
           {assistant.context === "current-file" ? <FileIcon width={12} height={12} /> : <ListIcon width={12} height={12} />}
           {assistant.context === "current-file" ? "Current file only" : "Full repository"}
         </span>
+        {assistant.tierLocked && Object.keys(assistant.providers).length < 2 ? (
+          <span className="chat-mode" title="This round fixes the model tier.">
+            {assistant.tier === "strong" ? "Strong" : "Weak"} · {choices[0]?.model}
+          </span>
+        ) : (
         <label className="chat-model">
-          <span className="sr-only">Model for the next prompt</span>
+          <span className="sr-only">{assistant.tierLocked ? "Provider for the next prompt" : "Model for the next prompt"}</span>
           <select
             value={`${provider}|${tier}`}
             disabled={!active}
@@ -388,20 +396,21 @@ export function ChatPanel({ attemptId, active, assistant, openPath, selectionLin
             {Object.keys(assistant.providers).length > 1
               ? Object.keys(assistant.providers).map((p) => (
                   <optgroup key={p} label={providerLabel(p)}>
-                    {modelChoices(assistant).filter((c) => c.provider === p).map((c) => (
+                    {choices.filter((c) => c.provider === p).map((c) => (
                       <option key={c.tier} value={`${p}|${c.tier}`}>
                         {c.tier === "strong" ? "Strong" : "Weak"} · {c.model}
                       </option>
                     ))}
                   </optgroup>
                 ))
-              : modelChoices(assistant).map((c) => (
+              : choices.map((c) => (
                   <option key={c.tier} value={`${c.provider}|${c.tier}`}>
                     {c.tier === "strong" ? "Strong" : "Weak"} · {c.model}
                   </option>
                 ))}
           </select>
         </label>
+        )}
         <Meter label="Tokens" used={assistant.tokensUsed} total={assistant.tokenCap} hint="Tokens this attempt has used, against its cap." />
         {windowFor(assistant, contextProvider ?? assistant.provider) !== null && (
           <Meter
@@ -413,6 +422,10 @@ export function ChatPanel({ attemptId, active, assistant, openPath, selectionLin
         )}
       </div>
 
+      <p className={`chat-wrong${assistant.mayBeWrong ? " fallible" : ""}`} role="note">
+        <InfoIcon width={12} height={12} /> {mayBeWrongNote(assistant.mayBeWrong)}
+      </p>
+
       <div className="chat-log" ref={logRef} onScroll={onScroll} role="log" aria-label="Conversation" aria-live="off" tabIndex={0}>
         {turns.length === 0 && !loadError && (
           <div className="chat-empty">
@@ -420,8 +433,10 @@ export function ChatPanel({ attemptId, active, assistant, openPath, selectionLin
               <ChatIcon width={18} height={18} />
             </span>
             <p>
-              Ask about the code. {assistant.context === "current-file" ? "It sees only the file you have open." : "It can read, search and list the files in this repository."} It guides you
-              with explanations and hints, and leaves the fixes to you.
+              Ask about the code. {assistant.context === "current-file" ? "It sees only the file you have open." : "It can read, search and list the files in this repository."}{" "}
+              {assistant.style === "proposes"
+                ? "It explains the code and may propose a change as a short snippet; applying it is up to you."
+                : "It guides you with explanations and hints, and leaves the fixes to you."}
             </p>
           </div>
         )}

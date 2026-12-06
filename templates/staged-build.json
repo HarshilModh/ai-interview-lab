@@ -1,0 +1,16 @@
+{
+  "id": "staged-build",
+  "name": "Staged build",
+  "summary": "Build a feature in stages in 45 minutes, with the next stage shown when the current one passes.",
+  "mode": "staged",
+  "timeLimitMin": 45,
+  "assistant": {
+    "enabled": true,
+    "locked": true,
+    "context": "full-repo",
+    "messageBudget": 20,
+    "modelTier": "strong",
+    "style": "guide",
+    "fallibleRate": 0
+  }
+}

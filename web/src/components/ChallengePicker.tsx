@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { api, type AssistantContext, type AssistantSettings, type AssistantStart, type ChallengeInfo, type Tier } from "../api";
+import { api, type AssistantContext, type AssistantSettings, type AssistantStart, type ChallengeInfo, type TemplateInfo, type Tier } from "../api";
 import type { ThemeName } from "../theme/tokens";
 import { Disclosure } from "./Disclosure";
 import { ArrowIcon, CheckIcon, CloseIcon, SlidersIcon } from "./Icons";
 import { Wordmark } from "./Logo";
 import { ThemeToggle } from "./ThemeToggle";
+import { defaultTemplate, fitsChallenge, templateRules } from "./rounds";
 
 interface Props {
   disabled: boolean;
@@ -12,8 +13,8 @@ interface Props {
   ready: boolean | null;
   theme: ThemeName;
   onToggleTheme: () => void;
-  /** Start an attempt, with the assistant choice made on this screen. */
-  onStart: (id: string, assistant: AssistantStart) => Promise<void>;
+  /** Start an attempt with the chosen round template and, where the template allows, the assistant choice. */
+  onStart: (id: string, templateId: string, assistant?: Partial<AssistantStart>) => Promise<void>;
   /** Changes whenever a key was saved or removed in the settings dialog, so usability is checked again. */
   settingsVersion: number;
   onOpenSettings: () => void;
@@ -64,7 +65,15 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, onStart
   const tier = tierChoice ?? settings?.defaults.tier ?? "strong";
   const budget = budgetChoice === undefined ? (settings?.defaults.messageBudget ?? 20) : budgetChoice;
   const usable = provider !== undefined;
-  const on = wantAssistant && usable; // a removed key switches it off by itself
+
+  // The round templates. Their availability depends on the keys too, so they are asked
+  // for again whenever the settings dialog changes a key.
+  const [templates, setTemplates] = useState<TemplateInfo[] | null>(null);
+  const [templateChoice, setTemplateChoice] = useState<string | undefined>(undefined);
+  const template = templates?.find((t) => t.id === templateChoice && t.available) ?? (templates ? defaultTemplate(templates) : undefined);
+  const locked = template?.assistant.locked ?? false;
+  // Free practice: the candidate's switch. A locked template: its own on/off.
+  const on = locked ? !!template?.assistant.enabled && usable : wantAssistant && usable; // a removed key switches it off by itself
 
   useEffect(() => {
     api.challenges().then(setChallenges, (e) => setError(e.message));
@@ -74,19 +83,51 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, onStart
       (r) => (setSettings(r), setSettingsError(null)),
       (e) => setSettingsError(e.message),
     );
+    api.templates().then(setTemplates, (e) => setError(e.message));
   }, [settingsVersion]);
 
   const start = async (id: string) => {
+    if (!template) return;
     setStarting(id);
     setError(null);
     try {
-      await onStart(id, { enabled: on, context, ...(on && provider ? { provider: provider.id } : {}), tier, messageBudget: budget });
+      // A locked template takes only the provider; free practice takes every choice.
+      const assistant: Partial<AssistantStart> | undefined = locked
+        ? on && provider ? { provider: provider.id } : undefined
+        : { enabled: on, context, ...(on && provider ? { provider: provider.id } : {}), tier, messageBudget: budget };
+      await onStart(id, template.id, assistant);
     } catch (e: any) {
       setError(e.message);
     } finally {
       setStarting(null);
     }
   };
+
+  // The provider choice, shown for any round with an assistant when more than one has a key.
+  const providerField = on && settings && provider && (
+    <div className="assist-field">
+      <span className="assist-label-text" id="assist-provider-h">Provider</span>
+      {usableProviders.length > 1 ? (
+        <div className="assist-modes" role="radiogroup" aria-labelledby="assist-provider-h">
+          {usableProviders.map((p) => (
+            <button key={p.id} type="button" role="radio" aria-checked={provider.id === p.id} className="mode" onClick={() => setProviderChoice(p.id)}>
+              <strong>{p.name}</strong>
+              <span>{p.id === settings.defaultProvider ? "The default for new attempts." : "Billed to your own account with this provider."}</span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p className="assist-one-provider">
+          <strong>{provider.name}</strong> <span className="muted">is the only provider with a key.</span>
+        </p>
+      )}
+      <span className="small-print">
+        {usableProviders.length > 1
+          ? `Where the attempt starts. You can switch provider${locked ? "" : ", and model,"} for each prompt in the chat. Every request is billed to your own account with the provider that answers it.`
+          : "Every request is billed to your own account with the provider."}
+      </span>
+    </div>
+  );
 
   return (
     <>
@@ -134,7 +175,12 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, onStart
                 {c.poolSize > c.bugCount ? `, drawn from ${c.poolSize}` : ""}
               </p>
             </div>
-            <button className="primary" disabled={disabled || starting !== null} onClick={() => start(c.id)}>
+            <button
+              className="primary"
+              disabled={disabled || starting !== null || !template || !fitsChallenge(template, c.mode)}
+              title={template && !fitsChallenge(template, c.mode) ? `The round "${template.name}" does not fit this challenge` : undefined}
+              onClick={() => start(c.id)}
+            >
               {starting === c.id ? "Starting…" : <>Start <ArrowIcon width={13} height={13} /></>}
             </button>
             </div>
@@ -152,8 +198,105 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, onStart
       </ul>
       </div>
       <div className="picker-side">
-      <h2 className="picker-section-label">Assistant</h2>
+      <h2 className="picker-section-label">Round</h2>
+      <section className="round-pick" aria-labelledby="round-pick-h">
+        <h2 id="round-pick-h" className="sr-only">Round format</h2>
+        {templates === null && !error && (
+          <div className="skeleton-card" role="status" aria-label="Loading rounds">
+            <span className="skeleton w60" />
+            <span className="skeleton w40" />
+          </div>
+        )}
+        <div className="tpl-list" role="radiogroup" aria-labelledby="round-pick-h">
+          {templates?.map((t) => {
+            const rules = templateRules(t, settings?.defaults.messageBudget ?? null);
+            const needsKey = !t.available && t.assistant.enabled && t.assistant.locked && !usable && t.mode !== "staged";
+            return (
+              <div key={t.id} className={`tpl-card${t.available ? "" : " unavailable"}`}>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={template?.id === t.id}
+                  aria-disabled={!t.available}
+                  disabled={!t.available}
+                  className="tpl-choice"
+                  onClick={() => setTemplateChoice(t.id)}
+                >
+                  <span className="tpl-name">
+                    {t.name}
+                  </span>
+                  <span className="tpl-summary">{t.summary}</span>
+                  <ul className="tpl-rules">
+                    {rules.map((r) => (
+                      <li key={r}>{r}</li>
+                    ))}
+                  </ul>
+                  {t.assistant.enabled || !t.assistant.locked ? (
+                    <span className={`tpl-wrong${t.mayBeWrong ? " fallible" : ""}`}>{t.mayBeWrongText}</span>
+                  ) : null}
+                </button>
+                {!t.available && (
+                  <p className="tpl-why">
+                    <span>{t.unavailableReason}</span>
+                    {needsKey && (
+                      <button className="small" onClick={onOpenSettings}>
+                        <SlidersIcon width={12} height={12} /> Set up a key
+                      </button>
+                    )}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+      {template && (template.assistant.enabled || !locked) && (
       <section className="assist-pick" aria-labelledby="assist-pick-h">
+        {locked ? (
+          <>
+            <div className="assist-pick-head">
+              <div>
+                <h2 id="assist-pick-h">AI assistant</h2>
+                <p className="muted">
+                  {template.assistant.style === "proposes"
+                    ? "A chat that explains the code and proposes changes as short snippets. It cannot change files, run anything or reach the internet."
+                    : "A chat that explains the code and gives hints. It never writes the fix for you, and it cannot change files, run anything or reach the internet."}
+                </p>
+              </div>
+              <span className="tpl-fixed">Fixed for this round</span>
+            </div>
+            <dl className="tpl-locked" aria-label="Assistant settings for this round">
+              <div>
+                <dt>What it can see</dt>
+                <dd>{template.assistant.context === "current-file" ? "Current file only" : "Full repository"}</dd>
+              </div>
+              <div>
+                <dt>Model</dt>
+                <dd>
+                  {template.assistant.tier === "weak" ? "Weak" : "Strong"}
+                  {provider && template.assistant.tier && <code>{provider.models[template.assistant.tier]}</code>}
+                </dd>
+              </div>
+              <div>
+                <dt>Messages</dt>
+                <dd>{template.assistant.messageBudget === null ? "No limit" : template.assistant.messageBudget === "default" ? (settings?.defaults.messageBudget ?? "default") : template.assistant.messageBudget}</dd>
+              </div>
+            </dl>
+            <p className={`tpl-wrong${template.mayBeWrong ? " fallible" : ""}`} role="note">{template.mayBeWrongText}</p>
+            {settings && !usable && (
+              <p className="assist-why">
+                <span>{settings.providers.map((p) => p.reason).filter(Boolean).join(" ") || "The assistant is not available."}</span>
+                <button className="small" onClick={onOpenSettings}>
+                  <SlidersIcon width={12} height={12} /> Set up a key
+                </button>
+              </p>
+            )}
+            {settingsError && <p className="field-error">Could not check the assistant: {settingsError}</p>}
+            {providerField}
+            {on && <Disclosure provider={usableProviders.map((p) => p.name)} />}
+          </>
+        ) : (
+          <>
         <div className="assist-pick-head">
           <div>
             <h2 id="assist-pick-h">AI assistant</h2>
@@ -175,28 +318,7 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, onStart
         {settingsError && <p className="field-error">Could not check the assistant: {settingsError}</p>}
         {on && settings && provider && (
           <>
-            <div className="assist-field">
-              <span className="assist-label-text" id="assist-provider-h">Provider</span>
-              {usableProviders.length > 1 ? (
-                <div className="assist-modes" role="radiogroup" aria-labelledby="assist-provider-h">
-                  {usableProviders.map((p) => (
-                    <button key={p.id} type="button" role="radio" aria-checked={provider.id === p.id} className="mode" onClick={() => setProviderChoice(p.id)}>
-                      <strong>{p.name}</strong>
-                      <span>{p.id === settings.defaultProvider ? "The default for new attempts." : "Billed to your own account with this provider."}</span>
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <p className="assist-one-provider">
-                  <strong>{provider.name}</strong> <span className="muted">is the only provider with a key.</span>
-                </p>
-              )}
-              <span className="small-print">
-                {usableProviders.length > 1
-                  ? "Where the attempt starts. You can switch provider, and model, for each prompt in the chat. Every request is billed to your own account with the provider that answers it."
-                  : "Every request is billed to your own account with the provider."}
-              </span>
-            </div>
+            {providerField}
             <div className="assist-field">
               <span className="assist-label-text" id="assist-context-h">What it can see</span>
               <div className="assist-modes" role="radiogroup" aria-labelledby="assist-context-h">
@@ -236,12 +358,15 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, onStart
             <Disclosure provider={usableProviders.map((p) => p.name)} />
           </>
         )}
+          </>
+        )}
         <div className="assist-pick-foot">
           <button className="small" onClick={onOpenSettings}>
             <SlidersIcon width={12} height={12} /> Assistant settings
           </button>
         </div>
       </section>
+      )}
       </div>
       </div>
 

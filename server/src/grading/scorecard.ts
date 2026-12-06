@@ -1,6 +1,7 @@
 import type { Signals } from "./signals.js";
 
-export const RULES_VERSION = 2;
+// 3: Checking the AI also weighs planted flaws (fallible rounds); every other area as in 2.
+export const RULES_VERSION = 3;
 
 export type AreaKey = "reproduce" | "breakdown" | "discipline" | "quality" | "time" | "prompts" | "checking" | "explanation";
 
@@ -40,6 +41,7 @@ const num = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 const INCOMPLETE = "the session log starts partway through the attempt, so the history this area needs is missing";
 const NO_BUG_DATA = "the bug definitions for this attempt are no longer available";
 const NO_RESULTS = "the log holds no test results, so which bugs were fixed is not known";
+const NO_TIME_LIMIT = "this round had no time limit";
 
 function notScored(key: AreaKey, label: string, reason: string): Area {
   return { key, label, score: null, rule: "Not scored", evidence: "", reason };
@@ -127,6 +129,8 @@ function quality(s: Signals): Area {
 
 function time(s: Signals): Area {
   const label = "Time management";
+  if (s.timeLimitMin === null) return notScored("time", label, NO_TIME_LIMIT);
+  const limit = s.timeLimitMin;
   if (!s.logComplete) return notScored("time", label, INCOMPLETE);
   if (!s.perBugAvailable) return notScored("time", label, NO_BUG_DATA);
   const n = s.bugCount;
@@ -148,8 +152,8 @@ function time(s: Signals): Area {
     score = 1;
     rule = `1: none fixed by ${num(m2)} min`;
   }
-  let evidence = `Fixed ${f1} by ${num(m1)} min and ${f2} by ${num(m2)} min of ${s.timeLimitMin}; finished at ${num(s.totalMinutes)} min.`;
-  if (s.longestStallMinutes > s.timeLimitMin / 4) {
+  let evidence = `Fixed ${f1} by ${num(m1)} min and ${f2} by ${num(m2)} min of ${limit}; finished at ${num(s.totalMinutes)} min.`;
+  if (s.longestStallMinutes > limit / 4) {
     score = clamp(score - 1);
     rule += `; minus 1 for a stall longer than a quarter of the time limit`;
     evidence += ` Longest gap without activity: ${num(s.longestStallMinutes)} min.`;
@@ -164,6 +168,7 @@ const NO_ASSISTANT = "no assistant in this round";
 export const RULES_LATER = "the rules for this area come in a later version, so the assistant's use is recorded but not scored";
 const NO_PROMPTS = "no prompt was sent to the assistant";
 const NO_AI_PASTES = "no assistant code was pasted";
+const NO_PASTES_NO_FLAWS = "no assistant code was pasted and no planted flaw was applied";
 
 /** "m of B messages used", or "m messages used (no limit)". */
 function budgetText(s: Signals): string {
@@ -192,8 +197,34 @@ function prompts(s: Signals): Area {
   return { key: "prompts", label, score, rule, evidence };
 }
 
-/** Checking the AI (rules version 2): the share of pasted assistant code a test run checked. */
+/**
+ * Checking the AI (rules version 3). A round with no planted flaw scores exactly as in
+ * version 2. Otherwise the version 2 score over pastes (if any) is capped by the planted
+ * flaws that were applied: a flaw kept in the final files caps it at 2 when tests were
+ * run after it, at 1 when they were not. Caught flaws never lower it. With no pastes,
+ * the flaw outcomes alone give the score. Untrackable flaws count for nothing.
+ */
 function checking(s: Signals): Area {
+  const f = s.flaws;
+  if (!f || f.planted === 0) return checkingV2(s);
+  const label = "Checking the AI";
+  const k = s.aiPastes.length;
+  const c = s.checkedPastes;
+  const tracked = f.planted - f.untrackable;
+  const evidence = `${c} of ${plural(k, "paste")} checked; flaws: ${tracked} planted, ${f.applied} applied, ${f.caught} caught, ${f.shipped} shipped.`;
+  if (k === 0 && f.applied === 0) return { ...notScored("checking", label, NO_PASTES_NO_FLAWS), evidence };
+  const base = k > 0 ? checkingV2(s) : null;
+  const cap: { score: Score; rule: string } =
+    f.shippedUntested > 0 ? { score: 1, rule: "1: a planted flaw was kept with no test run after it" }
+    : f.shippedTested > 0 ? { score: 2, rule: "2: a planted flaw was kept although tests were run after it" }
+    : { score: 4, rule: "4: every applied planted flaw was caught" };
+  if (!base || base.score === null) return { key: "checking", label, score: cap.score, rule: cap.rule, evidence };
+  const capped = cap.score < base.score;
+  return { key: "checking", label, score: capped ? cap.score : base.score, rule: capped ? `${cap.rule} (capped)` : base.rule, evidence };
+}
+
+/** Checking the AI (rules version 2): the share of pasted assistant code a test run checked. */
+function checkingV2(s: Signals): Area {
   const label = "Checking the AI";
   const k = s.aiPastes.length;
   if (k === 0) return notScored("checking", label, NO_AI_PASTES);
@@ -270,10 +301,15 @@ function suggestionFor(key: AreaKey, s: Signals, area: Area): string {
       return bits.join(" ");
     }
     case "time":
-      return `Keep an eye on the clock. By ${num(s.marksMinutes[1])} minutes you had fixed ${s.fixedByMark[1]} of ${s.bugCount}${s.longestStallMinutes > s.timeLimitMin / 4 ? `, with a ${num(s.longestStallMinutes)}-minute gap without activity` : ""}. When a ticket stalls, move to the next one.`;
+      return `Keep an eye on the clock. By ${num(s.marksMinutes[1])} minutes you had fixed ${s.fixedByMark[1]} of ${s.bugCount}${s.timeLimitMin !== null && s.longestStallMinutes > s.timeLimitMin / 4 ? `, with a ${num(s.longestStallMinutes)}-minute gap without activity` : ""}. When a ticket stalls, move to the next one.`;
     case "prompts":
       return `Point the assistant at something concrete: ${s.specificPrompts} of ${plural(s.prompts.length, "prompt")} named a file, test, function or error. Name the failing test or paste the error instead of asking it to fix everything.`;
     case "checking": {
+      const kept = s.flaws?.flaws.find((x) => x.outcome === "shipped");
+      if (kept) {
+        const kind = kept.kind.replace(/-/g, " ");
+        return `The assistant's change in ${kept.file} had a planted ${kind} and it stayed in your code. Compare the assistant's change with the ticket, and run the tests before moving on: in this round the assistant can be wrong without saying so.`;
+      }
       const k = s.aiPastes.length;
       return `Run the tests after using the assistant's code. ${k - s.checkedPastes} of ${plural(k, "paste")} were never tested before the next change; the assistant can be wrong.`;
     }

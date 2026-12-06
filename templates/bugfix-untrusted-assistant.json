@@ -1,0 +1,17 @@
+{
+  "id": "bugfix-untrusted-assistant",
+  "name": "Bug-fix, untrusted assistant",
+  "summary": "Fix the tickets in 60 minutes with an assistant that proposes changes. Some of them may be wrong: check before you trust.",
+  "mode": "bugfix",
+  "timeLimitMin": 60,
+  "assistant": {
+    "enabled": true,
+    "locked": true,
+    "context": "full-repo",
+    "messageBudget": 20,
+    "modelTier": "strong",
+    "style": "proposes",
+    "fallibleRate": 0.3,
+    "maxPlantedFlaws": 3
+  }
+}

@@ -26,11 +26,13 @@ function areas(attempt: Attempt): Area[] {
     { label: "Task breakdown", top: "No single run fixes more than one bug.", lowers: "Fixing several bugs between two runs." },
     { label: "Testing discipline", top: "A median of at most 2 saves between runs.", lowers: "Long stretches of saves without a run; a regression left at the end caps it at 2." },
     { label: "Code quality", top: "Changed lines at most 2 times the minimal fix.", lowers: "Large diffs, files no fix needed, changes to protected files." },
-    {
-      label: "Time management",
-      top: `${third} of ${n} fixed by ${minutes(limit / 3)} min and ${twoThirds} by ${minutes((2 * limit) / 3)} min.`,
-      lowers: "Falling behind those marks, or a gap longer than a quarter of the time limit.",
-    },
+    limit === null
+      ? { label: "Time management", top: "Not scored: this round has no time limit.", lowers: "Nothing." }
+      : {
+          label: "Time management",
+          top: `${third} of ${n} fixed by ${minutes(limit / 3)} min and ${twoThirds} by ${minutes((2 * limit) / 3)} min.`,
+          lowers: "Falling behind those marks, or a gap longer than a quarter of the time limit.",
+        },
   ];
 }
 
@@ -58,7 +60,8 @@ export function Rubric({ attempt }: { attempt: Attempt }) {
         ))}
       </ol>
       <p className="rubric-next">
-        <span className="tag-next">Later</span> Prompt quality and checking the AI are scored once the AI assistant exists.
+        With an assistant, Prompt quality and Checking the AI are scored too. Checking the AI rewards running the tests after
+        using the assistant's code; when the round's assistant may be wrong, a planted mistake left in your code lowers it.
       </p>
     </div>
   );

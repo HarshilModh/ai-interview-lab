@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, ApiError, PASTE_MATCH_CHARS, type AssistantStart, type AssistantView, type Attempt, type Health, type Report as ReportData, type RunResult, type TreeNode } from "./api";
+import { api, ApiError, PASTE_MATCH_CHARS, TIME_UP_EVENT, type AssistantStart, type AssistantView, type Attempt, type Health, type Report as ReportData, type RunResult, type TreeNode } from "./api";
 import { AssistantSettings } from "./components/AssistantSettings";
 import { BlockingNotice } from "./components/BlockingNotice";
 import { BottomPanel } from "./components/BottomPanel";
@@ -12,6 +12,7 @@ import { FileTree } from "./components/FileTree";
 import { Report } from "./components/Report";
 import { TaskPanel } from "./components/TaskPanel";
 import { TopBar } from "./components/TopBar";
+import { secondsLeftAt } from "./components/rounds";
 import { monaco } from "./monaco";
 import { useTheme } from "./theme/theme";
 
@@ -176,6 +177,48 @@ export function App() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engineUp]);
+
+  // --- the countdown of a timed round. The server says how many seconds are left; the page
+  // counts down from the moment that answer arrived, so a reload shows the right time.
+  const [countFrom, setCountFrom] = useState<{ seconds: number; at: number } | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const serverSeconds = attempt?.status === "active" ? attempt.secondsLeft : null;
+  useEffect(() => {
+    setCountFrom(serverSeconds === null || serverSeconds === undefined ? null : { seconds: serverSeconds, at: Date.now() });
+    setNow(Date.now());
+  }, [attempt?.id, serverSeconds]);
+  useEffect(() => {
+    if (!countFrom) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [countFrom]);
+  const liveSeconds = countFrom ? secondsLeftAt(countFrom.seconds, countFrom.at, now) : null;
+
+  // Time ran out: by the countdown, or because the server refused something with "time is up".
+  // The server finishes the attempt by itself; ask for the status until it says so, then the
+  // finishing view (final run, explain step) takes over.
+  const [timeUp, setTimeUp] = useState(false);
+  useEffect(() => {
+    const onTimeUp = () => setTimeUp(true);
+    window.addEventListener(TIME_UP_EVENT, onTimeUp);
+    return () => window.removeEventListener(TIME_UP_EVENT, onTimeUp);
+  }, []);
+  useEffect(() => {
+    if (liveSeconds === 0) setTimeUp(true);
+  }, [liveSeconds]);
+  useEffect(() => {
+    if (!timeUp || !attemptId) return;
+    if (attempt && attempt.status !== "active") {
+      setTimeUp(false);
+      setConfirmEnd(false);
+      api.tree(attemptId).then(setTree, () => {});
+      return;
+    }
+    const poll = () => api.attempt(attemptId).then(setAttempt, () => {});
+    poll();
+    const t = setInterval(poll, 1500);
+    return () => clearInterval(t);
+  }, [timeUp, attemptId, attempt?.status]);
 
   // While finishing, a final run that a server restart interrupted completes on its own; keep looking.
   const status = attempt?.status;
@@ -448,8 +491,8 @@ export function App() {
     }
   };
 
-  const startAttempt = async (challengeId: string, assistant: AssistantStart) => {
-    const a = await api.startAttempt(challengeId, assistant);
+  const startAttempt = async (challengeId: string, templateId: string, assistant?: Partial<AssistantStart>) => {
+    const a = await api.startAttempt(challengeId, templateId, assistant);
     window.location.hash = `#/attempt/${a.id}`;
   };
 
@@ -499,6 +542,8 @@ export function App() {
     <div className="ide">
       <TopBar
         attempt={attempt}
+        secondsLeft={liveSeconds}
+        timeUp={timeUp && attempt.status === "active"}
         theme={theme}
         onToggleTheme={toggleTheme}
         engineUp={engineUp}
@@ -518,7 +563,10 @@ export function App() {
         </div>
       )}
       {attempt.status === "finishing" && !attempt.finalRunPending && !running && (
-        <div className="ended-banner">The attempt is finished and the files are read-only. Explain your fixes in the panel on the right.</div>
+        <div className="ended-banner">
+          {attempt.timeRanOut ? "Time ran out, so the server finished the attempt. " : "The attempt is finished. "}
+          The files are read-only. Explain your fixes in the panel on the right.
+        </div>
       )}
       {healthError && !ended && (
         <div className="warn-banner" role="status">

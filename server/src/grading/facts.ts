@@ -22,7 +22,8 @@ export interface BugFact {
 }
 
 export interface ChallengeFacts {
-  timeLimitMin: number;
+  /** The round's time limit; null for a round with none (free practice). */
+  timeLimitMin: number | null;
   bugs: BugFact[];
 }
 
@@ -39,7 +40,7 @@ export function parsePatch(patch: string): { files: string[]; lines: number } {
 }
 
 /** Per-bug facts for the bugs an attempt was given. A bug that no longer exists is left out. */
-export function challengeFacts(c: Challenge, bugIds: string[]): ChallengeFacts {
+export function challengeFacts(c: Challenge, bugIds: string[], timeLimitMin: number | null = c.timeLimitMin): ChallengeFacts {
   const bugs: BugFact[] = [];
   for (const id of bugIds) {
     try {
@@ -50,7 +51,7 @@ export function challengeFacts(c: Challenge, bugIds: string[]): ChallengeFacts {
       /* the bug was removed from the challenge: its per-bug signals are unavailable */
     }
   }
-  return { timeLimitMin: c.timeLimitMin, bugs };
+  return { timeLimitMin, bugs };
 }
 
 export interface DiffFile {

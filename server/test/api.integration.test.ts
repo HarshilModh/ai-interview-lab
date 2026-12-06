@@ -163,7 +163,8 @@ describe.skipIf(!dockerReady)("API (needs Docker)", () => {
       const c = loadChallenge(CHALLENGE)!;
       const { seed } = await drawn(a.id);
       // Every pool bug's id, fix and tests, drawn or not, and the seed.
-      const secrets = [...HIDDEN_WORDS, "\"seed\"", String(seed)];
+      // The fallible settings of the round templates are hidden too.
+      const secrets = [...HIDDEN_WORDS, "\"seed\"", String(seed), "fallibleRate", "maxPlanted", "\"fallible\"", "[[[FLAW]]]", "planted-flaw", "flawRequested"];
       for (const b of c.bugs) {
         const bug = JSON.parse(fs.readFileSync(path.join(c.dir, "bugs", b, "bug.json"), "utf8"));
         secrets.push(bug.fix, b);
@@ -174,6 +175,7 @@ describe.skipIf(!dockerReady)("API (needs Docker)", () => {
         JSON.stringify(a),
         (await api("GET", `/api/attempts/${a.id}`)).text,
         (await api("GET", "/api/health")).text,
+        (await api("GET", "/api/templates")).text,
       ];
       for (const body of bodies) for (const s of secrets) expect(body).not.toContain(s);
       expect((await api("GET", `/api/attempts/${a.id}`)).json.targetTests).toBeUndefined();

@@ -3,8 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import type { AssistantService } from "./assistant/AIProvider.js";
 import {
-  assistantView, parseAssistantRequest, resolveAssistantSettings, type AssistantView,
+  assistantView, loggableSettings, parseAssistantRequest, resolveAssistantSettings, resolveTemplateSettings, type AssistantView,
 } from "./assistant/attemptSettings.js";
+import { clock, pastDeadline, secondsUntil, TIME_UP } from "./clock.js";
+import { modeFits, shippedTemplates, type Template } from "./templates.js";
 import {
   buildStartingRepo, challengeConflicts, depsVolume, loadBug, loadChallenge, taskText, type Challenge,
 } from "./challenges.js";
@@ -32,7 +34,12 @@ export interface Deps {
    * bugs, which must be a valid draw from the challenge's pool.
    */
   bugDraw?: { seed?: number; bugIds?: string[] };
+  /** The round templates, checked when the server starts. The shipped folder when absent. */
+  templates?: Template[];
 }
+
+/** The templates this server offers. */
+export const templatesOf = (deps: Pick<Deps, "templates">): Template[] => deps.templates ?? shippedTemplates();
 
 /** What the browser may know about an attempt. Built field by field: no answers. */
 export interface AttemptView {
@@ -46,8 +53,15 @@ export interface AttemptView {
   bugCount: number;
   task: string;
   tickets: { id: string; text: string }[];
-  /** Nominal time limit in minutes. Shown to the candidate; no countdown yet. */
-  timeLimitMin: number;
+  /**
+   * The round's time limit in minutes: the template's (null: no limit), or for an attempt
+   * started without a template the challenge's, which only places the time marks.
+   */
+  timeLimitMin: number | null;
+  /** Seconds until the deadline while the attempt is active and timed; otherwise null. */
+  secondsLeft: number | null;
+  /** The template the round was started with, or null. */
+  template: { id: string; name: string } | null;
   /** Set once the attempt has ended. */
   outcome: "finished" | "abandoned" | null;
   /**
@@ -57,6 +71,8 @@ export interface AttemptView {
   fixedTickets: string[] | null;
   /** Only while finishing: the final run has not been recorded yet. */
   finalRunPending: boolean;
+  /** Only while finishing: the server finished the attempt because its time ran out. */
+  timeRanOut: boolean;
   /** On or off, messages left and tokens used. Never a credential. */
   assistant: AssistantView;
 }
@@ -166,9 +182,14 @@ export async function requireAttempt(store: Store, id: string): Promise<{ rec: A
   return { rec, challenge };
 }
 
+/**
+ * Refuse a change to an attempt that is not active. A timed attempt past its deadline counts
+ * as ended for changes even in the moment before the server has finished it.
+ */
 export function requireActive(rec: AttemptRecord): void {
   if (rec.status === "finishing") throw new HttpError(409, "this attempt has been finished and can no longer be changed");
   if (rec.status !== "active") throw new HttpError(409, "this attempt has ended");
+  if (pastDeadline(rec.deadline)) throw new HttpError(409, TIME_UP, { timeUp: true });
 }
 
 /**
@@ -191,22 +212,40 @@ export function drawBugs(c: Challenge, override?: Deps["bugDraw"]): { seed: numb
   }
 }
 
+/** The template a start request names: undefined for none; 400 for a bad value, 404 for an unknown id. */
+export function findTemplate(deps: Pick<Deps, "templates">, templateId: unknown): Template | undefined {
+  if (templateId === undefined || templateId === null) return undefined;
+  if (typeof templateId !== "string" || templateId === "") throw new HttpError(400, "templateId must be the id of a template");
+  const t = templatesOf(deps).find((x) => x.id === templateId);
+  if (!t) throw new HttpError(404, "template not found");
+  return t;
+}
+
 export async function startAttempt(
-  { sandbox, store, assistant, bugDraw }: Deps,
+  deps: Deps,
   challengeId: unknown,
   assistantRequest?: unknown,
+  templateId?: unknown,
 ): Promise<AttemptRecord> {
+  const { sandbox, store, assistant, bugDraw } = deps;
   const challenge = typeof challengeId === "string" ? loadChallenge(challengeId) : null;
   if (!challenge) throw new HttpError(404, "challenge not found");
-  // Check the browser's assistant choice before doing any work, so a bad request creates nothing.
-  const wanted = parseAssistantRequest(assistantRequest);
+  // Check the template and the browser's assistant choice before doing any work, so a bad
+  // request creates nothing.
+  const template = findTemplate(deps, templateId);
+  if (template && !modeFits(template, challenge.mode)) {
+    throw new HttpError(400, `the template "${template.name}" is for ${template.mode} challenges, and this challenge is ${challenge.mode}`);
+  }
+  const wanted = template ? undefined : parseAssistantRequest(assistantRequest);
 
   const health = await getHealth(sandbox);
   if (!health.ready) throw new HttpError(503, health.action ?? "the sandbox is not available");
 
   // Fix the assistant settings for the whole attempt: on (with budget, cap, tier and model
-  // copied from the configuration now) or off (asked for off, or no provider usable).
-  const settings = resolveAssistantSettings(assistant, wanted);
+  // copied from the configuration now) or off (asked for off, or no provider usable). With a
+  // template, its rules decide (a locked one with no usable provider is refused here).
+  const settings = template ? resolveTemplateSettings(assistant, template, assistantRequest) : resolveAssistantSettings(assistant, wanted!);
+  const createdMs = clock.now();
 
   const { seed, bugIds } = drawBugs(challenge, bugDraw);
   const id = newId();
@@ -219,12 +258,15 @@ export async function startAttempt(
     targetTests: [...new Set(bugs.flatMap((b) => b.tests))],
     bugTests: Object.fromEntries(bugs.map((b) => [b.id, b.tests])),
     status: "active",
-    createdAt: new Date().toISOString(),
+    createdAt: new Date(createdMs).toISOString(),
     endedAt: null,
     lastScore: null,
     assistant: settings,
     // Usage starts at zero, and only exists when there is an assistant to use.
     ...(settings.enabled ? { assistantUsage: { messagesUsed: 0, inputTokens: 0, outputTokens: 0 } } : {}),
+    // The template's name and limit are copied now; only a template with a limit is timed.
+    ...(template ? { template: { id: template.id, name: template.name, timeLimitMin: template.timeLimitMin } } : {}),
+    ...(template?.timeLimitMin ? { deadline: new Date(createdMs + template.timeLimitMin * 60_000).toISOString() } : {}),
   };
   const dir = store.attemptDir(id);
   try {
@@ -242,13 +284,19 @@ export async function startAttempt(
   // The settings go in the log too, so the session log alone says how the round was set up.
   // The seed and the drawn bugs stay in the attempt record only: the session log holds
   // no answers, because it is shown in replays and given to the narrative writer.
-  await logEvent(store, id, "attempt-start", { challengeId: challenge.id, bugCount: rec.bugIds.length, assistant: settings });
+  // The fallible rate and cap are left out: the log is shown in replays.
+  await logEvent(store, id, "attempt-start", {
+    challengeId: challenge.id,
+    bugCount: rec.bugIds.length,
+    assistant: loggableSettings(settings),
+    template: template ? { id: template.id, name: template.name, timeLimitMin: template.timeLimitMin } : null,
+  });
   return rec;
 }
 
 export async function viewAttempt({ sandbox, store }: Deps, rec: AttemptRecord, c: Challenge): Promise<AttemptView> {
   let state: "running" | "missing" = "missing";
-  if (rec.status === "active") {
+  if (rec.status === "active" && !pastDeadline(rec.deadline)) {
     // Recovery: an active attempt whose sandbox vanished gets a new one when possible.
     state = await sandbox.status(rec.id);
     if (state === "missing" && (await sandbox.available()).image === "current") {
@@ -258,9 +306,11 @@ export async function viewAttempt({ sandbox, store }: Deps, rec: AttemptRecord, 
   }
   let fixedTickets: string[] | null = null;
   let finalRunPending = false;
+  let timeRanOut = false;
   if (rec.status === "finishing") {
     const events = await store.readEvents(rec.id);
     finalRunPending = finalRunMissing(events);
+    timeRanOut = events.some((e) => e.type === "finish" && e.data.trigger === "time-up");
     const fixed = fixedBugIds(rec, c, events);
     fixedTickets = rec.bugIds.flatMap((b, i) => (fixed.includes(b) ? [`T${i + 1}`] : []));
   }
@@ -275,10 +325,13 @@ export async function viewAttempt({ sandbox, store }: Deps, rec: AttemptRecord, 
     bugCount: rec.bugIds.length,
     task: taskText(c),
     tickets: rec.bugIds.map((b, i) => ({ id: `T${i + 1}`, text: loadBug(c, b).ticket })),
-    timeLimitMin: c.timeLimitMin,
+    timeLimitMin: rec.template ? rec.template.timeLimitMin : c.timeLimitMin,
+    secondsLeft: rec.status === "active" && rec.deadline ? secondsUntil(rec.deadline) : null,
+    template: rec.template ? { id: rec.template.id, name: rec.template.name } : null,
     outcome: rec.status === "ended" ? (rec.outcome ?? "finished") : null,
     fixedTickets,
     finalRunPending,
+    timeRanOut,
     assistant: assistantView(rec),
   };
 }

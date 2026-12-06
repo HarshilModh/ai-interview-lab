@@ -7,10 +7,12 @@ import { APICallError } from "ai";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import type { AssistantService } from "../src/assistant/AIProvider.js";
-import { configuredAssistant } from "../src/assistant/select.js";
+import { assistantFrom, configuredAssistant } from "../src/assistant/select.js";
+import { fakeProvider, type FakeOptions } from "../src/assistant/providers/fake.js";
+import { removeProviderKey, saveProviderKey } from "../src/assistant/credentials.js";
 import type { Deps } from "../src/attempts.js";
 import { FsStore } from "../src/store/FsStore.js";
-import { fakeAssistant, noAssistant, stubSandbox } from "./helpers.js";
+import { fakeAssistant, noAssistant, stubSandbox, testAssistantConfig } from "./helpers.js";
 
 /**
  * The assistant's HTTP routes, end to end through Express, with the scripted fake model
@@ -88,12 +90,14 @@ describe("assistant settings at start (4.1)", () => {
     expect(r.json.assistant).toEqual({
       enabled: true, context: "current-file", tier: "weak", provider: "fake", modelId: "fake-weak",
       models: { strong: "fake-strong", weak: "fake-weak" }, contextWindow: 1_048_576,
+      providers: { fake: { models: { strong: "fake-strong", weak: "fake-weak" }, contextWindow: 1_048_576 } },
       messageBudget: 15, messagesLeft: 15, tokenCap: 1000, tokensUsed: 0, capReached: false, turnInProgress: false,
     });
     const rec = await s.store.get(r.json.id);
     expect(rec?.assistant).toEqual({
       enabled: true, context: "current-file", messageBudget: 15, tokenCap: 1000, tier: "weak", provider: "fake", modelId: "fake-weak",
       models: { strong: "fake-strong", weak: "fake-weak" }, contextWindow: 1_048_576,
+      providers: { fake: { models: { strong: "fake-strong", weak: "fake-weak" }, contextWindow: 1_048_576 } },
     });
     // The settings are in the log too.
     expect((await s.events(r.json.id))[0].data.assistant).toEqual(rec?.assistant);
@@ -139,6 +143,81 @@ describe("assistant settings at start (4.1)", () => {
     await s.store.update(id, { assistant: undefined, assistantUsage: undefined }); // as written before this change
     expect((await s.api("GET", `/api/attempts/${id}`)).json.assistant).toEqual({ enabled: false, offReason: null });
     expect((await s.ask(id, { text: "hi" })).status).toBe(409);
+  });
+});
+
+// ======================================================================
+// 3.1 CHOOSING THE PROVIDER AT START
+// ======================================================================
+
+/** Two fakes registered as Gemini and Claude, each with its own model names and script. */
+function twoFakes(opts: { gemini?: FakeOptions; claude?: FakeOptions; config?: Parameters<typeof testAssistantConfig>[0] } = {}) {
+  const gemini = fakeProvider({ id: "gemini", models: { strong: "gem-strong", weak: "gem-weak" }, ...opts.gemini });
+  const claude = fakeProvider({ id: "claude", models: { strong: "cl-strong", weak: "cl-weak" }, ...opts.claude });
+  const cfg = testAssistantConfig(opts.config);
+  return { ...assistantFrom(() => [gemini, claude], () => cfg), gemini, claude, cfg };
+}
+
+describe("choosing the provider at start (3.1)", () => {
+  it("records the chosen provider with its models and context window", async () => {
+    const s = await serve(twoFakes());
+    const r = await s.start({ enabled: true, provider: "claude" });
+    expect(r.status).toBe(201);
+    expect(r.json.assistant).toMatchObject({ provider: "claude", modelId: "cl-strong", models: { strong: "cl-strong", weak: "cl-weak" }, contextWindow: 1_000_000 });
+    const g = await s.start({ enabled: true, provider: "gemini" });
+    expect(g.json.assistant).toMatchObject({ provider: "gemini", modelId: "gem-strong", models: { strong: "gem-strong", weak: "gem-weak" }, contextWindow: 1_048_576 });
+    expect((await s.store.get(r.json.id))?.assistant).toMatchObject({ provider: "claude", contextWindow: 1_000_000 });
+  });
+
+  it("uses the configured default when no provider is chosen", async () => {
+    const s = await serve(twoFakes({ config: { defaultProvider: "claude" } }));
+    expect((await s.start({ enabled: true })).json.assistant.provider).toBe("claude");
+    const t = await serve(twoFakes({ config: { defaultProvider: "gemini" } }));
+    expect((await t.start({ enabled: true })).json.assistant.provider).toBe("gemini");
+  });
+
+  it("falls back to the first usable provider when the default is not usable", async () => {
+    const a = twoFakes({ claude: { status: { usable: false, reason: "no Claude key" } }, config: { defaultProvider: "claude" } });
+    const s = await serve(a);
+    expect((await s.start({ enabled: true })).json.assistant.provider).toBe("gemini");
+  });
+
+  it("refuses an unknown or unusable provider with a 400 and creates no attempt", async () => {
+    const s = await serve(twoFakes({ claude: { status: { usable: false, reason: "No Anthropic API key." } } }));
+    const unusable = await s.start({ enabled: true, provider: "claude" });
+    expect(unusable.status).toBe(400);
+    expect(unusable.json.error).toMatch(/No Anthropic API key/);
+    const unknown = await s.start({ enabled: true, provider: "openai" });
+    expect(unknown.status).toBe(400);
+    expect((await s.start({ enabled: true, provider: 7 })).status).toBe(400);
+    expect(fs.readdirSync(s.root)).toEqual([]);
+  });
+
+  it("starts with the assistant off, saying why, when no provider is usable", async () => {
+    const off = { status: { usable: false as const, reason: "no key" } };
+    const s = await serve(twoFakes({ gemini: off, claude: off }));
+    const r = await s.start({ enabled: true });
+    expect(r.status).toBe(201);
+    expect(r.json.assistant).toEqual({ enabled: false, offReason: "no key no key" });
+  });
+
+  it("ignores a provider when the assistant is off", async () => {
+    const s = await serve(twoFakes());
+    const r = await s.start({ enabled: false, provider: "openai" });
+    expect(r.status).toBe(201);
+    expect(r.json.assistant).toEqual({ enabled: false, offReason: null });
+  });
+
+  it("treats an older record with no provider field as Gemini", async () => {
+    const a = twoFakes({ gemini: { script: [{ text: "from gemini" }] }, claude: { script: [{ text: "from claude" }] }, config: { defaultProvider: "claude" } });
+    const s = await serve(a);
+    const id = (await s.start({ enabled: true, provider: "gemini" })).json.id;
+    const rec = await s.store.get(id);
+    const { provider: _dropped, ...older } = rec!.assistant as Record<string, unknown>;
+    await s.store.update(id, { assistant: older as never });
+    expect((await s.api("GET", `/api/attempts/${id}`)).json.assistant.provider).toBe("gemini");
+    expect(text(await s.ask(id, { text: "hi" }))).toBe("from gemini");
+    expect(a.claude.calls).toHaveLength(0);
   });
 });
 
@@ -270,6 +349,221 @@ describe("a turn (4.4)", () => {
 // ======================================================================
 // 4.5 LIMITS
 // ======================================================================
+
+describe("one provider per attempt (3.2)", () => {
+  const OPTIONS = { anthropic: { effort: "low" } };
+
+  it("keeps using the attempt's provider after the default changes", async () => {
+    const a = twoFakes({
+      gemini: { script: [{ text: "gemini answer" }] },
+      claude: { script: [{ text: "claude one" }, { text: "claude two" }] },
+      config: { defaultProvider: "claude" },
+    });
+    const s = await serve(a);
+    const id = (await s.start({ enabled: true })).json.id; // default: Claude
+    expect(text(await s.ask(id, { text: "first" }))).toBe("claude one");
+    a.cfg.defaultProvider = "gemini";
+    expect(text(await s.ask(id, { text: "second" }))).toBe("claude two");
+    expect(a.gemini.calls).toHaveLength(0);
+    expect(a.claude.calls).toHaveLength(2);
+    const replies = (await s.events(id)).filter((e) => e.type === "reply");
+    expect(replies.map((r) => r.data.modelId)).toEqual(["cl-strong", "cl-strong"]);
+  });
+
+  it("refuses the next prompt, naming the provider and charging nothing, when its key is removed", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lab-keyrm-"));
+    const file = path.join(dir, "rehearse", "credentials.json");
+    const env = { REHEARSE_CREDENTIALS_FILE: file, ASSISTANT_PROVIDER: "claude" } as Record<string, string | undefined>;
+    saveProviderKey(file, "claude", "sk-ant-api03-TestKey_0123456789abcdefghijklmnop");
+    const s = await serve(configuredAssistant(env));
+    const id = (await s.start({ enabled: true })).json.id;
+    expect((await s.api("GET", `/api/attempts/${id}`)).json.assistant).toMatchObject({ provider: "claude", messagesLeft: 20 });
+    removeProviderKey(file, "claude");
+    const r = await s.ask(id, { text: "hi" });
+    expect(r.status).toBe(503);
+    expect(r.json.error).toMatch(/Anthropic/);
+    expect((await s.api("GET", `/api/attempts/${id}`)).json.assistant).toMatchObject({ messagesLeft: 20, tokensUsed: 0 });
+    expect((await s.events(id)).filter((e) => e.type === "prompt")).toHaveLength(0);
+  });
+
+  it("refuses when the attempt's provider is no longer registered at all", async () => {
+    const s = await serve(twoFakes());
+    const id = (await s.start({ enabled: true, provider: "claude" })).json.id;
+    const only = fakeAssistant({ id: "gemini" }); // a server that now knows only Gemini
+    s.deps.assistant = only;
+    const r = await s.ask(id, { text: "hi" });
+    expect(r.status).toBe(503);
+  });
+
+  it("passes the provider's options to the model on every step, and none when it has none", async () => {
+    const a = twoFakes({
+      claude: {
+        providerOptions: OPTIONS,
+        script: [{ toolCalls: [{ name: "list_files", input: { path: "." } }] }, { text: "done" }],
+      },
+      gemini: { script: [{ text: "g" }] },
+    });
+    const s = await serve(a);
+    const claudeId = (await s.start({ enabled: true, context: "full-repo", provider: "claude" })).json.id;
+    await s.ask(claudeId, { text: "look around" });
+    expect(a.claude.calls).toHaveLength(2);
+    for (const call of a.claude.calls) expect(call.providerOptions).toEqual(OPTIONS);
+    const geminiId = (await s.start({ enabled: true, provider: "gemini" })).json.id;
+    await s.ask(geminiId, { text: "hi" });
+    expect(a.gemini.calls[0].providerOptions).toBeUndefined();
+  });
+});
+
+describe("provider per prompt (5b.1)", () => {
+  const promptTexts = (call: { prompt: unknown }) => JSON.stringify(call.prompt);
+
+  it("records every usable provider at the start, with the chosen one as the starting provider", async () => {
+    const s = await serve(twoFakes());
+    const r = await s.start({ enabled: true, provider: "claude" });
+    expect(r.json.assistant).toMatchObject({
+      provider: "claude",
+      modelId: "cl-strong",
+      providers: {
+        gemini: { models: { strong: "gem-strong", weak: "gem-weak" }, contextWindow: 1_048_576 },
+        claude: { models: { strong: "cl-strong", weak: "cl-weak" }, contextWindow: 1_000_000 },
+      },
+    });
+    const rec = await s.store.get(r.json.id);
+    expect(rec?.assistant).toMatchObject({ providers: { gemini: expect.anything(), claude: expect.anything() } });
+  });
+
+  it("switches provider between prompts, sharing the history, the budget and the log", async () => {
+    const a = twoFakes({ gemini: { script: [{ text: "gemini says two" }] }, claude: { script: [{ text: "claude says one" }] } });
+    const s = await serve(a);
+    const id = (await s.start({ enabled: true, provider: "claude" })).json.id;
+    expect(text(await s.ask(id, { text: "first question" }))).toBe("claude says one");
+    expect(text(await s.ask(id, { text: "second question", provider: "gemini", tier: "weak" }))).toBe("gemini says two");
+    // Gemini saw the first question and Claude's answer.
+    const seen = promptTexts(a.gemini.calls[0]);
+    expect(seen).toContain("first question");
+    expect(seen).toContain("claude says one");
+    expect(seen).toContain("second question");
+    const replies = (await s.events(id)).filter((e) => e.type === "reply");
+    expect(replies.map((r) => [r.data.provider, r.data.modelId, r.data.tier])).toEqual([
+      ["claude", "cl-strong", "strong"],
+      ["gemini", "gem-weak", "weak"],
+    ]);
+    expect((await s.api("GET", `/api/attempts/${id}`)).json.assistant).toMatchObject({ messagesLeft: 18, provider: "claude" });
+  });
+
+  it("uses the starting provider when a prompt names none, whatever the default is now", async () => {
+    const a = twoFakes({ claude: { script: [{ text: "c" }] }, config: { defaultProvider: "gemini" } });
+    const s = await serve(a);
+    const id = (await s.start({ enabled: true, provider: "claude" })).json.id;
+    a.cfg.defaultProvider = "gemini";
+    await s.ask(id, { text: "hi" });
+    expect(a.claude.calls).toHaveLength(1);
+    expect(a.gemini.calls).toHaveLength(0);
+  });
+
+  it("refuses a provider the attempt did not record, charging nothing", async () => {
+    const gemini = fakeProvider({ id: "gemini", models: { strong: "gem-strong", weak: "gem-weak" } });
+    const claude = fakeProvider({ id: "claude", models: { strong: "cl-strong", weak: "cl-weak" }, script: [{ text: "c" }] });
+    let both = false; // Claude has no key at first, so the attempt starts without it recorded
+    const cfg = testAssistantConfig();
+    const s = await serve(assistantFrom(() => (both ? [gemini, claude] : [gemini]), () => cfg));
+    const id = (await s.start({ enabled: true })).json.id;
+    both = true; // a Claude key is saved after the attempt started
+    const r = await s.ask(id, { text: "hi", provider: "claude" });
+    expect(r.status).toBe(400);
+    expect(r.json.error).toMatch(/did not record the provider "claude"/);
+    expect((await s.api("GET", `/api/attempts/${id}`)).json.assistant).toMatchObject({ messagesLeft: 20, tokensUsed: 0 });
+    expect(claude.calls).toHaveLength(0);
+    expect((await s.events(id)).filter((e) => e.type === "prompt")).toHaveLength(0);
+  });
+
+  it("refuses a provider whose key was removed, naming it, while the other still works", async () => {
+    const gemini = fakeProvider({ id: "gemini", models: { strong: "gem-strong", weak: "gem-weak" }, script: [{ text: "g ok" }] });
+    const claude = fakeProvider({ id: "claude", models: { strong: "cl-strong", weak: "cl-weak" } });
+    let claudeUsable = true;
+    const claudeGated = { ...claude, status: () => (claudeUsable ? claude.status() : { usable: false as const, reason: "No Anthropic API key." }) };
+    const cfg = testAssistantConfig();
+    const s = await serve(assistantFrom(() => [gemini, claudeGated], () => cfg));
+    const id = (await s.start({ enabled: true, provider: "claude" })).json.id;
+    claudeUsable = false;
+    const refused = await s.ask(id, { text: "hi" });
+    expect(refused.status).toBe(503);
+    expect(refused.json.error).toMatch(/Anthropic/);
+    expect((await s.api("GET", `/api/attempts/${id}`)).json.assistant).toMatchObject({ messagesLeft: 20 });
+    expect(text(await s.ask(id, { text: "hi", provider: "gemini" }))).toBe("g ok");
+  });
+
+  it("keeps older attempts working: one provider, no providers list", async () => {
+    const a = twoFakes({ claude: { script: [{ text: "ok" }] } });
+    const s = await serve(a);
+    const id = (await s.start({ enabled: true, provider: "claude" })).json.id;
+    const rec = (await s.store.get(id))!;
+    const { providers: _p, ...old } = rec.assistant as Extract<typeof rec.assistant, { enabled: true }>;
+    await s.store.update(id, { assistant: old });
+    const view = (await s.api("GET", `/api/attempts/${id}`)).json.assistant;
+    expect(Object.keys(view.providers)).toEqual(["claude"]);
+    expect((await s.ask(id, { text: "x", provider: "gemini" })).status).toBe(400);
+    expect(text(await s.ask(id, { text: "x" }))).toBe("ok");
+  });
+
+  it("shares the token cap across providers", async () => {
+    const a = twoFakes({
+      gemini: { script: [{ text: "g", usage: { input: 30, output: 30 } }] },
+      claude: { script: [{ text: "c", usage: { input: 30, output: 30 } }] },
+      config: { tokenCap: 100 },
+    });
+    const s = await serve(a);
+    const id = (await s.start({ enabled: true, provider: "claude" })).json.id;
+    await s.ask(id, { text: "one" });
+    await s.ask(id, { text: "two", provider: "gemini" });
+    const r = await s.ask(id, { text: "three", provider: "claude" });
+    expect(r.status).toBe(409);
+    expect(r.json.error).toMatch(/token cap/);
+  });
+});
+
+describe("declined requests (3.3)", () => {
+  it("ends as declined, uncharged, when the provider declines before any text", async () => {
+    const a = fakeAssistant({ config: { messageBudget: 5 }, script: [{ declined: true }] });
+    const s = await serve(a);
+    const id = (await s.start({ enabled: true })).json.id;
+    const r = await s.ask(id, { text: "something the provider refuses" });
+    expect(done(r)).toMatchObject({
+      endReason: "declined", charged: false, messagesLeft: 5, note: "The provider declined this request.",
+    });
+    expect(r.events.some((e) => e.event === "error")).toBe(false); // distinct from an error
+    const reply = (await s.events(id)).find((e) => e.type === "reply")!;
+    expect(reply.data).toMatchObject({ endReason: "declined", charged: false, note: "The provider declined this request." });
+    expect(reply.data.error).toBeUndefined();
+  });
+
+  it("charges once, and keeps the text, when the provider declines part-way", async () => {
+    const a = fakeAssistant({ config: { messageBudget: 5 }, script: [{ text: "Here is what I can say so far.", declined: true }] });
+    const s = await serve(a);
+    const id = (await s.start({ enabled: true })).json.id;
+    const r = await s.ask(id, { text: "hello" });
+    expect(text(r)).toBe("Here is what I can say so far.");
+    expect(done(r)).toMatchObject({ endReason: "declined", charged: true, messagesLeft: 4 });
+    expect((await s.api("GET", `/api/attempts/${id}`)).json.assistant.messagesLeft).toBe(4);
+  });
+
+  it("shows the note in the rebuilt conversation, also after a restart", async () => {
+    const a = fakeAssistant({ script: [{ text: "partial", declined: true }, { declined: true }] });
+    const s = await serve(a);
+    const id = (await s.start({ enabled: true })).json.id;
+    await s.ask(id, { text: "one" });
+    await s.ask(id, { text: "two" });
+    const conv = (await s.api("GET", `/api/attempts/${id}/assistant/conversation`)).json;
+    const turns = conv.turns ?? conv;
+    expect(turns.map((t: any) => [t.reply.endReason, t.reply.charged, t.reply.note])).toEqual([
+      ["declined", true, "The provider declined this request."],
+      ["declined", false, "The provider declined this request."],
+    ]);
+    const again = await serve(fakeAssistant(), {}, s.root);
+    const after = (await again.api("GET", `/api/attempts/${id}/assistant/conversation`)).json;
+    expect((after.turns ?? after)[1].reply).toMatchObject({ endReason: "declined", note: "The provider declined this request." });
+  });
+});
 
 describe("limits (4.5)", () => {
   it("refuses prompts when the attempt is not active, the assistant is off, or the input is bad", async () => {
@@ -425,7 +719,9 @@ describe("provider errors and the key (4.6)", () => {
       responseBody: `{"error":{"message":"API key not valid: ${KEY}","status":"INVALID_ARGUMENT"}}`,
       isRetryable: false,
     });
-    const a = fakeAssistant({ config: { envGeminiApiKey: KEY }, script: [{ error: invalid }, { text: "fine" }] });
+    const base = testAssistantConfig();
+    const providers = { ...base.providers, gemini: { ...base.providers.gemini, envKey: KEY } };
+    const a = fakeAssistant({ config: { providers }, script: [{ error: invalid }, { text: "fine" }] });
     const s = await serve(a);
     const id = (await s.start({ enabled: true })).json.id;
     const r = await s.ask(id, { text: "hello" });
@@ -460,6 +756,92 @@ describe("provider errors and the key (4.6)", () => {
 // 4.7 THE CONVERSATION
 // ======================================================================
 
+describe("Claude provider errors (3.4)", () => {
+  const AKEY = "sk-ant-api03-TestKey_0123456789abcdefghijklmnopqrstuvwxyz";
+  const GKEY = "AIzaTestKey_0123456789abcdefghijklmnopq";
+  const anthropicError = (statusCode: number, type: string, message: string) =>
+    new APICallError({
+      message: `${message} (x-api-key: ${AKEY}, other: ${GKEY})`,
+      url: "https://api.anthropic.com/v1/messages",
+      requestBodyValues: { key: AKEY },
+      statusCode,
+      responseBody: JSON.stringify({ type: "error", error: { type, message: `${message} ${AKEY}` } }),
+      isRetryable: false,
+    });
+
+  it("shows our message for an invalid Anthropic key, and neither key appears anywhere", async () => {
+    const lines: string[] = [];
+    vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => void lines.push(args.map(String).join(" ")));
+    const base = testAssistantConfig();
+    const providers = {
+      gemini: { ...base.providers.gemini, envKey: GKEY },
+      claude: { ...base.providers.claude, envKey: AKEY },
+    };
+    const a = twoFakes({
+      claude: { script: [{ error: anthropicError(401, "authentication_error", "invalid x-api-key") }, { text: "fine" }] },
+      config: { providers, defaultProvider: "claude" },
+    });
+    const s = await serve(a);
+    const id = (await s.start({ enabled: true })).json.id;
+    const r = await s.ask(id, { text: "hello" });
+    const err = r.events.at(-1)!;
+    expect(err.event).toBe("error");
+    expect(err.data).toMatchObject({ kind: "invalid-key", charged: false, messagesLeft: 20 });
+    expect(err.data.message).toBe("The Anthropic API key was refused. Check the key in the assistant settings or ANTHROPIC_API_KEY in .env.");
+    const responses = [
+      r.text,
+      (await s.ask(id, { text: "again" })).text,
+      (await s.api("GET", `/api/attempts/${id}`)).text,
+      (await s.api("GET", `/api/attempts/${id}/assistant/conversation`)).text,
+      (await s.api("GET", "/api/assistant/settings")).text,
+      (await s.api("DELETE", `/api/attempts/${id}`)).text,
+      (await s.api("GET", `/api/attempts/${id}/report`)).text,
+    ];
+    for (const t of responses) {
+      expect(t).not.toContain(AKEY);
+      expect(t).not.toContain(GKEY);
+    }
+    expect(JSON.parse(responses[6]).assistant).toMatchObject({ provider: "claude", messagesUsed: 1 });
+    expect(lines.some((l) => l.includes("invalid-key") && l.includes("status 401"))).toBe(true);
+    for (const l of lines) {
+      expect(l).not.toContain(AKEY);
+      expect(l).not.toContain(GKEY);
+      expect(l).not.toContain("sk-ant-");
+    }
+    const files = fs.readdirSync(path.join(s.root, id), { recursive: true, withFileTypes: true }).filter((d) => d.isFile());
+    expect(files.length).toBeGreaterThan(5);
+    for (const f of files) {
+      const body = fs.readFileSync(path.join(f.parentPath, f.name));
+      expect(body.includes(AKEY), f.name).toBe(false);
+      expect(body.includes(GKEY), f.name).toBe(false);
+    }
+  });
+
+  it("says Anthropic is busy, without charging, when the provider is overloaded before any text", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const a = twoFakes({
+      claude: { script: [{ error: anthropicError(529, "overloaded_error", "Overloaded") }] },
+      config: { defaultProvider: "claude" },
+    });
+    const s = await serve(a);
+    const id = (await s.start({ enabled: true })).json.id;
+    const r = await s.ask(id, { text: "hello" });
+    expect(r.events.at(-1)).toMatchObject({
+      event: "error",
+      data: { kind: "overloaded", message: "Anthropic is busy right now. Try again in a moment.", charged: false, messagesLeft: 20 },
+    });
+  });
+
+  it("uses Gemini's wording for a Gemini attempt on the same server", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const a = twoFakes({ gemini: { script: [{ error: anthropicError(429, "x", "slow down") }] }, config: { defaultProvider: "gemini" } });
+    const s = await serve(a);
+    const id = (await s.start({ enabled: true })).json.id;
+    const r = await s.ask(id, { text: "hello" });
+    expect(r.events.at(-1)!.data.message).toMatch(/^The Gemini API quota or rate limit was reached/);
+  });
+});
+
 describe("conversation (4.7)", () => {
   it("is rebuilt from the log, also after a restart", async () => {
     const a = fakeAssistant({
@@ -492,65 +874,144 @@ describe("conversation (4.7)", () => {
 // 4.8 THE SETTINGS SCREEN
 // ======================================================================
 
-describe("settings routes (4.8)", () => {
-  const KEY = "AIzaSySAVETEST_9876543210zyxwvutsrqpon";
-  // Every 8-character piece of the key's random part: none may appear in any response.
-  const pieces = Array.from({ length: KEY.length - 8 - 4 + 1 }, (_, i) => KEY.slice(4 + i, 4 + i + 8));
-  const noPartOfKey = (t: string) => pieces.forEach((p) => expect(t).not.toContain(p));
+describe("settings routes (4.8, 4.1)", () => {
+  const GKEY = "AIzaSySAVETEST_9876543210zyxwvutsrqpon";
+  const AKEY = "sk-ant-api03-SAVETEST_9876543210zyxwvutsrqponmlkjihg";
+  // Every 8-character piece of each key's random part: none may appear in any response.
+  const piecesOf = (key: string, skip: number) => Array.from({ length: key.length - 8 - skip + 1 }, (_, i) => key.slice(skip + i, skip + i + 8));
+  const PIECES = [...piecesOf(GKEY, 4), ...piecesOf(AKEY, 13)];
+  const noPartOfAnyKey = (t: string) => PIECES.forEach((p) => expect(t).not.toContain(p));
 
   const env = (over: Record<string, string> = {}) => ({
     REHEARSE_CREDENTIALS_FILE: path.join(fs.mkdtempSync(path.join(os.tmpdir(), "lab-creds-")), "rehearse", "credentials.json"),
     ...over,
   });
+  const entry = (json: any, id: string) => json.providers.find((p: any) => p.id === id);
 
-  it("saves and removes a key, changing availability, and never returns it", async () => {
+  it("lists both providers, with nothing configured", async () => {
+    const s = await serve(configuredAssistant(env()));
+    const { json } = await s.api("GET", "/api/assistant/settings");
+    expect(json.providers.map((p: any) => p.id)).toEqual(["gemini", "claude"]);
+    expect(entry(json, "gemini")).toMatchObject({
+      name: "Google Gemini", usable: false, keySet: false, keySource: null, canChangeKey: true, contextWindow: 1_048_576,
+      models: { strong: "gemini-4-hydrogen", weak: "gemini-3.5-flash-lite" },
+    });
+    expect(entry(json, "gemini").reason).toMatch(/GEMINI_API_KEY/);
+    expect(entry(json, "claude")).toMatchObject({
+      name: "Anthropic Claude", usable: false, keySet: false, keySource: null, canChangeKey: true, contextWindow: 1_000_000,
+      models: { strong: "claude-sonnet-5-5", weak: "claude-haiku-5-5" },
+    });
+    expect(entry(json, "claude").reason).toMatch(/ANTHROPIC_API_KEY/);
+    expect(json.defaultProvider).toBeNull();
+    expect(json.defaults).toEqual({ messageBudget: 20, maxMessageBudget: 200, tokenCap: 500000, tier: "strong" });
+  });
+
+  it("saves and removes the Gemini key, changing availability, and never returns it", async () => {
     const e = env();
     const s = await serve(configuredAssistant(e));
-    const before = await s.api("GET", "/api/assistant/settings");
-    expect(before.json).toMatchObject({ provider: "gemini", usable: false, keySet: false, keySource: null, canChangeKey: true });
-    expect(before.json.reason).toMatch(/GEMINI_API_KEY/);
-    expect(before.json.defaults).toEqual({ messageBudget: 20, maxMessageBudget: 200, tokenCap: 500000, tier: "strong", models: expect.any(Object) });
-
-    const saved = await s.api("PUT", "/api/assistant/settings/gemini-key", { key: KEY });
-    expect(saved.json).toMatchObject({ usable: true, keySet: true, keySource: "settings-file" });
-    noPartOfKey(saved.text);
-    noPartOfKey((await s.api("GET", "/api/assistant/settings")).text);
-    expect(fs.readFileSync(e.REHEARSE_CREDENTIALS_FILE, "utf8")).toContain(KEY);
-    // A new attempt can now have the assistant.
+    const saved = await s.api("PUT", "/api/assistant/settings/gemini-key", { key: GKEY });
+    expect(entry(saved.json, "gemini")).toMatchObject({ usable: true, keySet: true, keySource: "settings-file" });
+    expect(saved.json.defaultProvider).toBe("gemini");
+    noPartOfAnyKey(saved.text);
+    noPartOfAnyKey((await s.api("GET", "/api/assistant/settings")).text);
+    expect(fs.readFileSync(e.REHEARSE_CREDENTIALS_FILE, "utf8")).toContain(GKEY);
     expect((await s.start({ enabled: true })).json.assistant).toMatchObject({ enabled: true, provider: "gemini" });
 
     const removed = await s.api("DELETE", "/api/assistant/settings/gemini-key");
-    expect(removed.json).toMatchObject({ usable: false, keySet: false });
+    expect(entry(removed.json, "gemini")).toMatchObject({ usable: false, keySet: false });
+    expect(removed.json.defaultProvider).toBeNull();
     expect(fs.existsSync(e.REHEARSE_CREDENTIALS_FILE)).toBe(false);
   });
 
-  it("refuses a bad key without echoing it", async () => {
-    const s = await serve(configuredAssistant(env()));
-    const bad = await s.api("PUT", "/api/assistant/settings/gemini-key", { key: `${KEY} extra` });
-    expect(bad.status).toBe(400);
-    noPartOfKey(bad.text);
-    expect((await s.api("PUT", "/api/assistant/settings/gemini-key", {})).status).toBe(400);
+  it("saves and removes the Anthropic key, changing only Claude's status", async () => {
+    const e = env();
+    const s = await serve(configuredAssistant(e));
+    const saved = await s.api("PUT", "/api/assistant/settings/claude-key", { key: AKEY });
+    expect(saved.status).toBe(200);
+    expect(entry(saved.json, "claude")).toMatchObject({ usable: true, keySet: true, keySource: "settings-file" });
+    expect(entry(saved.json, "gemini")).toMatchObject({ usable: false, keySet: false });
+    expect(saved.json.defaultProvider).toBe("claude"); // the only usable one, whatever the configured default
+    noPartOfAnyKey(saved.text);
+    expect((await s.start({ enabled: true })).json.assistant).toMatchObject({ enabled: true, provider: "claude" });
+    const removed = await s.api("DELETE", "/api/assistant/settings/claude-key");
+    expect(entry(removed.json, "claude")).toMatchObject({ usable: false, keySet: false });
+    expect(fs.existsSync(e.REHEARSE_CREDENTIALS_FILE)).toBe(false);
   });
 
-  it("refuses changes when the key comes from the environment", async () => {
-    const s = await serve(configuredAssistant(env({ GEMINI_API_KEY: KEY })));
+  it("keeps each key when the other is saved or removed", async () => {
+    const e = env();
+    const s = await serve(configuredAssistant(e));
+    await s.api("PUT", "/api/assistant/settings/gemini-key", { key: GKEY });
+    const both = await s.api("PUT", "/api/assistant/settings/claude-key", { key: AKEY });
+    expect(both.json.providers.map((p: any) => [p.id, p.usable])).toEqual([["gemini", true], ["claude", true]]);
+    expect(both.json.defaultProvider).toBe("gemini");
+    noPartOfAnyKey(both.text);
+    const noClaude = await s.api("DELETE", "/api/assistant/settings/claude-key");
+    expect(noClaude.json.providers.map((p: any) => [p.id, p.usable])).toEqual([["gemini", true], ["claude", false]]);
+    const saved = JSON.parse(fs.readFileSync(e.REHEARSE_CREDENTIALS_FILE, "utf8"));
+    expect(saved).toEqual({ geminiApiKey: GKEY });
+    await s.api("PUT", "/api/assistant/settings/claude-key", { key: AKEY });
+    const noGemini = await s.api("DELETE", "/api/assistant/settings/gemini-key");
+    expect(noGemini.json.providers.map((p: any) => [p.id, p.usable])).toEqual([["gemini", false], ["claude", true]]);
+    expect(JSON.parse(fs.readFileSync(e.REHEARSE_CREDENTIALS_FILE, "utf8"))).toEqual({ anthropicApiKey: AKEY });
+  });
+
+  it("follows ASSISTANT_PROVIDER when both providers are usable", async () => {
+    const s = await serve(configuredAssistant(env({ GEMINI_API_KEY: GKEY, ANTHROPIC_API_KEY: AKEY, ASSISTANT_PROVIDER: "claude" })));
+    const { json, text } = await s.api("GET", "/api/assistant/settings");
+    expect(json.defaultProvider).toBe("claude");
+    expect(json.providers.map((p: any) => p.keySource)).toEqual(["environment", "environment"]);
+    noPartOfAnyKey(text);
+  });
+
+  it("refuses a bad key on either route without echoing it", async () => {
+    const s = await serve(configuredAssistant(env()));
+    for (const provider of ["gemini", "claude"]) {
+      const key = provider === "gemini" ? GKEY : AKEY;
+      const bad = await s.api("PUT", `/api/assistant/settings/${provider}-key`, { key: `${key} extra` });
+      expect(bad.status).toBe(400);
+      noPartOfAnyKey(bad.text);
+      expect((await s.api("PUT", `/api/assistant/settings/${provider}-key`, {})).status).toBe(400);
+    }
+  });
+
+  it("refuses changes to a key that comes from the environment, for its own provider only", async () => {
+    const e = env({ ANTHROPIC_API_KEY: AKEY });
+    const s = await serve(configuredAssistant(e));
     const view = await s.api("GET", "/api/assistant/settings");
-    expect(view.json).toMatchObject({ usable: true, keySource: "environment", canChangeKey: false });
-    noPartOfKey(view.text);
-    expect((await s.api("PUT", "/api/assistant/settings/gemini-key", { key: "AIzaSyOTHER_KEY_000000000000000000000" })).status).toBe(409);
-    expect((await s.api("DELETE", "/api/assistant/settings/gemini-key")).status).toBe(409);
+    expect(entry(view.json, "claude")).toMatchObject({ usable: true, keySource: "environment", canChangeKey: false });
+    expect(entry(view.json, "gemini")).toMatchObject({ canChangeKey: true });
+    noPartOfAnyKey(view.text);
+    const put = await s.api("PUT", "/api/assistant/settings/claude-key", { key: "sk-ant-api03-OTHER_000000000000000000000000" });
+    expect(put.status).toBe(409);
+    expect(put.json.error).toMatch(/ANTHROPIC_API_KEY/);
+    noPartOfAnyKey(put.text);
+    expect((await s.api("DELETE", "/api/assistant/settings/claude-key")).status).toBe(409);
+    // The other provider is not affected.
+    const gem = await s.api("PUT", "/api/assistant/settings/gemini-key", { key: GKEY });
+    expect(gem.status).toBe(200);
+    expect(entry(gem.json, "gemini")).toMatchObject({ usable: true, keySource: "settings-file" });
+    expect(entry(gem.json, "claude")).toMatchObject({ keySource: "environment", canChangeKey: false });
+    noPartOfAnyKey(gem.text);
+    // And the same the other way round.
+    const t = await serve(configuredAssistant(env({ GEMINI_API_KEY: GKEY })));
+    expect((await t.api("PUT", "/api/assistant/settings/gemini-key", { key: "AIzaSyOTHER_KEY_000000000000000000000" })).status).toBe(409);
+    expect((await t.api("DELETE", "/api/assistant/settings/gemini-key")).status).toBe(409);
+    expect((await t.api("PUT", "/api/assistant/settings/claude-key", { key: AKEY })).status).toBe(200);
   });
 
   it("refuses requests addressed to another host name", async () => {
     const s = await serve(configuredAssistant(env()));
     const { port } = s;
     for (const method of ["GET", "PUT", "DELETE"]) {
-      const status = await new Promise<number>((resolve) => {
-        http
-          .request({ host: "127.0.0.1", port, path: "/api/assistant/settings" + (method === "GET" ? "" : "/gemini-key"), method, headers: { host: "evil.example:80" } }, (res) => resolve(res.statusCode ?? 0))
-          .end();
-      });
-      expect(status).toBe(403);
+      for (const suffix of method === "GET" ? [""] : ["/gemini-key", "/claude-key"]) {
+        const status = await new Promise<number>((resolve) => {
+          http
+            .request({ host: "127.0.0.1", port, path: `/api/assistant/settings${suffix}`, method, headers: { host: "evil.example:80" } }, (res) => resolve(res.statusCode ?? 0))
+            .end();
+        });
+        expect(status).toBe(403);
+      }
     }
   });
 });
@@ -895,11 +1356,11 @@ describe("choosing the model, the budget and seeing the context (UI controls)", 
     const id = (await s.start({ enabled: true, tier: "strong" })).json.id;
     // Make the record look like one saved before both models were recorded.
     const rec = (await s.store.get(id))!;
-    const { models: _models, ...old } = rec.assistant as Extract<typeof rec.assistant, { enabled: true }>;
+    const { models: _models, providers: _providers, ...old } = rec.assistant as Extract<typeof rec.assistant, { enabled: true }>;
     await s.store.update(id, { assistant: old });
     const r = await s.ask(id, { text: "x", tier: "weak" });
     expect(r.status).toBe(400);
-    expect(r.json.error).toMatch(/only use the strong model/);
+    expect(r.json.error).toMatch(/did not record a weak model/);
     expect((await s.api("GET", `/api/attempts/${id}`)).json.assistant.models).toEqual({ strong: "fake-strong" });
   });
 
@@ -914,5 +1375,33 @@ describe("choosing the model, the budget and seeing the context (UI controls)", 
     const conv = (await s.api("GET", `/api/attempts/${id}/assistant/conversation`)).json;
     expect(conv.turns[0].reply.contextTokens).toBe(340);
     expect((await s.api("GET", `/api/attempts/${id}`)).json.assistant.contextWindow).toBe(1_048_576);
+  });
+});
+
+// ======================================================================
+// assistant-scoring-rules 3.1: a report saved under rules version 1 is served as saved
+// ======================================================================
+
+describe("reports saved under rules version 1", () => {
+  it("are returned unchanged, with the assistant areas not scored and the band not recomputed", async () => {
+    const s = await serve(fakeAssistant({ script: [{ text: "hi" }] }));
+    const id = (await s.start({ enabled: true })).json.id;
+    await s.ask(id, { text: "What does `removeItem` do?" });
+    await s.api("DELETE", `/api/attempts/${id}`); // ends the attempt and writes a version 2 report
+    const file = path.join(s.root, id, "meta", "report.json");
+    const v2 = JSON.parse(fs.readFileSync(file, "utf8"));
+    expect(v2.rulesVersion).toBe(2);
+    expect(v2.areas.find((a: any) => a.key === "prompts").score).toBe(4);
+    // Turn it into what version 1 saved: both areas not scored, a band from the other areas.
+    const reason = "the rules for this area come in a later version, so the assistant's use is recorded but not scored";
+    const v1 = {
+      ...v2,
+      rulesVersion: 1,
+      band: "needs work",
+      bandRule: "saved by version 1",
+      areas: v2.areas.map((a: any) => (["prompts", "checking"].includes(a.key) ? { key: a.key, label: a.label, score: null, rule: "Not scored", evidence: "", reason } : a)),
+    };
+    fs.writeFileSync(file, JSON.stringify(v1, null, 2));
+    expect((await s.api("GET", `/api/attempts/${id}/report`)).json).toEqual(v1);
   });
 });

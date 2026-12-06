@@ -4,9 +4,10 @@ import { ASSISTANT_LIMITS as L, type Tier } from "../config.js";
 import { HttpError } from "../errors.js";
 import { OUTPUT_FILE, runDirOf } from "../runner.js";
 import type { AssistantContext, AttemptRecord } from "../store/Store.js";
-import { budgetUsedUp, claimTurn, messagesLeft, modelFor, parseTier, releaseTurn, tokensUsed, usageOf } from "./attemptSettings.js";
+import { budgetUsedUp, claimTurn, messagesLeft, modelFor, parseTier, providerOf, recordedProvider, releaseTurn, tokensUsed, usageOf } from "./attemptSettings.js";
 import { extractCodeBlocks } from "./codeBlocks.js";
-import { geminiKey } from "./credentials.js";
+import type { ProviderId } from "./AIProvider.js";
+import { allKnownKeys } from "./credentials.js";
 import {
   buildMessages, buildUserMessage, historyFromEvents, LAST_STEP_NOTE, latestTestOutput, systemPrompt, type OpenFile,
 } from "./prompt.js";
@@ -47,7 +48,7 @@ import { createTools, guard } from "./tools.js";
  */
 
 /** Why a turn ended. Stored on the reply event and shown to the candidate as a note. */
-export type EndReason = "complete" | "step-limit" | "token-cap" | "timeout" | "client-gone" | "stopped" | "provider-error";
+export type EndReason = "complete" | "step-limit" | "token-cap" | "timeout" | "client-gone" | "stopped" | "provider-error" | "declined";
 
 /** What the browser receives, as server-sent events named by `type`. */
 export type TurnEvent =
@@ -92,6 +93,8 @@ interface TurnInput {
   attachTestOutput: boolean;
   /** The model tier the candidate picked for this prompt; the attempt's starting tier when absent. */
   tier?: Tier;
+  /** The provider the candidate picked for this prompt; the attempt's starting provider when absent. */
+  provider?: ProviderId;
 }
 
 // Cut text to the read limit, saying whether anything was dropped.
@@ -126,7 +129,16 @@ function parseTurnBody(body: unknown, root: string, context: AssistantContext): 
       file = { path: checked.rel, content: "" };
     }
   }
-  return { text, file, attachTestOutput: b.attachTestOutput === true, tier: parseTier(b.tier, "tier") };
+  if (b.provider !== undefined && (typeof b.provider !== "string" || b.provider === "")) {
+    throw new HttpError(400, "provider must be the name of a provider");
+  }
+  return {
+    text,
+    file,
+    attachTestOutput: b.attachTestOutput === true,
+    tier: parseTier(b.tier, "tier"),
+    ...(b.provider !== undefined ? { provider: b.provider as ProviderId } : {}),
+  };
 }
 
 /** A prompt or steering message's text: required, not blank, not too long. */
@@ -242,19 +254,25 @@ export async function runTurn(
   requireActive(rec); // "finishing" (the explain step) and "ended" attempts are refused here
   const s = rec.assistant;
   if (!s?.enabled) throw new HttpError(409, "the assistant is off for this attempt");
-  const provider = deps.assistant.provider();
-  const status = provider.status();
-  if (!status.usable) throw new HttpError(503, status.reason ?? "the assistant is not available");
-  if (provider.id !== s.provider) throw new HttpError(503, "the assistant this attempt started with is no longer available");
   if (budgetUsedUp(rec)) throw new HttpError(409, "no messages left: this attempt's message budget is used up");
   if (tokensUsed(rec) >= s.tokenCap) throw new HttpError(409, "the token cap for this attempt was reached");
   const root = workspaceDir(deps.store, rec.id);
   const input = parseTurnBody(body, root, s.context);
+  // The provider: the one this prompt names, or the one the attempt started with (whatever
+  // the configured default is now). It must be one the attempt recorded at its start.
+  const providerId = input.provider ?? providerOf(s);
+  if (!recordedProvider(s, providerId)) {
+    throw new HttpError(400, `this attempt did not record the provider "${providerId}" when it started`);
+  }
+  const provider = deps.assistant.provider(providerId);
+  if (!provider) throw new HttpError(503, `the provider "${providerId}" is no longer available`);
+  const status = provider.status();
+  if (!status.usable) throw new HttpError(503, status.reason ?? `the provider "${providerId}" is not available`);
   // The model: the tier picked for this prompt (or the starting one), using the model name
-  // recorded for that tier when the attempt started, so .env edits never change it.
+  // recorded for that provider and tier when the attempt started, so .env edits never change it.
   const tier = input.tier ?? s.tier;
-  const recordedModel = modelFor(s, tier);
-  if (!recordedModel) throw new HttpError(400, `this attempt can only use the ${s.tier} model`);
+  const recordedModel = modelFor(s, tier, providerId);
+  if (!recordedModel) throw new HttpError(400, `this attempt did not record a ${tier} model for ${providerId}`);
   // Claimed right after the checks, with no `await` in between, so two prompts sent at
   // the same moment can't both get through.
   if (!claimTurn(rec.id)) throw new HttpError(409, "the assistant is already answering; wait for the reply to finish");
@@ -308,7 +326,7 @@ export async function runTurn(
     else clientGone.addEventListener("abort", onGone, { once: true });
 
     // ---------------- 4. STREAM ----------------
-    const { model, modelId } = provider.model(tier, recordedModel);
+    const { model, modelId, providerOptions } = provider.model(tier, recordedModel);
     const tokensBefore = tokensUsed(rec);
     let text = ""; // the reply so far
     const toolCalls: ToolCallRecord[] = [];
@@ -366,6 +384,9 @@ export async function runTurn(
           s.context === "full-repo" && stepNumber === L.maxToolSteps - 1
             ? { toolChoice: "none", instructions: `${sys.text}\n\n${LAST_STEP_NOTE}` }
             : {},
+        // Settings only this provider understands (for Claude: effort and the thinking
+        // block binding), sent unchanged on every step. None for Gemini.
+        ...(providerOptions ? { providerOptions } : {}),
         maxOutputTokens: L.maxOutputTokens,
         maxRetries: 0, // a failed call is reported (and not charged); the candidate can ask again
         abortSignal: controller.signal,
@@ -464,15 +485,17 @@ export async function runTurn(
       ? (controller.signal.reason as EndReason)
       : providerError !== undefined
         ? "provider-error"
-        : lastFinish === "tool-calls"
-          ? capReached ? "token-cap" : "step-limit"
-          : "complete";
+        : lastFinish === "content-filter"
+          ? "declined" // the provider refused the request on safety grounds: not an error, not a normal end
+          : lastFinish === "tool-calls"
+            ? capReached ? "token-cap" : "step-limit"
+            : "complete";
 
     let classified: ClassifiedError | null = null;
     if (endReason === "provider-error") {
-      classified = classifyProviderError(providerError, modelId);
+      classified = classifyProviderError(providerError, provider.id, modelId);
       // Raw details to the server console only, with the key (and anything like one) masked.
-      logProviderError(providerError, classified.kind, rec.id, [geminiKey(deps.assistant.config())?.key]);
+      logProviderError(providerError, classified.kind, rec.id, allKnownKeys(deps.assistant.config()));
     }
 
     let note = noteFor(endReason, classified, lastFinish);
@@ -577,6 +600,8 @@ function noteFor(reason: EndReason, classified: ClassifiedError | null, lastFini
       return "Stopped: the page was closed before the reply finished.";
     case "stopped":
       return "Stopped: you stopped the reply.";
+    case "declined":
+      return "The provider declined this request.";
     case "provider-error":
       return classified?.message ?? "The AI provider returned an error.";
     default:

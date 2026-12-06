@@ -53,9 +53,17 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, onStart
   // The model tier and message budget; undefined until chosen, so the server's defaults show first.
   const [tierChoice, setTierChoice] = useState<Tier | undefined>(undefined);
   const [budgetChoice, setBudgetChoice] = useState<number | null | undefined>(undefined);
+  // The provider: the candidate's choice if it is still usable, otherwise the server's default.
+  // `usableProviders` is what the candidate can pick from; the choice is shown only when there are two.
+  const [providerChoice, setProviderChoice] = useState<string | undefined>(undefined);
+  const usableProviders = settings?.providers.filter((p) => p.usable) ?? [];
+  const provider =
+    usableProviders.find((p) => p.id === providerChoice) ??
+    usableProviders.find((p) => p.id === settings?.defaultProvider) ??
+    usableProviders[0];
   const tier = tierChoice ?? settings?.defaults.tier ?? "strong";
   const budget = budgetChoice === undefined ? (settings?.defaults.messageBudget ?? 20) : budgetChoice;
-  const usable = settings?.usable === true;
+  const usable = provider !== undefined;
   const on = wantAssistant && usable; // a removed key switches it off by itself
 
   useEffect(() => {
@@ -72,7 +80,7 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, onStart
     setStarting(id);
     setError(null);
     try {
-      await onStart(id, { enabled: on, context, tier, messageBudget: budget });
+      await onStart(id, { enabled: on, context, ...(on && provider ? { provider: provider.id } : {}), tier, messageBudget: budget });
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -150,22 +158,44 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, onStart
             <h2 id="assist-pick-h">AI assistant</h2>
             <p className="muted">An optional chat that explains the code and gives hints. It never writes the fix for you, and it cannot change files, run anything or reach the internet.</p>
           </div>
-          <label className="switch" title={usable ? undefined : "Set up a Gemini key to turn the assistant on"}>
+          <label className="switch" title={usable ? undefined : "Set up an API key to turn the assistant on"}>
             <input type="checkbox" role="switch" checked={on} disabled={!usable} onChange={(e) => setWantAssistant(e.target.checked)} aria-label="Use the AI assistant in this attempt" />
             <span className="switch-track" aria-hidden="true" />
           </label>
         </div>
         {settings && !usable && (
           <p className="assist-why">
-            <span>{settings.reason ?? "The assistant is not available."}</span>
+            <span>{settings.providers.map((p) => p.reason).filter(Boolean).join(" ") || "The assistant is not available."}</span>
             <button className="small" onClick={onOpenSettings}>
               <SlidersIcon width={12} height={12} /> Set up a key
             </button>
           </p>
         )}
         {settingsError && <p className="field-error">Could not check the assistant: {settingsError}</p>}
-        {on && settings && (
+        {on && settings && provider && (
           <>
+            <div className="assist-field">
+              <span className="assist-label-text" id="assist-provider-h">Provider</span>
+              {usableProviders.length > 1 ? (
+                <div className="assist-modes" role="radiogroup" aria-labelledby="assist-provider-h">
+                  {usableProviders.map((p) => (
+                    <button key={p.id} type="button" role="radio" aria-checked={provider.id === p.id} className="mode" onClick={() => setProviderChoice(p.id)}>
+                      <strong>{p.name}</strong>
+                      <span>{p.id === settings.defaultProvider ? "The default for new attempts." : "Billed to your own account with this provider."}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="assist-one-provider">
+                  <strong>{provider.name}</strong> <span className="muted">is the only provider with a key.</span>
+                </p>
+              )}
+              <span className="small-print">
+                {usableProviders.length > 1
+                  ? "Where the attempt starts. You can switch provider, and model, for each prompt in the chat. Every request is billed to your own account with the provider that answers it."
+                  : "Every request is billed to your own account with the provider."}
+              </span>
+            </div>
             <div className="assist-field">
               <span className="assist-label-text" id="assist-context-h">What it can see</span>
               <div className="assist-modes" role="radiogroup" aria-labelledby="assist-context-h">
@@ -183,7 +213,7 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, onStart
                 {TIERS.map((t) => (
                   <button key={t.id} type="button" role="radio" aria-checked={tier === t.id} className="mode" onClick={() => setTierChoice(t.id)}>
                     <strong>
-                      {t.title} <code>{settings.defaults.models[t.id]}</code>
+                      {t.title} <code>{provider.models[t.id]}</code>
                     </strong>
                     <span>{t.text}</span>
                   </button>
@@ -202,7 +232,7 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, onStart
               </div>
               <span className="small-print">Each prompt that gets a reply uses one. Fixed for the attempt.</span>
             </div>
-            <Disclosure />
+            <Disclosure provider={usableProviders.map((p) => p.name)} />
           </>
         )}
         <div className="assist-pick-foot">

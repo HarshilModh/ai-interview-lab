@@ -2,7 +2,7 @@
 
 Rehearse is a local practice environment for AI-assisted coding interviews. You get a realistic multi-file repository with seeded bugs, a browser editor, and a sandboxed test runner that scores how many bugs you have fixed.
 
-This is an early version: one challenge, a terminal, a recorded session log and an optional read-only AI assistant that you power with your own Google AI Studio key. See `PLAN.md` for where it is going.
+This is an early version: one challenge, a terminal, a recorded session log and an optional read-only AI assistant that you power with your own Gemini or Claude API key. See `PLAN.md` for where it is going.
 
 ## Prerequisites
 
@@ -34,17 +34,35 @@ Then open http://127.0.0.1:5173/app for the app; http://127.0.0.1:5173 is the la
 
 The assistant answers questions about the repository and guides you with explanations and hints. It does not write the fixes: finding and writing them is the practice. It can read, search and list files in your attempt's workspace and cannot change anything. It is off until you give it a key.
 
-1. Get a key from Google AI Studio: https://aistudio.google.com/apikey
+1. Get a key from at least one provider:
+   - Gemini: Google AI Studio, https://aistudio.google.com/apikey
+   - Claude: the Claude Console, https://platform.claude.com. There is no free tier: every request is billed to your Anthropic account.
 2. Give the app the key in one of two ways:
-   - In the app: open the assistant card on the challenge picker (or the settings icon in an attempt) and choose "Assistant settings", then paste the key and Save. It is stored in `~/.config/rehearse/credentials.json`, outside the repository, readable only by you. Remove it from the same screen.
-   - In `.env`: copy `.env.example` to `.env` and set `GEMINI_API_KEY=`. A key set this way takes precedence and cannot be changed from the screen. Restart `npm run dev` after editing `.env`.
-3. Switch "AI assistant" on when you start an attempt and choose what it can see (full repository or current file only), the model (strong or weak) and the message budget (10, 20, 40 or no limit).
+   - In the app: open the assistant card on the challenge picker (or the settings icon in an attempt) and choose "Assistant settings", then paste the key in that provider's section and Save. Keys are stored in `~/.config/rehearse/credentials.json`, outside the repository, readable only by you. Remove one from the same screen; the other provider's key is not touched.
+   - In `.env`: copy `.env.example` to `.env` and set `GEMINI_API_KEY=` or `ANTHROPIC_API_KEY=`. A key set this way takes precedence for its provider and cannot be changed from the screen. Restart `npm run dev` after editing `.env`.
+3. Switch "AI assistant" on when you start an attempt and choose the starting provider (when both have a key; the default is `ASSISTANT_PROVIDER`), what it can see (full repository or current file only), the model (strong or weak) and the message budget (10, 20, 40 or no limit). With both keys saved you can switch provider, and model, for each prompt from the chat; the conversation carries over.
 
 During the attempt the chat shows what it can see, a model menu (you can switch model for the next prompt; the report lists which model gave each reply), the tokens used against the attempt's cap, and how full the model's context window was on the last reply.
 
-`.env.example` also lists the optional settings: the two model names, the default tier and message budget (20), the token cap per attempt (500,000) and the model's context window size.
+`.env.example` also lists the optional settings:
 
-What leaves your machine: with the assistant on, your prompts, the open file or selection and the files the assistant reads are sent to Google through your key. The key stays on the server; it is not sent to the browser or written to the attempt folder, the session log or error messages. With the assistant off, nothing is sent anywhere.
+| Variable | What it sets | Default |
+|---|---|---|
+| `GEMINI_API_KEY` | Gemini key (Google AI Studio) | none |
+| `ANTHROPIC_API_KEY` | Claude key (Claude Console); every request is billed to your Anthropic account | none |
+| `ASSISTANT_PROVIDER` | Provider for a new attempt when both have a key: `gemini` or `claude` | `gemini` |
+| `GEMINI_MODEL_STRONG`, `GEMINI_MODEL_WEAK` | Gemini's model for each tier | `gemini-4-hydrogen`, `gemini-3.5-flash-lite` |
+| `CLAUDE_MODEL_STRONG`, `CLAUDE_MODEL_WEAK` | Claude's model for each tier | `claude-sonnet-5-5`, `claude-haiku-5-5` |
+| `GEMINI_CONTEXT_WINDOW`, `CLAUDE_CONTEXT_WINDOW` | Each model's context window in tokens, for the chat's context meter | 1,048,576 and 1,000,000 |
+| `CLAUDE_EFFORT` | How much Claude thinks: `low`, `medium` or `high` | `low` |
+| `ASSISTANT_TIER` | Tier selected for a new attempt: `strong` or `weak` | `strong` |
+| `ASSISTANT_MESSAGE_BUDGET` | Messages per attempt | 20 |
+| `ASSISTANT_TOKEN_CAP` | Tokens per attempt (approximate: checked after each step of a reply) | 500,000 |
+| `REHEARSE_CREDENTIALS_FILE` | Where keys saved from the settings screen are kept | `~/.config/rehearse/credentials.json` |
+
+Before Claude was added, the Gemini model settings were called `ASSISTANT_MODEL_STRONG`, `ASSISTANT_MODEL_WEAK` and `ASSISTANT_CONTEXT_WINDOW`. Those names still work for Gemini, and the server prints a warning naming the new one.
+
+What leaves your machine: with the assistant on, your prompts, the open file or selection and the files the assistant reads are sent to the provider you chose (Google or Anthropic) through your key. The key stays on the server; it is not sent to the browser or written to the attempt folder, the session log or error messages. With the assistant off, nothing is sent anywhere.
 
 ## How scoring stays honest
 

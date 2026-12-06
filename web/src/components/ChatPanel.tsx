@@ -9,7 +9,7 @@ import {
   type TurnRequest,
 } from "../api";
 import {
-  fromServer, joinQueued, layoutTurn, newLiveTurn, type Shown, type Steer,
+  endTurn, errorOpensSettings, failTurn, fromServer, joinQueued, layoutTurn, modelChoices, newLiveTurn, providerLabel, startingChoice, turnNote, windowFor, type Shown, type Steer,
 } from "./chatModel";
 import { ChatIcon, ChevronIcon, CheckIcon, CloseIcon, ListIcon, MinusIcon, SearchIcon, SendIcon, SlidersIcon, StopIcon, FileIcon } from "./Icons";
 import { ReplyText } from "./ReplyText";
@@ -75,11 +75,14 @@ function missedWhy(reason: string | null): string {
 export function ChatPanel({ attemptId, active, assistant, openPath, selectionLines, hasTestOutput, getContext, onView, onUsage, onOpenSettings, embedded = false, onStreamingChange }: Props) {
   const [collapsed, setCollapsed] = useState(false);
   const [turns, setTurns] = useState<Shown[]>([]);
-  // The model tier the next prompt uses. Starts at the attempt's tier; after a reload, the
-  // tier of the last reply (so a switch the candidate made is kept).
-  const [tier, setTier] = useState<Tier>(assistant.tier);
-  // How full the model's context window is: the input tokens of the last reply's last call.
+  // The provider and tier the next prompt uses. Start at the attempt's own; after a reload,
+  // those of the last reply (so a switch the candidate made is kept).
+  const [choice, setChoice] = useState<{ provider: string; tier: Tier }>({ provider: assistant.provider, tier: assistant.tier });
+  const { provider, tier } = choice;
+  // How full the model's context window is: the input tokens of the last reply's last call,
+  // and which provider produced them (each provider's window has its own size).
   const [contextTokens, setContextTokens] = useState<number | null>(null);
+  const [contextProvider, setContextProvider] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [streaming, setStreaming] = useState(false);
   const [stopping, setStopping] = useState(false);
@@ -121,8 +124,11 @@ export function ChatPanel({ attemptId, active, assistant, openPath, selectionLin
         // Not over a turn the candidate has already started in this tab.
         setTurns((cur) => (cur.length ? cur : r.turns.map(fromServer)));
         const lastReply = [...r.turns].reverse().find((t) => t.reply)?.reply;
-        if (lastReply?.tier) setTier(lastReply.tier);
-        if (lastReply?.contextTokens != null) setContextTokens(lastReply.contextTokens);
+        setChoice(startingChoice(r.assistant as Extract<AssistantView, { enabled: true }>, lastReply));
+        if (lastReply?.contextTokens != null) {
+          setContextTokens(lastReply.contextTokens);
+          setContextProvider(lastReply.provider);
+        }
         cb.current.onView(r.assistant);
       },
       (e: ApiError) => !stale && setLoadError(e.message),
@@ -177,12 +183,15 @@ export function ChatPanel({ attemptId, active, assistant, openPath, selectionLin
         settle(key, e.id, e.delivered ? { state: "delivered", atChar: live.current.len, reason: null } : { state: "missed", atChar: null, reason: e.reason });
         return;
       case "done":
-        patch(key, (t) => ({ ...t, live: false, endReason: e.endReason, note: e.note }));
-        if (e.contextTokens !== null) setContextTokens(e.contextTokens);
+        patch(key, (t) => endTurn(t, e));
+        if (e.contextTokens !== null) {
+          setContextTokens(e.contextTokens);
+          setContextProvider(provider);
+        }
         cb.current.onUsage({ messagesLeft: e.messagesLeft, tokensUsed: e.tokensUsed });
         return;
       case "error":
-        patch(key, (t) => ({ ...t, live: false, error: { message: e.message, kind: e.kind } }));
+        patch(key, (t) => failTurn(t, e));
         cb.current.onUsage({ messagesLeft: e.messagesLeft });
         return;
     }
@@ -197,7 +206,7 @@ export function ChatPanel({ attemptId, active, assistant, openPath, selectionLin
   // ---- sending a prompt ----
   const send = async (text: string) => {
     const key = `live${++counter.current}`;
-    const body: TurnRequest = { text, tier };
+    const body: TurnRequest = { text, tier, provider };
     if (attachTests) body.attachTestOutput = true;
     if (openPath) {
       if (assistant.context === "current-file") {
@@ -367,22 +376,38 @@ export function ChatPanel({ attemptId, active, assistant, openPath, selectionLin
         </span>
         <label className="chat-model">
           <span className="sr-only">Model for the next prompt</span>
-          <select value={tier} disabled={!active} onChange={(e) => setTier(e.target.value as Tier)}>
-            {(["strong", "weak"] as Tier[])
-              .filter((t) => assistant.models[t])
-              .map((t) => (
-                <option key={t} value={t}>
-                  {t === "strong" ? "Strong" : "Weak"} · {assistant.models[t]}
-                </option>
-              ))}
+          <select
+            value={`${provider}|${tier}`}
+            disabled={!active}
+            onChange={(e) => {
+              const [p, t] = e.target.value.split("|");
+              setChoice({ provider: p, tier: t as Tier });
+            }}
+          >
+            {/* One group per provider when the attempt can use more than one; a flat list otherwise. */}
+            {Object.keys(assistant.providers).length > 1
+              ? Object.keys(assistant.providers).map((p) => (
+                  <optgroup key={p} label={providerLabel(p)}>
+                    {modelChoices(assistant).filter((c) => c.provider === p).map((c) => (
+                      <option key={c.tier} value={`${p}|${c.tier}`}>
+                        {c.tier === "strong" ? "Strong" : "Weak"} · {c.model}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))
+              : modelChoices(assistant).map((c) => (
+                  <option key={c.tier} value={`${c.provider}|${c.tier}`}>
+                    {c.tier === "strong" ? "Strong" : "Weak"} · {c.model}
+                  </option>
+                ))}
           </select>
         </label>
         <Meter label="Tokens" used={assistant.tokensUsed} total={assistant.tokenCap} hint="Tokens this attempt has used, against its cap." />
-        {assistant.contextWindow !== null && (
+        {windowFor(assistant, contextProvider ?? assistant.provider) !== null && (
           <Meter
             label="Context"
             used={contextTokens ?? 0}
-            total={assistant.contextWindow}
+            total={windowFor(assistant, contextProvider ?? assistant.provider)!}
             hint={contextTokens === null ? "How full the model's context window is. Known after the first reply." : "How full the model's context window was on the last reply's final request."}
           />
         )}
@@ -576,11 +601,11 @@ function TurnView({ turn: t, onOpenSettings }: { turn: Shown; onOpenSettings: ()
         </div>
       ))}
 
-      {t.endReason && t.endReason !== "complete" && t.note && <p className="turn-note">{t.note}</p>}
+      {turnNote(t) && <p className="turn-note">{turnNote(t)}</p>}
       {t.error && (
         <div className="chat-error" role="alert">
           <span>{t.error.message}</span>
-          {t.error.kind === "invalid-key" && (
+          {errorOpensSettings(t.error.kind) && (
             <button className="small" onClick={onOpenSettings}>
               <SlidersIcon width={12} height={12} /> Assistant settings
             </button>

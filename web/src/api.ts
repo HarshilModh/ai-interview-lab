@@ -52,6 +52,8 @@ export type Tier = "strong" | "weak";
 export interface AssistantStart {
   enabled: boolean;
   context: AssistantContext;
+  /** The provider id ("gemini" or "claude"); the server's default when not given. */
+  provider?: string;
   tier: Tier;
   /** null: no message limit. */
   messageBudget: number | null;
@@ -71,6 +73,8 @@ export type AssistantView =
       models: Partial<Record<Tier, string>>;
       /** The model's context window in tokens, null when unknown. */
       contextWindow: number | null;
+      /** Every provider a prompt can name, with its models and context window (one entry when only one can be used). */
+      providers: Record<string, { models: Partial<Record<Tier, string>>; contextWindow: number | null }>;
       /** null: no message limit. */
       messageBudget: number | null;
       messagesLeft: number | null;
@@ -80,15 +84,27 @@ export type AssistantView =
       turnInProgress: boolean;
     };
 
-/** The settings screen (keySettings.ts, settingsView). Says where the key comes from, never the key. */
-export interface AssistantSettings {
-  provider: string;
+/** One provider on the settings screen (keySettings.ts, ProviderView). Says where its key comes from, never the key. */
+export interface ProviderSettings {
+  /** "gemini" or "claude". */
+  id: string;
+  /** For people: "Google Gemini", "Anthropic Claude". */
+  name: string;
   usable: boolean;
   reason: string | null;
   keySet: boolean;
   keySource: "environment" | "settings-file" | null;
   canChangeKey: boolean;
-  defaults: { messageBudget: number; maxMessageBudget: number; tokenCap: number; tier: Tier; models: Record<Tier, string> };
+  models: Record<Tier, string>;
+  contextWindow: number;
+}
+
+/** The settings screen (keySettings.ts, settingsView): every provider, the default one, and the defaults. */
+export interface AssistantSettings {
+  providers: ProviderSettings[];
+  /** What a new attempt gets without a choice; null when no provider is usable. */
+  defaultProvider: string | null;
+  defaults: { messageBudget: number; maxMessageBudget: number; tokenCap: number; tier: Tier };
 }
 
 export interface CodeBlock {
@@ -124,6 +140,8 @@ export interface ConversationTurn {
     modelId: string;
     /** The tier picked for that prompt; null on replies from before tiers could be switched. */
     tier: Tier | null;
+    /** The provider that answered; null on replies from before it was recorded. */
+    provider: string | null;
     /** Input tokens of the reply's last model call: how full the context window was. */
     contextTokens: number | null;
   } | null;
@@ -136,6 +154,8 @@ export interface TurnRequest {
   attachTestOutput?: boolean;
   /** The model tier for this prompt; the attempt's starting tier when absent. */
   tier?: Tier;
+  /** The provider for this prompt; the attempt's starting provider when absent. */
+  provider?: string;
 }
 
 /** The events of a streaming turn, in the order the server sends them (turn.ts, TurnEvent). */
@@ -316,9 +336,10 @@ export const api = {
 
   // ---------------- the assistant ----------------
   assistantSettings: () => request<AssistantSettings>("GET", "/api/assistant/settings"),
-  /** Save a Gemini key on the server. The response says a key is set; it never contains the key. */
-  saveGeminiKey: (key: string) => request<AssistantSettings>("PUT", "/api/assistant/settings/gemini-key", { key }),
-  removeGeminiKey: () => request<AssistantSettings>("DELETE", "/api/assistant/settings/gemini-key"),
+  /** Save one provider's key on the server. The response says a key is set; it never contains the key. */
+  saveProviderKey: (provider: string, key: string) =>
+    request<AssistantSettings>("PUT", `/api/assistant/settings/${provider}-key`, { key }),
+  removeProviderKey: (provider: string) => request<AssistantSettings>("DELETE", `/api/assistant/settings/${provider}-key`),
   conversation: (id: string) =>
     request<{ turns: ConversationTurn[]; assistant: AssistantView }>("GET", `/api/attempts/${id}/assistant/conversation`),
   /**

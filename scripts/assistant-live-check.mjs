@@ -1,16 +1,24 @@
 #!/usr/bin/env node
 /**
- * LIVE CHECKS FOR THE ASSISTANT (tasks 9.1 to 9.6 of the assistant-core change).
+ * LIVE CHECKS FOR THE ASSISTANT (tasks 9.1 to 9.6 of the assistant-core change, run again
+ * for each provider by the claude-api-provider change, where they are tasks 6.1 to 6.8).
  *
- * Talks to a RUNNING server (npm run dev) that has a real Gemini key, through the same HTTP
+ * Talks to a RUNNING server (npm run dev) that has a real key for the provider under test
+ * (Gemini or Claude), through the same HTTP
  * API the browser uses. Each check starts its own attempt, sends prompts, reads the
  * server-sent events, and checks the session log on disk. It prints a JSON summary of every
  * check, which the change's notes are written from.
  *
  *   node scripts/assistant-live-check.mjs [--base http://localhost:5173] [--only 1,3]
+ *                                         [--provider gemini|claude]
  *
- * It spends real tokens (about 15 prompts). The key never passes through this script: the
- * server reads it from its own settings, and nothing here prints or stores it.
+ * --provider starts every attempt with that provider (it must be usable on the server);
+ * without it the server's default provider is used. The results name the provider and the
+ * models it used.
+ *
+ * It spends real tokens (about 15 prompts, or about 25 with check 7), billed to the key of
+ * the provider under test. The key never passes through this script: the server reads it
+ * from its own settings, and nothing here prints or stores it.
  *
  * What each check does:
  *   9.1  full repo: "What does the watchlist service do?" -> files it read, files it names, tokens
@@ -24,6 +32,10 @@
  *   9.5  budget of 1: one prompt uses it up, the next one must be refused (409)
  *   9.6  steers a full-repo answer while it streams -> the reply follows the steer, and the
  *        log holds prompt, steer, reply in that order
+ *   9.7  a full-repo question that makes the model read files until the step limit -> the
+ *        turn must still end with an answer and no provider error (on Claude this is the
+ *        last-step thinking block binding); records the tool calls, steps and tokens.
+ *        Not in the default list: run it with --only 7.
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -39,6 +51,7 @@ const arg = (name, fallback) => {
 };
 const BASE = arg("--base", "http://localhost:5173");
 const ONLY = arg("--only", "1,2,3,4,5,6").split(",").map(Number);
+const PROVIDER = arg("--provider", undefined); // "gemini" or "claude"; the server's default when absent
 const CHALLENGE = "movie-watchlist";
 
 // ---------------- small HTTP helpers ----------------
@@ -53,9 +66,12 @@ async function api(method, url, body) {
   return { status: res.status, json };
 }
 
-/** Start an attempt with the assistant on. Returns its id and workspace folder. */
+/** Start an attempt with the assistant on, with the provider under test. Returns its id and workspace folder. */
 async function start(assistant) {
-  const r = await api("POST", "/api/attempts", { challengeId: CHALLENGE, assistant: { enabled: true, ...assistant } });
+  const r = await api("POST", "/api/attempts", {
+    challengeId: CHALLENGE,
+    assistant: { enabled: true, ...(PROVIDER ? { provider: PROVIDER } : {}), ...assistant },
+  });
   if (r.status !== 201) throw new Error(`could not start an attempt: ${r.status} ${JSON.stringify(r.json)}`);
   return { id: r.json.id, ws: path.join(ATTEMPTS, r.json.id, "workspace") };
 }
@@ -261,12 +277,47 @@ async function check6() {
   await abandon(a.id);
 }
 
+async function check7() {
+  const a = await start({ context: "full-repo" });
+  // Worded to keep the model reading: one file per call, so it runs into the step limit.
+  const prompt =
+    "Go through every file under src/ one at a time, calling read_file once per file and never reading two files in one step. After you have read them all, summarise what each file does.";
+  const t = await turn(a.id, { text: prompt });
+  const reply = readLog(a.id).find((e) => e.type === "reply");
+  results["9.7"] = {
+    attempt: a.id,
+    prompt,
+    endReason: t.done?.endReason ?? t.error?.message,
+    providerError: t.error ? { kind: t.error.kind, message: t.error.message } : null,
+    toolCalls: tools(t).length,
+    // Each tool step is one trip to the model, and the last allowed trip has no tools.
+    stepsAtLeast: tools(t).length + 1,
+    replyHasText: t.text.trim().length > 0,
+    usage: t.done?.usage,
+    contextTokens: t.done?.contextTokens,
+    provider: reply?.data?.provider,
+    modelId: reply?.data?.modelId,
+    reply: t.text,
+  };
+  await abandon(a.id);
+}
+
+// The server's settings: every provider and the default. The provider under test must be usable.
 const settings = await api("GET", "/api/assistant/settings");
-if (!settings.json?.usable) {
-  console.error("The server has no usable assistant:", settings.json?.reason ?? settings.status);
+const providers = settings.json?.providers ?? [];
+const under = providers.find((p) => p.id === (PROVIDER ?? settings.json?.defaultProvider));
+if (PROVIDER && !under) {
+  console.error(`The provider "${PROVIDER}" is not one this server has (it has: ${providers.map((p) => p.id).join(", ")}).`);
   process.exit(1);
 }
-const checks = { 1: check1, 2: check2, 3: check3, 4: check4, 5: check5, 6: check6 };
+if (!under?.usable) {
+  console.error(
+    PROVIDER ? `The provider "${PROVIDER}" is not usable on this server:` : "The server has no usable assistant:",
+    under?.reason ?? providers.map((p) => p.reason).filter(Boolean).join(" ") ?? settings.status,
+  );
+  process.exit(1);
+}
+const checks = { 1: check1, 2: check2, 3: check3, 4: check4, 5: check5, 6: check6, 7: check7 };
 for (const n of ONLY) {
   process.stderr.write(`running 9.${n}...\n`);
   try {
@@ -275,4 +326,4 @@ for (const n of ONLY) {
     results[`9.${n}`] = { failed: e instanceof Error ? e.message : String(e) };
   }
 }
-console.log(JSON.stringify({ models: settings.json.defaults.models, results }, null, 2));
+console.log(JSON.stringify({ provider: under.id, models: under.models, results }, null, 2));

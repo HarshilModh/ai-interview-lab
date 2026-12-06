@@ -1,6 +1,6 @@
 import type { Signals } from "./signals.js";
 
-export const RULES_VERSION = 1;
+export const RULES_VERSION = 2;
 
 export type AreaKey = "reproduce" | "breakdown" | "discipline" | "quality" | "time" | "prompts" | "checking" | "explanation";
 
@@ -157,26 +157,71 @@ function time(s: Signals): Area {
   return { key: "time", label, score, rule, evidence };
 }
 
-// Why "Prompt quality" and "Checking the AI" have no score. With no assistant there is
-// nothing to judge; with one, their rules are not written yet (a later rules version).
-// Both texts are stored in reports, so the wording must not change.
+// Why "Prompt quality" and "Checking the AI" have no score. These texts are stored in
+// reports, so the wording must not change. RULES_LATER is the version 1 reason for a round
+// with an assistant; nothing new uses it, but saved version 1 reports quote it.
 const NO_ASSISTANT = "no assistant in this round";
-const RULES_LATER = "the rules for this area come in a later version, so the assistant's use is recorded but not scored";
+export const RULES_LATER = "the rules for this area come in a later version, so the assistant's use is recorded but not scored";
+const NO_PROMPTS = "no prompt was sent to the assistant";
+const NO_AI_PASTES = "no assistant code was pasted";
+
+/** "m of B messages used", or "m messages used (no limit)". */
+function budgetText(s: Signals): string {
+  return s.messageBudget == null
+    ? `${plural(s.messagesUsed, "message")} used (no limit)`
+    : `${s.messagesUsed} of ${s.messageBudget} messages used`;
+}
 
 /**
- * Rules version 1: every area is a fixed threshold over the signals.
- * `hadAssistant` only changes the reason the two assistant areas are not scored.
+ * Prompt quality (rules version 2): the share of prompts that point at something concrete
+ * (a file, test, identifier, error or attachment), lowered by broad "fix everything" prompts.
+ */
+function prompts(s: Signals): Area {
+  const label = "Prompt quality";
+  const p = s.prompts.length;
+  if (p === 0) return notScored("prompts", label, NO_PROMPTS);
+  const sp = s.specificPrompts;
+  const b = s.broadPrompts;
+  let score: Score;
+  let rule: string;
+  if (sp * 4 >= p * 3 && b === 0) [score, rule] = [4, "4: at least 3/4 of prompts specific and none broad"];
+  else if (sp * 2 >= p && b <= 1) [score, rule] = [3, "3: at least 1/2 specific and at most 1 broad"];
+  else if (sp * 4 >= p) [score, rule] = [2, "2: at least 1/4 specific"];
+  else [score, rule] = [1, "1: fewer than 1/4 specific"];
+  const evidence = `${sp} of ${plural(p, "prompt")} specific, ${b} broad; ${budgetText(s)}.`;
+  return { key: "prompts", label, score, rule, evidence };
+}
+
+/** Checking the AI (rules version 2): the share of pasted assistant code a test run checked. */
+function checking(s: Signals): Area {
+  const label = "Checking the AI";
+  const k = s.aiPastes.length;
+  if (k === 0) return notScored("checking", label, NO_AI_PASTES);
+  const c = s.checkedPastes;
+  let score: Score;
+  let rule: string;
+  if (c === k) [score, rule] = [4, "4: every paste of assistant code checked by a test run"];
+  else if (c * 3 >= k * 2) [score, rule] = [3, "3: at least 2/3 checked"];
+  else if (c * 3 >= k) [score, rule] = [2, "2: at least 1/3 checked"];
+  else [score, rule] = [1, "1: fewer than 1/3 checked"];
+  const median = s.medianMinutesReplyToPaste === null ? "" : `; median ${num(s.medianMinutesReplyToPaste)} min from reply to paste`;
+  const evidence = `${c} of ${plural(k, "paste")} of assistant code checked${median}.`;
+  return { key: "checking", label, score, rule, evidence };
+}
+
+/**
+ * Rules version 2: every area is a fixed threshold over the signals.
+ * Without an assistant the two assistant areas are not applicable.
  */
 export function buildAreas(s: Signals, hadAssistant = false): Area[] {
-  const assistantReason = hadAssistant ? RULES_LATER : NO_ASSISTANT;
   return [
     reproduce(s),
     breakdown(s),
     discipline(s),
     quality(s),
     time(s),
-    notScored("prompts", "Prompt quality", assistantReason),
-    notScored("checking", "Checking the AI", assistantReason),
+    hadAssistant ? prompts(s) : notScored("prompts", "Prompt quality", NO_ASSISTANT),
+    hadAssistant ? checking(s) : notScored("checking", "Checking the AI", NO_ASSISTANT),
     notScored("explanation", "Explanation", "explanations are recorded and will be graded when a judge is available"),
   ];
 }
@@ -191,7 +236,8 @@ export function bandFor(fixed: number, bugCount: number, areas: Area[]): { band:
   return { band: "borderline", rule: `Borderline: between the other two bands (${facts}).` };
 }
 
-const ORDER: AreaKey[] = ["reproduce", "discipline", "breakdown", "quality", "time"];
+// Tie order for suggestions. Checking sits beside discipline: both are about running tests.
+const ORDER: AreaKey[] = ["reproduce", "discipline", "checking", "breakdown", "prompts", "quality", "time"];
 
 function suggestionFor(key: AreaKey, s: Signals, area: Area): string {
   switch (key) {
@@ -225,6 +271,12 @@ function suggestionFor(key: AreaKey, s: Signals, area: Area): string {
     }
     case "time":
       return `Keep an eye on the clock. By ${num(s.marksMinutes[1])} minutes you had fixed ${s.fixedByMark[1]} of ${s.bugCount}${s.longestStallMinutes > s.timeLimitMin / 4 ? `, with a ${num(s.longestStallMinutes)}-minute gap without activity` : ""}. When a ticket stalls, move to the next one.`;
+    case "prompts":
+      return `Point the assistant at something concrete: ${s.specificPrompts} of ${plural(s.prompts.length, "prompt")} named a file, test, function or error. Name the failing test or paste the error instead of asking it to fix everything.`;
+    case "checking": {
+      const k = s.aiPastes.length;
+      return `Run the tests after using the assistant's code. ${k - s.checkedPastes} of ${plural(k, "paste")} were never tested before the next change; the assistant can be wrong.`;
+    }
     default:
       return area.rule;
   }

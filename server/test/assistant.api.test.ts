@@ -1377,3 +1377,31 @@ describe("choosing the model, the budget and seeing the context (UI controls)", 
     expect((await s.api("GET", `/api/attempts/${id}`)).json.assistant.contextWindow).toBe(1_048_576);
   });
 });
+
+// ======================================================================
+// assistant-scoring-rules 3.1: a report saved under rules version 1 is served as saved
+// ======================================================================
+
+describe("reports saved under rules version 1", () => {
+  it("are returned unchanged, with the assistant areas not scored and the band not recomputed", async () => {
+    const s = await serve(fakeAssistant({ script: [{ text: "hi" }] }));
+    const id = (await s.start({ enabled: true })).json.id;
+    await s.ask(id, { text: "What does `removeItem` do?" });
+    await s.api("DELETE", `/api/attempts/${id}`); // ends the attempt and writes a version 2 report
+    const file = path.join(s.root, id, "meta", "report.json");
+    const v2 = JSON.parse(fs.readFileSync(file, "utf8"));
+    expect(v2.rulesVersion).toBe(2);
+    expect(v2.areas.find((a: any) => a.key === "prompts").score).toBe(4);
+    // Turn it into what version 1 saved: both areas not scored, a band from the other areas.
+    const reason = "the rules for this area come in a later version, so the assistant's use is recorded but not scored";
+    const v1 = {
+      ...v2,
+      rulesVersion: 1,
+      band: "needs work",
+      bandRule: "saved by version 1",
+      areas: v2.areas.map((a: any) => (["prompts", "checking"].includes(a.key) ? { key: a.key, label: a.label, score: null, rule: "Not scored", evidence: "", reason } : a)),
+    };
+    fs.writeFileSync(file, JSON.stringify(v1, null, 2));
+    expect((await s.api("GET", `/api/attempts/${id}/report`)).json).toEqual(v1);
+  });
+});

@@ -263,14 +263,14 @@ Finish freezes the attempt, removes its sandbox and terminals and runs the tests
 
 ### Scorecard
 
-Each area gets 1–4 from fixed thresholds over the signals. The same session always gets the same scores. Rules version 1 (milestone 3) scores five areas; the rest are shown as not scored, with the reason, and never affect the band.
+Each area gets 1–4 from fixed thresholds over the signals. The same session always gets the same scores. Rules version 1 (milestone 3) scored five areas. Rules version 2 (milestone 4, `assistant-scoring-rules`) adds Prompt quality and Checking the AI. Areas that are not scored are shown with the reason and never affect the band.
 
-| Area | Signals | Rules version 1 | Status |
+| Area | Signals | Rules (version 1, and version 2 for the assistant areas) | Status |
 |---|---|---|---|
 | Reproduce before fixing | Tests or app run before the first edit; time to first test run | 4: tests run before any change. 3: first run after 1 or 2 changed files. 2: after 3 or more. 1: no run before Finish. A terminal command that runs the tests or calls the service counts as a run | Scored |
 | Task breakdown | Bugs tackled one at a time; time per bug | By the most bugs newly fixed in one run: 1 gives 4, 2 gives 3, 3 gives 2, 4 or more (or nothing fixed) gives 1. The run at Finish counts | Scored |
-| Prompt quality | Prompts naming a file, symbol, test or error text; broad "fix everything" prompts; budget used | Not designed yet | Signals are recorded; the rules wait for the next rules version |
-| Checking the AI | Time from reply to paste; test run after each paste; planted flaws caught or shipped; pasted code later reverted | Not designed yet | Signals are recorded; the rules wait for the next rules version |
+| Prompt quality | Prompts naming a file, symbol, test or error text; broad "fix everything" prompts; budget used | Over prompts with a charged reply (steers excluded). A prompt is *specific* when it names a file or path, a test, a code identifier, an error or HTTP detail, or attaches a selection or test output; *broad* when it is not specific and asks to fix everything. 4: at least 3/4 specific and none broad. 3: at least 1/2 specific and at most 1 broad. 2: at least 1/4 specific. 1: fewer. Messages used are shown, not scored. Not scored when no prompt was sent | Scored (version 2) |
+| Checking the AI | Time from reply to paste; test run after each paste; planted flaws caught or shipped; pasted code later reverted | Over pastes matched to a reply's code block before Finish. A paste is *checked* when a test run (or a test command in the terminal) follows it before the next such paste or Finish. 4: every paste checked. 3: at least 2/3. 2: at least 1/3. 1: fewer. Time from reply to paste is shown, not scored. Not scored when no assistant code was pasted. Planted flaws join in a later version (milestone 6) | Scored (version 2) |
 | Testing discipline | Saves between test runs; regressions introduced and whether they were fixed | Median saves between runs: at most 2 gives 4, at most 4 gives 3, at most 8 gives 2, more (or fewer than 2 runs) gives 1. Capped at 2 while a regression remains at the end | Scored |
 | Code quality | Diff size against the minimal fix; unrelated edits; protected files touched | Changed lines against the patches of the bugs fixed: at most 2 times gives 4, 4 times gives 3, 8 times gives 2, more gives 1. Minus 1 for files no bug touches, minus 1 for protected files changed (floor 1) | Scored |
 | Time management | Bugs fixed by the thirds of the time limit; longest stall | With n bugs and the challenge's time limit: 4 needs n/3 fixed by one third and 2n/3 by two thirds; 3 needs n/6 and n/2; 2 needs n/6 by two thirds; otherwise 1 (counts rounded up). Minus 1 for a stall longer than a quarter of the limit | Scored |
@@ -278,7 +278,7 @@ Each area gets 1–4 from fixed thresholds over the signals. The same session al
 
 Areas that need history the log lacks are also not scored: an attempt upgraded from the earlier layout has no early events (reproduce, breakdown, discipline and time are not scored), and a log with no test results cannot say which bugs were fixed (code quality is not scored and the tickets are shown as not known). The challenge declares `timeLimitMin`; it only places the time-management marks and there is no countdown until milestone 6.
 
-The report also has an Assistant section: provider, model, context mode, messages used of the budget, and tokens used (counted again from the log each time, so the report is repeatable). Prompt quality and Checking the AI show as not scored, with the reason, until their rules exist; the assistant's use is recorded but never changes a score or the band.
+The report also has an Assistant section: provider, model, context mode, messages used of the budget, and tokens used (counted again from the log each time, so the report is repeatable). Prompt quality and Checking the AI are scored from rules version 2 and count towards the band like any other scored area. Reports saved under version 1 are served as saved and never recomputed.
 
 The report shows the score, the scorecard with the rule and measured values behind each score, a readiness band, which bugs were found and missed with where they were and their fixes, and up to three suggestions. It makes no hire or no-hire claim. Band: *on track* when at least two thirds of the bugs are fixed and the scored areas average 3 or more; *needs work* when at most one third are fixed or the average is below 2; otherwise *borderline*. Suggestions are the lowest scored areas (ties in a fixed order), each filled from a fixed template with the measured value; an area scoring 4 gives none. The report is saved as `meta/report.json` and `meta/report.md` and is a pure function of the stored events, final files and results.
 
@@ -338,7 +338,7 @@ Resolved on 2026-11-11 (`docs/findings/DECISIONS.md`):
 1. **CLI behaviour.** Resolved: changed. Event shapes, the isolation recipe and the hook contract are recorded in `docs/findings/cli-behaviour.md`. The Gemini CLI no longer works for the individuals tier.
 2. **Confinement.** Resolved: confirmed, with a change. `--restricted` plus the hook confine the assistant; plan mode does not (`docs/findings/confinement.md`).
 3. **Terms.** Resolved: unclear for local Claude CLI use (leaning allowed), unclear and risky for Google's CLI. API keys are the primary path (`docs/findings/terms.md`).
-4. **Market.** Resolved: changed. Two direct competitors exist; the gap is narrower than assumed (`docs/findings/market.md`). Updated 2026-12-02: Chai Prep is closer still. Still to do by hand: try NeetCode's beta, MockIF's free credits and one Chai Prep coding round.
+4. **Market.** Resolved: changed. Two direct competitors exist; the gap is narrower than assumed (`docs/findings/market.md`). Updated 2026-12-02: Chai Prep is closer still. Still to do by hand: try NeetCode's beta, and MockIF's free credits (the Chai Prep round was dropped on 2026-12-05).
 
 ## 14. Verification
 
@@ -372,7 +372,8 @@ Resolved on 2026-11-11 (`docs/findings/DECISIONS.md`):
 - Generating the report twice for the same stored attempt gives identical signals, scores, band and suggestions (only `generatedAt` differs). Covered by tests in milestone 3.
 - Fix two bugs with a test run after each and finish: the report shows 4 for reproduce, breakdown and discipline, lists the two tickets as fixed and the rest as missed, and `report.md` exists. A careless session (no run before Finish, a large unrelated edit, a regression left) scores low and the suggestions cite those facts. Covered by tests and a browser check in milestone 3.
 - Before the end, no response names a bug's file, kind or fix. Covered by tests in milestone 3.
-- A session that pastes a planted flaw and never runs tests scores 1 on "Checking the AI". Waits for the scoring rules and fallible mode (later milestone 4 changes).
+- With an assistant, a prompt that names a file and one that says "fix everything", one pasted reply block tested and one not: the report shows Prompt quality 3 ("1 of 2 prompts specific, 1 broad") and Checking the AI 2 ("1 of 2 pastes … checked"), rules version 2, and a suggestion for the lower area. Covered by tests and a browser check in milestone 4 (`assistant-scoring-rules`).
+- A session that pastes a planted flaw and never runs tests scores 1 on "Checking the AI". Waits for fallible mode (milestone 6).
 - Clicking a feedback item opens the replay at the right event. Waits for the replay (milestone 7).
 
 **Import**

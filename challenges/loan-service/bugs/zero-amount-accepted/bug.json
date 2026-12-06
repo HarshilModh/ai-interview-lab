@@ -1,0 +1,8 @@
+{
+  "ticket": "A loan for nothing, an amount of 0, can be requested, and then sits in the lenders' queue.",
+  "category": "missing validation: wrong bound",
+  "fix": "LoanService.requestLoan rejects amounts below 0 instead of below 1, so 0 passes.",
+  "tests": [
+    "loans a loan for 0 is rejected with 400"
+  ]
+}

@@ -1,0 +1,13 @@
+diff --git a/src/services/paymentService.ts b/src/services/paymentService.ts
+index 1e3ba36..9a86c75 100644
+--- a/src/services/paymentService.ts
++++ b/src/services/paymentService.ts
+@@ -27,7 +27,7 @@ export class PaymentService {
+       throw new ForbiddenError('Only the borrower can pay this loan');
+     }
+     const amountCents = wholeNumber(rawAmount);
+-    if (amountCents === undefined || amountCents < 1) {
++    if (amountCents === undefined || amountCents === 0) {
+       throw new BadRequestError('amountCents must be a positive whole number of cents');
+     }
+     if (loan.status !== 'funded') {

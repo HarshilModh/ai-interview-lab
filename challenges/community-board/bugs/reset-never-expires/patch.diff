@@ -1,0 +1,12 @@
+diff --git a/src/services/passwordResetService.ts b/src/services/passwordResetService.ts
+index 61d0a47..beba9ca 100644
+--- a/src/services/passwordResetService.ts
++++ b/src/services/passwordResetService.ts
+@@ -54,6 +54,6 @@ export class PasswordResetService {
+   }
+ 
+   private isExpired(token: ResetToken): boolean {
+-    return token.expiresAt <= this.clock.now();
++    return token.expiresAt <= this.clock.now() / 1000;
+   }
+ }

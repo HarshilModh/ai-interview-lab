@@ -1,0 +1,8 @@
+{
+  "ticket": "People can report their own posts, which they could use to count towards hiding them or to flood the moderators.",
+  "category": "missing validation",
+  "fix": "ModerationService.report no longer refuses a report from the post's author; it must answer 400 when post.authorId is the reporting user.",
+  "tests": [
+    "moderation nobody can report their own post"
+  ]
+}

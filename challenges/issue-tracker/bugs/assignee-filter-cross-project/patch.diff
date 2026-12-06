@@ -1,0 +1,15 @@
+diff --git a/src/repositories/issueRepository.ts b/src/repositories/issueRepository.ts
+index fa96764..466f415 100644
+--- a/src/repositories/issueRepository.ts
++++ b/src/repositories/issueRepository.ts
+@@ -45,8 +45,8 @@ export class IssueRepository {
+   }
+ 
+   findByAssignee(projectId: number, assigneeId: number, status: IssueStatus | undefined, page: PageRequest): Page<Issue> {
+-    const where = 'project_id = ? AND assignee_id = ?' + (status ? ' AND status = ?' : '');
+-    const params: unknown[] = status ? [projectId, assigneeId, status] : [projectId, assigneeId];
++    const where = 'assignee_id = ?' + (status ? ' AND status = ?' : '');
++    const params: unknown[] = status ? [assigneeId, status] : [assigneeId];
+     return this.page(where, params, page);
+   }
+ 

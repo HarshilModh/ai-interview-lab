@@ -1,0 +1,13 @@
+diff --git a/src/repositories/loanRepository.ts b/src/repositories/loanRepository.ts
+index ad62744..25ef9c5 100644
+--- a/src/repositories/loanRepository.ts
++++ b/src/repositories/loanRepository.ts
+@@ -34,7 +34,7 @@ function toModel(row: LoanRow): Loan {
+     amountCents: row.amount_cents,
+     termMonths: row.term_months,
+     annualRateBps: row.annual_rate_bps,
+-    annualRatePercent: row.annual_rate_bps / 100,
++    annualRatePercent: row.annual_rate_bps / 10,
+     status: row.status,
+     totalOwedCents: row.total_owed_cents,
+     balanceCents: row.balance_cents,

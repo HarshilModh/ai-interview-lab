@@ -1,0 +1,33 @@
+{
+  "id": "loan-service",
+  "title": "Loan Service",
+  "summary": "Borrowers request loans, lenders fund them, and repayments follow a monthly schedule in cents.",
+  "stack": "Express + TypeScript + Jest (SQLite)",
+  "mode": "bugfix",
+  "timeLimitMin": 60,
+  "bugCount": 6,
+  "testCmd": "node_modules/.bin/jest --ci --json --outputFile=/out/jest.json --cacheDirectory=/tmp/jest-cache",
+  "reportParser": "jest-json",
+  "reportFile": "jest.json",
+  "depsTarget": "/workspace/node_modules",
+  "typecheckCmd": "node_modules/.bin/tsc --noEmit -p .",
+  "bugs": [
+    "zero-amount-accepted",
+    "term-limit-off-by-one",
+    "loans-oldest-first",
+    "rate-shown-ten-times",
+    "repay-stale-balance",
+    "negative-payment-accepted",
+    "funded-twice",
+    "repay-before-funding",
+    "schedule-cents-lost",
+    "status-filter-leaks"
+  ],
+  "protected": [
+    "tests/**",
+    "jest.config.js",
+    "package.json",
+    "package-lock.json",
+    "tsconfig.json"
+  ]
+}

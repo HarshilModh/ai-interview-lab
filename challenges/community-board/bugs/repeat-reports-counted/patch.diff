@@ -1,0 +1,13 @@
+diff --git a/src/repositories/reportRepository.ts b/src/repositories/reportRepository.ts
+index fcfb2dc..99731ed 100644
+--- a/src/repositories/reportRepository.ts
++++ b/src/repositories/reportRepository.ts
+@@ -14,7 +14,7 @@ export class ReportRepository {
+   /** How many different people have reported the post. */
+   countReporters(postId: number): number {
+     const row = this.db
+-      .prepare('SELECT COUNT(DISTINCT reporter_id) AS n FROM reports WHERE post_id = ?')
++      .prepare('SELECT COUNT(*) AS n FROM reports WHERE post_id = ?')
+       .get(postId) as { n: number };
+     return row.n;
+   }

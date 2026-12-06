@@ -1,0 +1,8 @@
+{
+  "ticket": "A loan taken at 7.5% a year shows its rate as 75%.",
+  "category": "wrong unit conversion",
+  "fix": "The loan's annualRatePercent divides basis points by 10; there are 100 basis points in a percent.",
+  "tests": [
+    "loans a loan shows its yearly rate as a percentage"
+  ]
+}

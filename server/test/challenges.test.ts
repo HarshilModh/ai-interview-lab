@@ -3,25 +3,49 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { buildStartingRepo, challengeConflicts, listChallenges, loadBug, loadChallenge, toPublic } from "../src/challenges.js";
+import { buildStartingRepo, challengeConflicts, listChallenges, loadBug, loadChallenge, taskText, toPublic } from "../src/challenges.js";
 import { config } from "../src/config.js";
 import { isValidDraw } from "../src/pool.js";
 import { ORIGINAL_SIX } from "./helpers.js";
 
 const c = loadChallenge("movie-watchlist")!;
 
-describe("challenges", () => {
-  it("loads the challenge, its pool and its draw size", () => {
-    expect(c.bugCount).toBe(6);
-    expect(c.bugs.length).toBeGreaterThanOrEqual(6);
-    expect(c.bugs).toEqual(expect.arrayContaining(ORIGINAL_SIX));
-    for (const b of c.bugs) {
-      const bug = loadBug(c, b);
-      expect(bug.ticket.length).toBeGreaterThan(20);
+// Content rules every installed challenge must follow. The sandbox checks
+// (tests really fail, draws revert cleanly) are in `npm run verify-challenges`.
+describe.each(listChallenges().map((ch) => [ch.id, ch] as const))("content rules: %s", (_id, ch) => {
+  it("draws six bugs from a pool of at least six, with a summary and a 60-minute limit", () => {
+    expect(ch.bugCount).toBe(6);
+    expect(ch.bugs.length).toBeGreaterThanOrEqual(6);
+    expect(ch.summary.length).toBeGreaterThan(10);
+    expect(ch.summary.length).toBeLessThanOrEqual(100);
+    expect(ch.timeLimitMin).toBe(60);
+    expect(ch.typecheckCmd).toBeTruthy();
+  });
+
+  it("has task text for the attempt screen", () => {
+    expect(taskText(ch).length).toBeGreaterThan(100);
+  });
+
+  it("protects the tests, the test config and the package files", () => {
+    expect(ch.protected).toEqual(expect.arrayContaining(["tests/**", "jest.config.js", "package.json", "package-lock.json"]));
+  });
+
+  it("every bug has one test and a ticket that names no file, function or line", () => {
+    for (const b of ch.bugs) {
+      const bug = loadBug(ch, b);
+      expect(bug.ticket.length, b).toBeGreaterThan(20);
+      expect(bug.category, b).toBeTruthy();
       // One test per bug, so the score out of N matches the N tickets.
       expect(bug.tests, b).toHaveLength(1);
       expect(Array.isArray(bug.conflictsWith)).toBe(true);
+      expect(bug.ticket, b).not.toMatch(/\.ts|src\/|\bline\b|Service|Repository|\(\)/);
     }
+  });
+});
+
+describe("challenges", () => {
+  it("the movie watchlist keeps its original six bugs in the pool", () => {
+    expect(c.bugs).toEqual(expect.arrayContaining(ORIGINAL_SIX));
   });
 
   it("the original six bugs can still be drawn together", () => {
@@ -49,14 +73,9 @@ describe("challenges", () => {
   });
 
   it("public listing carries no answers", () => {
-    expect(Object.keys(toPublic(listChallenges()[0])).sort()).toEqual(["bugCount", "id", "mode", "poolSize", "stack", "title"]);
+    expect(Object.keys(toPublic(listChallenges()[0])).sort()).toEqual(["bugCount", "id", "mode", "poolSize", "stack", "summary", "title"]);
+    expect(JSON.stringify(listChallenges().map(toPublic))).not.toContain("typecheck");
     expect(toPublic(c)).toMatchObject({ bugCount: 6, poolSize: c.bugs.length });
-  });
-
-  it("tickets describe symptoms and name no file, function or line", () => {
-    for (const b of c.bugs) {
-      expect(loadBug(c, b).ticket).not.toMatch(/\.ts|src\/|\bline\b|Service|Repository|\(\)/);
-    }
   });
 
   // Regression: attempts live in <project>/attempts, inside the project's git

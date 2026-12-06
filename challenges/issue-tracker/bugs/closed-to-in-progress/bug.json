@@ -1,0 +1,8 @@
+{
+  "ticket": "A closed issue can be put straight back into progress without being reopened, which skips the reopen step the team reports on.",
+  "category": "wrong state transition",
+  "fix": "The TRANSITIONS table lets closed go to in_progress; a closed issue may only go to open.",
+  "tests": [
+    "issue status a closed issue must be reopened before work starts again"
+  ]
+}

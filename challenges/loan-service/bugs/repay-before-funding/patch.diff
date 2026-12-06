@@ -1,0 +1,13 @@
+diff --git a/src/services/paymentService.ts b/src/services/paymentService.ts
+index 1e3ba36..2b2b1fb 100644
+--- a/src/services/paymentService.ts
++++ b/src/services/paymentService.ts
+@@ -30,7 +30,7 @@ export class PaymentService {
+     if (amountCents === undefined || amountCents < 1) {
+       throw new BadRequestError('amountCents must be a positive whole number of cents');
+     }
+-    if (loan.status !== 'funded') {
++    if (loan.status === 'repaid') {
+       throw new ConflictError(`A ${loan.status} loan cannot be paid`);
+     }
+     if (amountCents > loan.balanceCents) {

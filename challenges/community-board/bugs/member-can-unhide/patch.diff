@@ -1,0 +1,14 @@
+diff --git a/src/services/moderationService.ts b/src/services/moderationService.ts
+index 3e28ce1..594d091 100644
+--- a/src/services/moderationService.ts
++++ b/src/services/moderationService.ts
+@@ -33,9 +33,6 @@ export class ModerationService {
+ 
+   /** Moderators can put a hidden post back; its reports are cleared. */
+   unhide(user: User, postId: number): Post {
+-    if (user.role !== 'moderator') {
+-      throw new ForbiddenError('Only moderators can unhide posts');
+-    }
+     const post = this.posts.findById(postId);
+     if (!post) throw new NotFoundError('Post not found');
+     this.posts.setHidden(postId, false);

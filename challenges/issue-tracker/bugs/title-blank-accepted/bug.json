@@ -1,0 +1,8 @@
+{
+  "ticket": "An issue whose title is only spaces gets filed, and shows up in the list with an empty title.",
+  "category": "missing validation",
+  "fix": "IssueService.createIssue checks title === '' instead of title.trim() === '', so a title of spaces passes and is saved as an empty string.",
+  "tests": [
+    "issues filing an issue with a blank title is rejected with 400"
+  ]
+}

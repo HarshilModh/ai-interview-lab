@@ -1,0 +1,13 @@
+diff --git a/src/services/issueService.ts b/src/services/issueService.ts
+index c5a0b6d..4a0fe4e 100644
+--- a/src/services/issueService.ts
++++ b/src/services/issueService.ts
+@@ -59,7 +59,7 @@ export class IssueService {
+       throw new ConflictError(`An issue cannot go from ${issue.status} to ${status}`);
+     }
+     this.issues.setStatus(issueId, status);
+-    return this.requireIssue(issueId);
++    return issue;
+   }
+ 
+   assign(user: User, issueId: number, assigneeId: unknown): Issue {

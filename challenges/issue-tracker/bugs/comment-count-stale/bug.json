@@ -1,0 +1,8 @@
+{
+  "ticket": "An issue's comment count stays at 0 no matter how many comments it gets.",
+  "category": "missing update",
+  "fix": "CommentService.addComment saves the comment but never calls incrementCommentCount on the issue.",
+  "tests": [
+    "comments an issue's comment count goes up when someone comments"
+  ]
+}

@@ -1,0 +1,13 @@
+diff --git a/src/services/commentService.ts b/src/services/commentService.ts
+index 2b2f63a..9c9baac 100644
+--- a/src/services/commentService.ts
++++ b/src/services/commentService.ts
+@@ -20,7 +20,7 @@ export class CommentService {
+   }
+ 
+   addComment(user: User, issueId: number, body: unknown): Comment {
+-    const issue = this.issues.requireIssueForMember(user, issueId);
++    const issue = this.issues.requireIssue(issueId);
+     if (typeof body !== 'string' || body.trim() === '') {
+       throw new BadRequestError('body is required');
+     }

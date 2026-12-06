@@ -1,0 +1,13 @@
+diff --git a/src/services/loanService.ts b/src/services/loanService.ts
+index b09193c..4f7bf27 100644
+--- a/src/services/loanService.ts
++++ b/src/services/loanService.ts
+@@ -69,7 +69,7 @@ export class LoanService {
+       throw new ForbiddenError('Only lenders can fund loans');
+     }
+     const loan = this.requireLoan(loanId);
+-    if (loan.status !== 'requested') {
++    if (loan.status === 'repaid') {
+       throw new ConflictError(`A ${loan.status} loan cannot be funded`);
+     }
+     this.loans.markFunded(loanId, timestamp(this.clock));

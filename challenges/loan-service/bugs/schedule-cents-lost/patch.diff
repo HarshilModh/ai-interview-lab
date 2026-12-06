@@ -1,0 +1,13 @@
+diff --git a/src/services/schedule.ts b/src/services/schedule.ts
+index b18a6ed..8b6bfba 100644
+--- a/src/services/schedule.ts
++++ b/src/services/schedule.ts
+@@ -16,7 +16,7 @@ export function buildSchedule(amountCents: number, annualRateBps: number, termMo
+   let remaining = amountCents;
+   for (let number = 1; number <= termMonths; number++) {
+     const interestCents = Math.round(remaining * monthlyRate);
+-    const principalCents = number === termMonths ? remaining : payment - interestCents;
++    const principalCents = payment - interestCents;
+     remaining -= principalCents;
+     installments.push({ number, amountCents: principalCents + interestCents, principalCents, interestCents });
+   }

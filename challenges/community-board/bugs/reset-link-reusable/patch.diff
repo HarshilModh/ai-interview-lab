@@ -1,0 +1,13 @@
+diff --git a/src/services/passwordResetService.ts b/src/services/passwordResetService.ts
+index 61d0a47..3ff5549 100644
+--- a/src/services/passwordResetService.ts
++++ b/src/services/passwordResetService.ts
+@@ -45,7 +45,7 @@ export class PasswordResetService {
+       throw new BadRequestError(`The new password must be at least ${MIN_PASSWORD_LENGTH} characters`);
+     }
+     const stored = this.tokens.findByHash(hashToken(token));
+-    if (!stored || stored.usedAt !== null || this.isExpired(stored)) {
++    if (!stored || this.isExpired(stored)) {
+       throw new BadRequestError('This reset link is invalid or has expired');
+     }
+     const { hash, salt } = hashPassword(password);

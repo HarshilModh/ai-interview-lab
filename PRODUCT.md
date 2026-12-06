@@ -29,7 +29,7 @@ Runs locally and is open source. A candidate installs it with Node 22 and Docker
 ## Capabilities and Constraints
 
 Works today:
-- Bug-fix round on an Express + TypeScript + Jest service (movie watchlist): each attempt draws six seeded bugs from a pool of 19, so the round can be replayed.
+- Bug-fix rounds on four Express + TypeScript + Jest services: a movie watchlist (pool of 19), an issue tracker, a loan service and a community board with password reset and moderation (pools of 10). Each attempt draws six seeded bugs from the pool, so a round can be replayed; the newer pools mix small slips with deeper bugs (wrong rows, permissions, state, time and rounding).
 - Browser IDE: file tree, editor, terminal in a sandbox with no network, tests with streamed output, live score.
 - Tamper-proof scoring and a session log of saves, pastes, runs and commands.
 - Finish, explain step and report: scorecard, readiness band (on track, borderline, needs work), each ticket fixed or missed with its fix, up to three suggestions.

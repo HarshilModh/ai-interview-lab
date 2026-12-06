@@ -1,0 +1,8 @@
+{
+  "ticket": "Whoever filed an issue can delete other people's comments on it.",
+  "category": "missing permission check: wrong field",
+  "fix": "CommentService.deleteComment compares the caller with issue.createdBy instead of comment.authorId, so the issue's reporter may delete any comment on it.",
+  "tests": [
+    "comments a member cannot delete someone else's comment"
+  ]
+}

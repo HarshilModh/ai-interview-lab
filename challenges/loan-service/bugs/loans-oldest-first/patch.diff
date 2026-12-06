@@ -1,0 +1,13 @@
+diff --git a/src/repositories/loanRepository.ts b/src/repositories/loanRepository.ts
+index ad62744..8aaef1b 100644
+--- a/src/repositories/loanRepository.ts
++++ b/src/repositories/loanRepository.ts
+@@ -61,7 +61,7 @@ export class LoanRepository {
+   findByBorrower(borrowerId: number, statuses: LoanStatus[]): Loan[] {
+     const filter = statuses.length ? ` AND (${anyStatus(statuses)})` : '';
+     const rows = this.db
+-      .prepare(`SELECT ${COLUMNS} FROM loans WHERE borrower_id = ?${filter} ORDER BY id DESC`)
++      .prepare(`SELECT ${COLUMNS} FROM loans WHERE borrower_id = ?${filter} ORDER BY id`)
+       .all(borrowerId, ...statuses) as LoanRow[];
+     return rows.map(toModel);
+   }

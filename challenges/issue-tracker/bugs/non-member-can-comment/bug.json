@@ -1,0 +1,8 @@
+{
+  "ticket": "People who are not on a project can still post comments on its issues, even though they cannot read them.",
+  "category": "missing permission check",
+  "fix": "CommentService.addComment loads the issue with requireIssue, which does not check membership; it must use requireIssueForMember like the other actions.",
+  "tests": [
+    "comments someone outside the project cannot comment on its issues"
+  ]
+}

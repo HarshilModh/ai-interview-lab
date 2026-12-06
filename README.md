@@ -2,7 +2,7 @@
 
 Rehearse is a local practice environment for AI-assisted coding interviews. You get a realistic multi-file repository with seeded bugs, a browser editor, and a sandboxed test runner that scores how many bugs you have fixed.
 
-This is an early version: one challenge, a terminal, a recorded session log and an optional read-only AI assistant that you power with your own Google AI Studio key. See `PLAN.md` for where it is going.
+This is an early version: four bug-fix challenges on Express + TypeScript services (a movie watchlist, an issue tracker, a loan service and a community board, each drawing six bugs from its pool), a terminal, a recorded session log and an optional read-only AI assistant that you power with your own Google AI Studio key. See `PLAN.md` for where it is going.
 
 ## Prerequisites
 
@@ -62,7 +62,7 @@ npm test
 npm run verify-challenges
 ```
 
-`npm test` runs the server's and the web app's tests; tests that need Docker are skipped with a notice when the engine is not running. The assistant is tested with a scripted fake model, so no key is needed. `npm run verify-challenges` proves that each challenge's solution passes its tests, that each bug in its pool breaks exactly the tests it declares, and that bugs drawn together never interfere (it takes a few minutes). `docs/authoring-bugs.md` explains how to add a bug.
+`npm test` runs the server's and the web app's tests; tests that need Docker are skipped with a notice when the engine is not running. The assistant is tested with a scripted fake model, so no key is needed. `npm run verify-challenges` proves that each challenge's solution passes its tests, that each bug in its pool breaks exactly the tests it declares without breaking the type check, and that bugs drawn together never interfere (it takes several minutes; `-- --challenge <id>` checks one challenge). `docs/authoring-bugs.md` explains how to add a bug.
 
 With `npm run dev` running and a key set, `node scripts/assistant-live-check.mjs` checks the assistant against the real model: answers cite real files, it hints instead of fixing, it cannot read outside the workspace, current-file mode makes no tool calls, a used-up budget refuses prompts, and steering works. It spends about 15 prompts on your key.
 

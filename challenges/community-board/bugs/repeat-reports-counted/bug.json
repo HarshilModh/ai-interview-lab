@@ -1,0 +1,8 @@
+{
+  "ticket": "One person reporting the same post a couple of times, with someone else reporting it once, is enough to hide it. It should take three different people.",
+  "category": "wrong aggregate",
+  "fix": "ReportRepository.countReporters counts every report row; it must count distinct reporters (COUNT(DISTINCT reporter_id)) so repeat reports from one person count once.",
+  "tests": [
+    "moderation the same person reporting a post twice does not count twice"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "ticket": "After asking for a second password reset email, the link in the first email still works too. Only the newest link should.",
+  "category": "missing state change",
+  "fix": "PasswordResetService.requestReset no longer removes the user's earlier unused tokens before creating a new one; call tokens.deleteUnused(user.id) first.",
+  "tests": [
+    "password reset asking for a new link makes the earlier one stop working"
+  ]
+}

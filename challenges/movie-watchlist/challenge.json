@@ -1,6 +1,7 @@
 {
   "id": "movie-watchlist",
   "title": "Movie Watchlist & Recommendations",
+  "summary": "Watchlists of movies, a paged catalogue and genre-based recommendations.",
   "stack": "Express + TypeScript + Jest (SQLite)",
   "mode": "bugfix",
   "timeLimitMin": 60,
@@ -9,6 +10,7 @@
   "reportParser": "jest-json",
   "reportFile": "jest.json",
   "depsTarget": "/workspace/node_modules",
+  "typecheckCmd": "node_modules/.bin/tsc --noEmit -p .",
   "bugs": [
     "missing-list-500",
     "duplicate-item",

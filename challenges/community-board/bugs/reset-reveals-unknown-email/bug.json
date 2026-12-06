@@ -1,0 +1,8 @@
+{
+  "ticket": "Security review: asking for a password reset tells you whether an email address has an account, because unknown addresses get an error.",
+  "category": "information leak",
+  "fix": "PasswordResetService.requestReset throws a 400 for an unknown email. It must return quietly so the answer is the same 202 whether or not the account exists.",
+  "tests": [
+    "password reset asking to reset an unknown email answers the same as a known one"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "ticket": "Sending a misspelled status, like \"done\", is reported as a conflict with the issue's current status instead of being rejected as an invalid value.",
+  "category": "missing validation",
+  "fix": "IssueService.changeStatus no longer checks isStatus before the workflow check, so an unknown status reaches canMove and is refused with 409 instead of 400.",
+  "tests": [
+    "issue status setting an unknown status is rejected with 400"
+  ]
+}

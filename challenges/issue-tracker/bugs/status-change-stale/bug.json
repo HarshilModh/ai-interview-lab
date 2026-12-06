@@ -1,0 +1,8 @@
+{
+  "ticket": "After moving an issue to a new status, the response still shows the old status, so the board looks like nothing happened until it is refreshed.",
+  "category": "stale response",
+  "fix": "IssueService.changeStatus returns the issue it loaded before the update; it must reload it (requireIssue) after setStatus.",
+  "tests": [
+    "issue status changing the status returns the issue with its new status"
+  ]
+}

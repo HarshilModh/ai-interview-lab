@@ -115,6 +115,7 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, onStart
             <div className="challenge-top">
             <div className="challenge-main">
               <h2>{c.title}</h2>
+              {c.summary && <p className="challenge-summary">{c.summary}</p>}
               <ul className="chips" aria-label="Stack">
                 {c.stack.split(" + ").map((t) => (
                   <li key={t}>{t}</li>

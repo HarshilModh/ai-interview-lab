@@ -1,0 +1,14 @@
+diff --git a/src/services/issueService.ts b/src/services/issueService.ts
+index c5a0b6d..ac9bdfa 100644
+--- a/src/services/issueService.ts
++++ b/src/services/issueService.ts
+@@ -52,9 +52,6 @@ export class IssueService {
+ 
+   changeStatus(user: User, issueId: number, status: unknown): Issue {
+     const issue = this.requireIssueForMember(user, issueId);
+-    if (!isStatus(status)) {
+-      throw new BadRequestError('status must be one of open, in_progress, closed');
+-    }
+     if (!canMove(issue.status, status)) {
+       throw new ConflictError(`An issue cannot go from ${issue.status} to ${status}`);
+     }

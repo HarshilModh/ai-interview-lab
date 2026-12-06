@@ -1,0 +1,13 @@
+diff --git a/src/services/passwordResetService.ts b/src/services/passwordResetService.ts
+index 61d0a47..989b449 100644
+--- a/src/services/passwordResetService.ts
++++ b/src/services/passwordResetService.ts
+@@ -41,7 +41,7 @@ export class PasswordResetService {
+   }
+ 
+   resetPassword(token: string, password: unknown): void {
+-    if (typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH) {
++    if (typeof password !== 'string' || token.length < MIN_PASSWORD_LENGTH) {
+       throw new BadRequestError(`The new password must be at least ${MIN_PASSWORD_LENGTH} characters`);
+     }
+     const stored = this.tokens.findByHash(hashToken(token));

@@ -1,0 +1,8 @@
+{
+  "ticket": "A password reset link keeps working after it has been used, so anyone who finds the email later can change the password again.",
+  "category": "wrong state check",
+  "fix": "PasswordResetService.resetPassword does not refuse a token that is already marked used; it must reject tokens whose usedAt is set.",
+  "tests": [
+    "password reset a reset link works only once"
+  ]
+}

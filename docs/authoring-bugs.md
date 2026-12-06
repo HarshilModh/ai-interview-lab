@@ -6,7 +6,8 @@ A bug-fix challenge is a correct repository (`solution/`) plus a **pool** of see
 
 ```
 challenges/<challenge>/
-  challenge.json          "bugs": the pool (every bug id), "bugCount": bugs per attempt
+  challenge.json          "bugs": the pool (every bug id), "bugCount": bugs per attempt,
+                          "summary": one line for the picker, "typecheckCmd": optional type check
   solution/               the correct repository; its whole test suite passes
   bugs/<bugId>/
     bug.json              ticket, category, fix, tests, conflictsWith (optional)
@@ -81,11 +82,24 @@ If you change a solution file that existing bugs patch, restart each affected bu
 
 `npm run verify-challenges` runs every test inside the sandbox image with no network, as a real attempt does, and fails with a message naming the bug, the tests and, for draws, the seed:
 
-1. **Structure:** the pool matches the `bugs/` folders; every `conflictsWith` names a pool bug; every bug declares exactly one test; every patch follows the format and touches no protected file; every test file is protected; `bugCount` is no larger than the pool.
-2. **Solution:** passes every test; every declared test exists.
-3. **Each bug alone** fails exactly its declared tests.
+1. **Structure:** the challenge has a `summary` of at most 100 characters; the pool matches the `bugs/` folders; every `conflictsWith` names a pool bug; every bug declares exactly one test; every patch follows the format and touches no protected file; every test file is protected; `bugCount` is no larger than the pool.
+2. **Solution:** passes every test and, when `typecheckCmd` is set, the type check; every declared test exists.
+3. **Each bug alone** fails exactly its declared tests and, when `typecheckCmd` is set, passes the type check. The editor shows no type errors, but a candidate can run `npx tsc` in the terminal, and a compiler error would point straight at the bug. Make a bug with code that still type-checks: change a value, a comparison or a query, not a type.
 4. **Every pair** that may be drawn together fails exactly the union of the two bugs' tests.
 5. **Reachability:** every bug appears in at least one valid draw. It also prints how often each bug is drawn over 1,000 seeds and how many distinct draws the pool allows, so you can see when conflicts are crowding a bug out.
 6. **Draws:** 20 draws from fixed seeds each fail exactly the union of their bugs' tests, and leaving any one bug out of a draw makes exactly that bug's tests pass.
 
-Options: `--challenge <id>` checks one challenge, `--jobs <n>` sets how many test runs go at once (default 4), and `--seed <n>` checks the draws for seeds n to n+19 instead of 1 to 20.
+Options: `--challenge <id>` checks one challenge (while you write a new challenge its pool may be empty: the verifier then checks the solution only), `--jobs <n>` sets how many test runs go at once (default 4), and `--seed <n>` checks the draws for seeds n to n+19 instead of 1 to 20.
+
+## Writing a new challenge
+
+Start from an existing challenge's toolchain files (`package.json` with only the name changed, `package-lock.json`, `tsconfig.json`, `jest.config.js`) and the same layers: routes → services → repositories → models. Set `"typecheckCmd": "node_modules/.bin/tsc --noEmit -p ."` and a `summary`, add `challenges/<id>/README.md` (the task text shown above the tickets; copy an existing one), then write the solution and its tests before any bug, and check them with `npm run verify-challenges -- --challenge <id>` (run `npm run setup` first so the challenge has its dependency volume).
+
+Patterns the existing challenges use, so behaviour that depends on who is asking or on the time stays easy to test:
+
+- **Who is asking.** Requests name the acting user in an `X-User-Id` header; a missing or unknown user gets 401. The README says it stands in for real authentication. This is what makes permission bugs possible without sessions or tokens.
+- **Time.** The app factory takes a clock (`{ now(): number }`, epoch milliseconds). The test helpers pass a fake clock and move it with `advance(ms)`. Never read `Date.now()` directly in code that tests depend on, and never use real waiting or Jest fake timers (they can stall supertest).
+- **Messages the service sends.** A service that "emails" a user (a password reset link, say) writes the message to an `outbox` table. Tests read it through the database handle the helpers hold. Do not add an API route that a real service would not have just so tests can read it.
+- **Money.** Store amounts as integer cents and state the rounding rule in the README, so a rounding bug can be checked against it.
+
+Aim for about a third of the pool to be deeper bugs (a query that returns the wrong rows, a missing permission check, a wrong state transition, a time or rounding error), and the rest small slips. A deeper bug still breaks exactly one test: keep the faulty logic behind one route, or narrow the bug until it does.

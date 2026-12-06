@@ -1,0 +1,8 @@
+{
+  "ticket": "A loan that has already been funded can be funded again, so a lender could pay out the same loan twice.",
+  "category": "wrong state transition",
+  "fix": "LoanService.fund only refuses repaid loans; it must refuse every loan that is not in the requested state.",
+  "tests": [
+    "funding a loan cannot be funded twice"
+  ]
+}

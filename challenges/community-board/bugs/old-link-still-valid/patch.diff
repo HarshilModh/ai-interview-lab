@@ -1,0 +1,13 @@
+diff --git a/src/services/passwordResetService.ts b/src/services/passwordResetService.ts
+index 61d0a47..b54cc9b 100644
+--- a/src/services/passwordResetService.ts
++++ b/src/services/passwordResetService.ts
+@@ -28,8 +28,6 @@ export class PasswordResetService {
+     const user = this.users.findByEmail(email.trim());
+     if (!user) return;
+ 
+-    // Only the newest link works.
+-    this.tokens.deleteUnused(user.id);
+     const { token, tokenHash } = newToken();
+     this.tokens.create(user.id, tokenHash, this.clock.now() + RESET_LINK_TTL_MS);
+     this.outbox.add(

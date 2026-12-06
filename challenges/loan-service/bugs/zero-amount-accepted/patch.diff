@@ -1,0 +1,13 @@
+diff --git a/src/services/loanService.ts b/src/services/loanService.ts
+index b09193c..d0e21a8 100644
+--- a/src/services/loanService.ts
++++ b/src/services/loanService.ts
+@@ -27,7 +27,7 @@ export class LoanService {
+       throw new ForbiddenError('Only borrowers can request loans');
+     }
+     const amountCents = wholeNumber(input.amountCents);
+-    if (amountCents === undefined || amountCents < 1 || amountCents > MAX_AMOUNT_CENTS) {
++    if (amountCents === undefined || amountCents < 0 || amountCents > MAX_AMOUNT_CENTS) {
+       throw new BadRequestError(`amountCents must be a whole number of cents from 1 to ${MAX_AMOUNT_CENTS}`);
+     }
+     const termMonths = wholeNumber(input.termMonths);

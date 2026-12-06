@@ -1,0 +1,13 @@
+diff --git a/src/services/issueService.ts b/src/services/issueService.ts
+index c5a0b6d..239eba6 100644
+--- a/src/services/issueService.ts
++++ b/src/services/issueService.ts
+@@ -35,7 +35,7 @@ export class IssueService {
+   createIssue(user: User, projectId: number, input: IssueInput): Issue {
+     this.projects.requireMember(projectId, user.id);
+     const title = input.title;
+-    if (typeof title !== 'string' || title.trim() === '') {
++    if (typeof title !== 'string' || title === '') {
+       throw new BadRequestError('title is required');
+     }
+     const priority = input.priority ?? 'medium';

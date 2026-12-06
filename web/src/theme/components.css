@@ -710,6 +710,7 @@ body:has(.picker) { background: var(--glow), var(--bg); background-attachment: f
 
 .picker .challenge-card { display: grid; gap: var(--space-4); align-items: stretch; padding: var(--space-6); }
 .challenge-top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); }
+.picker .challenge-card .challenge-summary { margin: 2px 0 10px; font: var(--type-body-sm); color: var(--text-2); max-width: 52ch; }
 .picker .chips li { background: var(--fill-2); border-color: var(--hairline); }
 .challenge-score { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--space-3); padding: 12px 14px; border: 1px solid var(--hairline); border-radius: var(--rounded-md); background: var(--fill-1); }
 .challenge-score-label { color: var(--muted); font-size: var(--text-xs); }

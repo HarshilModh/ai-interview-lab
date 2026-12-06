@@ -1,0 +1,8 @@
+{
+  "ticket": "A reset link lets people choose a new password of any length, even 3 characters; the 8-character minimum is not applied.",
+  "category": "wrong variable",
+  "fix": "PasswordResetService.resetPassword checks token.length against the minimum instead of password.length; the token is always long enough, so every password passes.",
+  "tests": [
+    "password reset a new password shorter than 8 characters is rejected"
+  ]
+}

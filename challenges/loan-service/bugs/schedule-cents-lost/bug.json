@@ -1,0 +1,8 @@
+{
+  "ticket": "A loan's repayment schedule does not add up: the principal in its installments totals a few cents more or less than the amount borrowed.",
+  "category": "rounding",
+  "fix": "buildSchedule makes the last installment the same rounded amount as the others; the last installment must repay whatever principal remains, so rounding differences are settled.",
+  "tests": [
+    "repayment schedule the schedule repays exactly the amount borrowed"
+  ]
+}

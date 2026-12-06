@@ -1,15 +1,16 @@
 #!/usr/bin/env -S npx tsx
 // Proves each challenge's bug pool behaves as it claims (docs/authoring-bugs.md):
-//   1. structure: pool list matches bugs/, conflicts name pool bugs, patches follow the format
-//      and touch no protected file, bugCount fits the pool
-//   2. the solution passes every test; every declared test exists; every test file is protected
-//   3. each bug alone fails exactly the tests it declares
+//   1. structure: a summary and task text (README.md); pool list matches bugs/, conflicts name pool bugs, patches follow
+//      the format and touch no protected file, bugCount fits the pool
+//   2. the solution passes every test (and the type check, when the challenge declares one);
+//      every declared test exists; every test file is protected
+//   3. each bug alone fails exactly the tests it declares (and passes the type check)
 //   4. every pair that may be drawn together fails exactly the union of their tests
 //   5. every bug can be drawn (and how often it is, and how many distinct draws there are)
 //   6. 20 seeded draws fail exactly the union, and leaving any one bug out turns exactly its tests green
 // Tests run in the sandbox image with no network, like a real attempt.
 //
-// Options: --challenge <id>   only this challenge
+// Options: --challenge <id>   only this challenge (its pool may be empty while it is being authored)
 //          --jobs <n>         test runs at once (default 4)
 //          --seed <n>         draws use seeds n..n+19 (default 1)
 //          --dir <path>       challenges folder (default ./challenges)
@@ -70,6 +71,8 @@ interface ChallengeDef {
   testCmd: string;
   reportFile: string;
   depsTarget: string;
+  summary?: unknown;
+  typecheckCmd?: string;
   bugs: string[];
   bugCount: number | undefined;
   protected: string[];
@@ -132,6 +135,34 @@ async function slot<T>(work: () => Promise<T>): Promise<T> {
     running--;
     waiting.shift()?.();
   }
+}
+
+/** Copy the solution, apply the bugs and run the challenge's type check in the sandbox. */
+async function typecheckWith(c: ChallengeDef, ids: string[]): Promise<string | null> {
+  return slot(async () => {
+    runCount++;
+    const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "lab-tsc-")));
+    try {
+      const ws = path.join(base, "workspace");
+      fs.cpSync(path.join(c.dir, "solution"), ws, { recursive: true, filter: (s) => path.basename(s) !== "node_modules" });
+      for (const b of ids) {
+        const r = await exec("git", ["apply", "--whitespace=nowarn", path.join(c.dir, "bugs", b, "patch.diff")], {
+          cwd: ws, env: { ...process.env, GIT_CEILING_DIRECTORIES: base },
+        });
+        if (r.code !== 0) return `bug "${b}" does not apply:\n${r.out.trim()}`;
+      }
+      const r = await exec("docker", [
+        "run", "--rm", "--init", "--network", "none",
+        "--user", `${process.getuid!()}:${process.getgid!()}`,
+        "--tmpfs", "/home/sandbox:rw,mode=1777", "-e", "HOME=/home/sandbox",
+        "-v", `${ws}:/workspace`, "-v", `${depsVolume(c.id)}:${c.depsTarget}:ro`,
+        "-w", "/workspace", IMAGE, "sh", "-lc", c.typecheckCmd!,
+      ]);
+      return r.code === 0 ? null : `${label(ids)} fails the type check, which would point a candidate at the bug:\n${r.out.trim().slice(0, 2000)}`;
+    } finally {
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  });
 }
 
 function exec(cmd: string, argv: string[], opts: { cwd?: string; env?: NodeJS.ProcessEnv } = {}): Promise<{ code: number; out: string }> {
@@ -222,13 +253,19 @@ async function verify(c: ChallengeDef): Promise<void> {
 
   // 1. Structure
   const problems: string[] = [];
+  if (typeof c.summary !== "string" || !c.summary.trim()) problems.push(`"summary" is missing: one line on what the service does, shown in the picker`);
+  else if (c.summary.length > 100) problems.push(`"summary" is ${c.summary.length} characters; keep it to 100`);
+  if (!fs.existsSync(path.join(c.dir, "README.md"))) problems.push(`README.md is missing: the task text shown above the tickets when an attempt starts`);
+  // While a challenge is being authored its pool may be empty; check the solution only.
+  const authoring = c.bugs.length === 0 && onlyChallenge === c.id;
   const bugsDir = path.join(c.dir, "bugs");
   const folders = fs.existsSync(bugsDir) ? fs.readdirSync(bugsDir).filter((d) => fs.statSync(path.join(bugsDir, d)).isDirectory()) : [];
   for (const f of folders) if (!c.bugs.includes(f)) problems.push(`bug folder "${f}" is not in the pool ("bugs" in challenge.json)`);
   for (const id of c.bugs) if (!folders.includes(id)) problems.push(`the pool lists "${id}" but there is no bugs/${id}/ folder`);
   if (new Set(c.bugs).size !== c.bugs.length) problems.push(`the pool lists a bug twice`);
   const bugCount = c.bugCount ?? c.bugs.length;
-  if (!Number.isInteger(bugCount) || bugCount < 1) problems.push(`"bugCount" must be a whole number of at least 1`);
+  if (authoring) { /* no draw size to check yet */ }
+  else if (!Number.isInteger(bugCount) || bugCount < 1) problems.push(`"bugCount" must be a whole number of at least 1`);
   else if (bugCount > c.bugs.length) problems.push(`"bugCount" is ${bugCount} but the pool has only ${c.bugs.length} bugs`);
   if (problems.length) failStage(c.id, problems);
 
@@ -256,6 +293,10 @@ async function verify(c: ChallengeDef): Promise<void> {
   // 2. Solution
   const clean = await runSet(c, []).catch((e) => failStage(c.id, [e.message]));
   if (clean.failed.size) failStage(c.id, [`the solution fails ${clean.failed.size} test(s): ${quote([...clean.failed])}`]);
+  if (c.typecheckCmd) {
+    const t = await typecheckWith(c, []);
+    if (t) failStage(c.id, [t]);
+  }
   for (const b of bugs) {
     for (const t of b.tests) if (!clean.all.has(t)) problems.push(`bug "${b.id}" declares a test that does not exist: "${t}"`);
   }
@@ -263,7 +304,11 @@ async function verify(c: ChallengeDef): Promise<void> {
     if (!isProtected(f)) problems.push(`test file "${f}" is not covered by "protected" in challenge.json, so a candidate could edit it to change the score`);
   }
   if (problems.length) failStage(c.id, problems);
-  console.log(`  ✓ solution passes all ${clean.all.size} tests; every declared test exists; all ${clean.files.size} test files are protected`);
+  console.log(`  ✓ solution passes all ${clean.all.size} tests${c.typecheckCmd ? " and the type check" : ""}; every declared test exists; all ${clean.files.size} test files are protected`);
+  if (authoring) {
+    console.log(`  - the pool is empty: stopping after the solution checks`);
+    return;
+  }
 
   // 3. Each bug alone
   await Promise.all(bugs.map(async (b) => {
@@ -280,6 +325,14 @@ async function verify(c: ChallengeDef): Promise<void> {
   }));
   if (problems.length) failStage(c.id, problems);
   console.log(`  ✓ each of ${bugs.length} bugs alone fails exactly its declared tests`);
+  if (c.typecheckCmd) {
+    await Promise.all(bugs.map(async (b) => {
+      const t = await typecheckWith(c, [b.id]);
+      if (t) problems.push(t);
+    }));
+    if (problems.length) failStage(c.id, problems);
+    console.log(`  ✓ each bug alone passes the type check`);
+  }
 
   // 4. Every pair that may be drawn together
   const byId = new Map(bugs.map((b) => [b.id, b]));

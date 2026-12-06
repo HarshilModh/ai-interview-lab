@@ -1,0 +1,13 @@
+diff --git a/src/repositories/commentRepository.ts b/src/repositories/commentRepository.ts
+index ad52288..11de8f3 100644
+--- a/src/repositories/commentRepository.ts
++++ b/src/repositories/commentRepository.ts
+@@ -25,7 +25,7 @@ export class CommentRepository {
+ 
+   findByIssue(issueId: number): Comment[] {
+     const rows = this.db
+-      .prepare('SELECT id, issue_id, author_id, body, created_at FROM comments WHERE issue_id = ? ORDER BY id')
++      .prepare('SELECT id, issue_id, author_id, body, created_at FROM comments WHERE issue_id = ? ORDER BY id DESC')
+       .all(issueId) as CommentRow[];
+     return rows.map(toModel);
+   }

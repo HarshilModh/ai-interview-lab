@@ -24,6 +24,8 @@ export interface Bug {
 export interface Challenge {
   id: string;
   title: string;
+  /** One line on what the service does, shown in the picker. */
+  summary: string;
   stack: string;
   mode: "bugfix";
   /** Nominal time limit in minutes. Only used to place the time-management marks. */
@@ -32,6 +34,8 @@ export interface Challenge {
   reportParser: "jest-json";
   reportFile: string;
   depsTarget: string;
+  /** Hidden: a type-check command the verifier runs on the solution and on each bug alone. */
+  typecheckCmd?: string;
   /** The pool: every bug an attempt may be given. */
   bugs: string[];
   /** How many bugs an attempt draws from the pool. */
@@ -45,6 +49,7 @@ export interface Challenge {
 export interface PublicChallenge {
   id: string;
   title: string;
+  summary: string;
   stack: string;
   mode: string;
   /** Bugs per attempt. */
@@ -74,11 +79,12 @@ export function loadChallenge(id: string): Challenge | null {
   const bugs: string[] = Array.isArray(raw.bugs) ? raw.bugs : [];
   // Without a draw size an attempt gets the whole pool, as before pools existed.
   const bugCount = Number.isInteger(raw.bugCount) && raw.bugCount > 0 ? Math.min(raw.bugCount, bugs.length) : bugs.length;
-  return { ...raw, bugs, bugCount, timeLimitMin, protected: Array.isArray(raw.protected) ? raw.protected : [], id, dir };
+  const summary = typeof raw.summary === "string" ? raw.summary : "";
+  return { ...raw, summary, bugs, bugCount, timeLimitMin, protected: Array.isArray(raw.protected) ? raw.protected : [], id, dir };
 }
 
 export function toPublic(c: Challenge): PublicChallenge {
-  return { id: c.id, title: c.title, stack: c.stack, mode: c.mode, bugCount: c.bugCount, poolSize: c.bugs.length };
+  return { id: c.id, title: c.title, summary: c.summary, stack: c.stack, mode: c.mode, bugCount: c.bugCount, poolSize: c.bugs.length };
 }
 
 export function loadBug(c: Challenge, bugId: string): Bug {

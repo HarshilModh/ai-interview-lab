@@ -1,0 +1,12 @@
+diff --git a/src/services/commentService.ts b/src/services/commentService.ts
+index 2b2f63a..ce1d935 100644
+--- a/src/services/commentService.ts
++++ b/src/services/commentService.ts
+@@ -25,7 +25,6 @@ export class CommentService {
+       throw new BadRequestError('body is required');
+     }
+     const comment = this.comments.add(issue.id, user.id, body.trim());
+-    this.issueRepo.incrementCommentCount(issue.id);
+     return comment;
+   }
+ 

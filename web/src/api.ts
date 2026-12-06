@@ -8,6 +8,8 @@ export interface Health {
 export interface ChallengeInfo {
   id: string;
   title: string;
+  /** One line on what the service does. */
+  summary: string;
   stack: string;
   mode: string;
   /** Bugs per attempt. */

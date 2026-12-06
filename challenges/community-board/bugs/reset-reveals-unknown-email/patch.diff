@@ -1,0 +1,13 @@
+diff --git a/src/services/passwordResetService.ts b/src/services/passwordResetService.ts
+index 61d0a47..0f08c00 100644
+--- a/src/services/passwordResetService.ts
++++ b/src/services/passwordResetService.ts
+@@ -26,7 +26,7 @@ export class PasswordResetService {
+       throw new BadRequestError('email is required');
+     }
+     const user = this.users.findByEmail(email.trim());
+-    if (!user) return;
++    if (!user) throw new BadRequestError('No account uses that email');
+ 
+     // Only the newest link works.
+     this.tokens.deleteUnused(user.id);

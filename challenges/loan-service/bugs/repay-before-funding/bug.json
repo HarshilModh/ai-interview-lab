@@ -1,0 +1,8 @@
+{
+  "ticket": "Payments are accepted on a loan that no lender has funded yet.",
+  "category": "wrong state transition",
+  "fix": "PaymentService.pay only refuses repaid loans; it must refuse every loan that is not funded.",
+  "tests": [
+    "payments paying a loan that is not funded yet is refused with 409"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "ticket": "The discussion on an issue reads backwards: the latest comment is at the top, so replies appear before what they answer.",
+  "category": "wrong ordering",
+  "fix": "CommentRepository.findByIssue orders by id DESC; comments must be listed oldest first (ORDER BY id).",
+  "tests": [
+    "comments comments are listed in the order they were written"
+  ]
+}

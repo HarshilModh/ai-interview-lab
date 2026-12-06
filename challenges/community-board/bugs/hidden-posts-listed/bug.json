@@ -1,0 +1,8 @@
+{
+  "ticket": "Posts hidden after being reported still show up on the board for members; only moderators should see them there.",
+  "category": "missing permission check",
+  "fix": "PostService.listBoard returns every post to everyone; members must get posts.findVisible(), and only moderators posts.findAll().",
+  "tests": [
+    "moderation hidden posts are left off the board for members"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "ticket": "Filtering my loans by more than one status, such as requested and funded, also shows other borrowers' loans.",
+  "category": "wrong rows: operator precedence",
+  "fix": "LoanRepository.findByBorrower joins the status conditions with OR but without parentheses, so 'borrower_id = ? AND status = ? OR status = ?' matches every loan in the second status. Wrap the OR group in parentheses.",
+  "tests": [
+    "loans filtering by several statuses shows only my loans"
+  ]
+}

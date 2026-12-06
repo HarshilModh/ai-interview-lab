@@ -1,0 +1,13 @@
+diff --git a/src/services/commentService.ts b/src/services/commentService.ts
+index 2b2f63a..a4f48a6 100644
+--- a/src/services/commentService.ts
++++ b/src/services/commentService.ts
+@@ -35,7 +35,7 @@ export class CommentService {
+     if (!comment) throw new NotFoundError('Comment not found');
+     const issue = this.issues.requireIssueForMember(user, comment.issueId);
+     const project = this.projects.requireProject(issue.projectId);
+-    if (comment.authorId !== user.id && project.ownerId !== user.id) {
++    if (issue.createdBy !== user.id && project.ownerId !== user.id) {
+       throw new ForbiddenError('Only the author or the project owner can delete this comment');
+     }
+     this.comments.remove(commentId);

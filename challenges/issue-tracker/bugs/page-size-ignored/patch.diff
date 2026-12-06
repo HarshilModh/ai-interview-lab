@@ -1,0 +1,13 @@
+diff --git a/src/utils/pagination.ts b/src/utils/pagination.ts
+index a0c1e31..0dd40ce 100644
+--- a/src/utils/pagination.ts
++++ b/src/utils/pagination.ts
+@@ -24,7 +24,7 @@ function toPositiveInt(raw: unknown, name: string, fallback: number): number {
+ 
+ export function parsePageRequest(query: Record<string, unknown>): PageRequest {
+   const page = toPositiveInt(query.page, 'page', 1);
+-  const pageSize = Math.min(toPositiveInt(query.pageSize, 'pageSize', DEFAULT_PAGE_SIZE), MAX_PAGE_SIZE);
++  const pageSize = Math.min(toPositiveInt(query.page_size, 'pageSize', DEFAULT_PAGE_SIZE), MAX_PAGE_SIZE);
+   return { page, pageSize };
+ }
+ 

@@ -1,0 +1,13 @@
+diff --git a/src/repositories/postRepository.ts b/src/repositories/postRepository.ts
+index 9fbc547..4b46399 100644
+--- a/src/repositories/postRepository.ts
++++ b/src/repositories/postRepository.ts
+@@ -10,7 +10,7 @@ interface PostRow {
+ }
+ 
+ const COLUMNS = 'id, author_id, body, hidden, created_at';
+-const BOARD_ORDER = 'ORDER BY id DESC';
++const BOARD_ORDER = 'ORDER BY id';
+ 
+ function toModel(row: PostRow): Post {
+   return { id: row.id, authorId: row.author_id, body: row.body, hidden: row.hidden === 1, createdAt: row.created_at };

@@ -1,0 +1,13 @@
+diff --git a/src/services/postService.ts b/src/services/postService.ts
+index a177b14..009bc53 100644
+--- a/src/services/postService.ts
++++ b/src/services/postService.ts
+@@ -12,7 +12,7 @@ export class PostService {
+ 
+   /** The board: moderators also see hidden posts. */
+   listBoard(user: User): Post[] {
+-    return user.role === 'moderator' ? this.posts.findAll() : this.posts.findVisible();
++    return this.posts.findAll();
+   }
+ 
+   createPost(user: User, body: unknown): Post {

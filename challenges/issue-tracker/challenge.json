@@ -1,0 +1,33 @@
+{
+  "id": "issue-tracker",
+  "title": "Issue Tracker",
+  "summary": "Projects, members and issues moving through a status workflow, with assignees and comments.",
+  "stack": "Express + TypeScript + Jest (SQLite)",
+  "mode": "bugfix",
+  "timeLimitMin": 60,
+  "bugCount": 6,
+  "testCmd": "node_modules/.bin/jest --ci --json --outputFile=/out/jest.json --cacheDirectory=/tmp/jest-cache",
+  "reportParser": "jest-json",
+  "reportFile": "jest.json",
+  "depsTarget": "/workspace/node_modules",
+  "typecheckCmd": "node_modules/.bin/tsc --noEmit -p .",
+  "bugs": [
+    "title-blank-accepted",
+    "comments-newest-first",
+    "page-size-ignored",
+    "status-change-stale",
+    "unknown-status-conflict",
+    "comment-count-stale",
+    "assignee-filter-cross-project",
+    "non-member-can-comment",
+    "closed-to-in-progress",
+    "issue-author-deletes-comments"
+  ],
+  "protected": [
+    "tests/**",
+    "jest.config.js",
+    "package.json",
+    "package-lock.json",
+    "tsconfig.json"
+  ]
+}

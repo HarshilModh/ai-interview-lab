@@ -1,0 +1,13 @@
+diff --git a/src/services/workflow.ts b/src/services/workflow.ts
+index 08af0b1..ff8f431 100644
+--- a/src/services/workflow.ts
++++ b/src/services/workflow.ts
+@@ -7,7 +7,7 @@ import type { IssueStatus } from '../models/issue';
+ const TRANSITIONS: Record<IssueStatus, IssueStatus[]> = {
+   open: ['in_progress', 'closed'],
+   in_progress: ['open', 'closed'],
+-  closed: ['open'],
++  closed: ['open', 'in_progress'],
+ };
+ 
+ export function canMove(from: IssueStatus, to: unknown): to is IssueStatus {

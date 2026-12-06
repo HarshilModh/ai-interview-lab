@@ -1,0 +1,8 @@
+{
+  "ticket": "Requesting a loan over 60 months, the longest term on offer, is refused as too long.",
+  "category": "off-by-one",
+  "fix": "LoanService.requestLoan rejects termMonths >= MAX_TERM_MONTHS; 60 is allowed, so only > MAX_TERM_MONTHS should be rejected.",
+  "tests": [
+    "loans a 60-month loan can be requested"
+  ]
+}

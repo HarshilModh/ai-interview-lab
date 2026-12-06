@@ -1,0 +1,14 @@
+diff --git a/src/services/moderationService.ts b/src/services/moderationService.ts
+index 3e28ce1..d09377b 100644
+--- a/src/services/moderationService.ts
++++ b/src/services/moderationService.ts
+@@ -18,9 +18,6 @@ export class ModerationService {
+   report(user: User, postId: number, reason: unknown): Report {
+     const post = this.posts.findById(postId);
+     if (!post) throw new NotFoundError('Post not found');
+-    if (post.authorId === user.id) {
+-      throw new BadRequestError('You cannot report your own post');
+-    }
+     if (typeof reason !== 'string' || reason.trim() === '') {
+       throw new BadRequestError('reason is required');
+     }

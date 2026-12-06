@@ -93,8 +93,8 @@ rehearse/                      # (repository folder is still ai-interview-lab/)
     doctor.mjs                 # checks Docker, CLI versions, AI confinement (section 7)
     verify-challenges.ts       # bug pool checks (section 8)
     make-bug.mjs               # authoring helper for bug patches (section 8)
-  challenges/<id>/
-    challenge.json             # mode, title, stack, testCmd, runCmd, reportParser, protected globs, bug pool, bugCount
+  challenges/<id>/             # movie-watchlist, issue-tracker, loan-service, community-board (all Express)
+    challenge.json             # mode, title, summary, stack, testCmd, typecheckCmd, runCmd, reportParser, protected globs, bug pool, bugCount
     solution/                  # the correct repo, full test suite green
     bugs/<bugId>/
       bug.json                 # category, ticket text, failing tests, fix explanation, conflictsWith
@@ -216,31 +216,38 @@ The assistant guides and the candidate fixes. This is interview practice, not pa
 - **Starting an attempt:** the server picks a random seed, draws `bugCount` compatible bugs (a seeded shuffle, then the first compatible set), applies their patches to a copy of `solution/`, writes the result to `workspace/` and `baseline/`, and lists one ticket per drawn bug in drawn order. The seed and the drawn bugs are kept in the attempt record only: never sent to the browser or written to the session log. The same seed and pool always give the same draw.
 - **Score:** the tests that failed at the start and now pass, out of `bugCount`. Previously passing tests that now fail are shown as regressions.
 
-Bug categories, all shallow: reversed comparisons, missing state updates, off-by-one errors, uninitialised values, data never saved, wrong or missing HTTP status codes, missing existence or permission checks, missing `await`, wrong response shape.
+Bug categories:
+- Small slips (most of every pool): reversed comparisons, missing state updates, off-by-one errors, uninitialised values, data never saved, wrong or missing HTTP status codes, missing existence or permission checks, missing `await`, wrong response shape.
+- Deeper bugs (at least three per pool in the newer repos): a query filter that returns other users' rows, a permission check on the wrong field, a state transition that should be refused, seconds compared with milliseconds, rounding that loses cents.
+
+Every bug, small or deep, still breaks exactly one test and passes the type check.
 
 ### `npm run verify-challenges`
 
 For every challenge (test runs in parallel containers, `--jobs`, default 4):
 
-1. Structure: the pool matches the `bugs/` folders, conflicts name pool bugs, patches follow the format and touch no protected file, every test file is protected.
-2. `solution/` passes 100% and every declared test exists.
-3. Each bug applied alone fails exactly the tests it declares.
+1. Structure: a summary of at most 100 characters, the pool matches the `bugs/` folders, conflicts name pool bugs, patches follow the format and touch no protected file, every test file is protected.
+2. `solution/` passes 100%, passes the type check (`typecheckCmd`), and every declared test exists.
+3. Each bug applied alone fails exactly the tests it declares, and passes the type check, so a compiler error never points at a bug.
 4. Every pair of bugs that may be drawn together fails exactly the union of their declared tests.
 5. Every bug can appear in some draw; prints how often each is drawn and how many distinct draws exist.
 6. 20 draws from fixed seeds each apply cleanly and fail exactly the union of their declared tests, and reverting any one bug in a draw turns exactly its tests green.
 
-The 19-bug `movie-watchlist` pool takes about 330 test runs, around 3 minutes.
+The 19-bug `movie-watchlist` pool takes about 330 test runs, around 3 minutes; all four challenges together take about 840 runs, around 13 minutes with 4 at once. `--challenge <id>` checks one.
 
 ### Phase 1 content
 
 | Order | Stack | Repo | Pool |
 |---|---|---|---|
 | 1 | Express + TypeScript + Jest/supertest (SQLite) | Movie watchlist and recommendations | 18–20 bugs |
-| 2 | Django + DRF (SQLite) | Issue tracker with comments | 18–20 bugs |
-| 3 | Spring Boot 3 + H2, Maven wrapper | Loan service (create, view, fund, repay) | 18–20 bugs |
-| 4 | Python, staged | Maze solver: path bug → BFS + visited set → one-way cells → keys and doors → bombs | 5 stages |
+| 2 | Express + TypeScript + Jest/supertest (SQLite) | Issue tracker: projects, members, issues, status changes, comments | 10 bugs |
+| 3 | Express + TypeScript + Jest/supertest (SQLite) | Loan service: request, fund, repay, a schedule in cents | 10 bugs |
+| 4 | Express + TypeScript + Jest/supertest (SQLite) | Community board: sign-in, password reset by email link, posts, reports, moderators | 10 bugs |
+| 5 | Django + DRF (SQLite) | Domain to be chosen | 10+ bugs |
+| 6 | Spring Boot 3 + H2, Maven wrapper | Domain to be chosen | 10+ bugs |
+| 7 | Python, staged | Maze solver: path bug → BFS + visited set → one-way cells → keys and doors → bombs | 5 stages |
 
-Each bug-fix repo is 20–35 files and 1–2k lines, layered as routes → services → repositories → models. After launch: rate-limit middleware, password reset and moderation, return-fraud scoring, and the Kitchen Orders (TypeScript) and Inventory Packer (Java) staged challenges.
+Each bug-fix repo is 20–35 files and 1–2k lines, layered as routes → services → repositories → models. Every pool draws 6 bugs per attempt. After launch: rate-limit middleware, return-fraud scoring, and the Kitchen Orders (TypeScript) and Inventory Packer (Java) staged challenges.
 
 All repos are original. No real assessment content is used.
 
@@ -322,7 +329,7 @@ Each milestone ends with something usable. The report arrives early so every lat
 | 5 | **Bug pools** | Patch format, sampling at attempt start, `verify-challenges`, the Express pool grown to 18–20 |
 | 6 | **Fallible mode and templates** | Planted flaws logged and classified; the five templates selectable |
 | 7 | **Narrative and replay** | LLM narrative with event references; replay timeline |
-| 8 | **More content** | Django and Spring Boot repos with pools; staged mode with Maze Solver |
+| 8 | **More content** | Three more Express repos with pools of 10 (issue tracker, loan service, community board: done early, after milestone 5); Django and Spring Boot repos with pools, domains to be chosen; staged mode with Maze Solver |
 | 9 | **Import mode** | Folder and Git import, dependency install, injector with its checks |
 | 10 | **Open-source release** | README, `doctor` script (including the pinned `claude` version and the confinement canary probe), Linux tested, licence chosen |
 | 11 | **Hosted** | Section 12 |

@@ -1,0 +1,8 @@
+{
+  "ticket": "Any member can unhide a post that was hidden after reports, not just moderators.",
+  "category": "missing permission check",
+  "fix": "ModerationService.unhide does not check the user's role; it must answer 403 unless the user is a moderator.",
+  "tests": [
+    "moderation a member cannot unhide a post"
+  ]
+}

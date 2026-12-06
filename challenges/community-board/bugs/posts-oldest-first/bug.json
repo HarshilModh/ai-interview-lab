@@ -1,0 +1,8 @@
+{
+  "ticket": "The board shows the oldest posts at the top, so new posts are buried at the bottom.",
+  "category": "wrong ordering",
+  "fix": "The board queries in PostRepository sort by id ascending; the board is newest first (ORDER BY id DESC).",
+  "tests": [
+    "posts the board shows the newest posts first"
+  ]
+}

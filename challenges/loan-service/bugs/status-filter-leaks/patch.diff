@@ -1,0 +1,13 @@
+diff --git a/src/repositories/loanRepository.ts b/src/repositories/loanRepository.ts
+index ad62744..2415f98 100644
+--- a/src/repositories/loanRepository.ts
++++ b/src/repositories/loanRepository.ts
+@@ -59,7 +59,7 @@ export class LoanRepository {
+ 
+   /** A borrower's loans, newest first, optionally only those in the given statuses. */
+   findByBorrower(borrowerId: number, statuses: LoanStatus[]): Loan[] {
+-    const filter = statuses.length ? ` AND (${anyStatus(statuses)})` : '';
++    const filter = statuses.length ? ` AND ${anyStatus(statuses)}` : '';
+     const rows = this.db
+       .prepare(`SELECT ${COLUMNS} FROM loans WHERE borrower_id = ?${filter} ORDER BY id DESC`)
+       .all(borrowerId, ...statuses) as LoanRow[];

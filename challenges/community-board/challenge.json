@@ -1,0 +1,33 @@
+{
+  "id": "community-board",
+  "title": "Community Board",
+  "summary": "Members sign in, reset passwords by email, post and report posts; moderators review hidden ones.",
+  "stack": "Express + TypeScript + Jest (SQLite)",
+  "mode": "bugfix",
+  "timeLimitMin": 60,
+  "bugCount": 6,
+  "testCmd": "node_modules/.bin/jest --ci --json --outputFile=/out/jest.json --cacheDirectory=/tmp/jest-cache",
+  "reportParser": "jest-json",
+  "reportFile": "jest.json",
+  "depsTarget": "/workspace/node_modules",
+  "typecheckCmd": "node_modules/.bin/tsc --noEmit -p .",
+  "bugs": [
+    "reset-reveals-unknown-email",
+    "reset-password-length-unchecked",
+    "posts-oldest-first",
+    "report-own-post",
+    "repeat-reports-counted",
+    "reset-link-reusable",
+    "reset-never-expires",
+    "old-link-still-valid",
+    "hidden-posts-listed",
+    "member-can-unhide"
+  ],
+  "protected": [
+    "tests/**",
+    "jest.config.js",
+    "package.json",
+    "package-lock.json",
+    "tsconfig.json"
+  ]
+}

@@ -1,0 +1,12 @@
+diff --git a/src/services/paymentService.ts b/src/services/paymentService.ts
+index 1e3ba36..cda3a5f 100644
+--- a/src/services/paymentService.ts
++++ b/src/services/paymentService.ts
+@@ -40,6 +40,6 @@ export class PaymentService {
+     const balance = loan.balanceCents - amountCents;
+     this.payments.add(loanId, amountCents, paidAt);
+     this.loanRepo.setBalance(loanId, balance, balance === 0 ? paidAt : null);
+-    return this.loans.requireLoan(loanId);
++    return loan;
+   }
+ }

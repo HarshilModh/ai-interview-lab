@@ -1,0 +1,13 @@
+diff --git a/src/routes/lists.ts b/src/routes/lists.ts
+index fc99e8d..9cefaf3 100644
+--- a/src/routes/lists.ts
++++ b/src/routes/lists.ts
+@@ -25,7 +25,7 @@ export function listRoutes(lists: ListService, recommendations: RecommendationSe
+   router.patch('/:id/items/:movieId', (req, res) => {
+     const listId = parseId(req.params.id, 'id');
+     const movieId = parseId(req.params.movieId, 'movieId');
+-    res.json(lists.markWatched(listId, movieId, req.body?.watched));
++    res.json(lists.markWatched(listId, movieId, Boolean(req.body?.watched)));
+   });
+ 
+   router.delete('/:id/items/:movieId', (req, res) => {

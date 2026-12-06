@@ -1,0 +1,6 @@
+{
+  "ticket": "Asking for a certain number of recommendations returns one more than was asked for.",
+  "category": "off-by-one",
+  "fix": "RecommendationService.recommend slices to limit + 1; it must slice to limit.",
+  "tests": ["recommendations returns at most the requested number of recommendations"]
+}

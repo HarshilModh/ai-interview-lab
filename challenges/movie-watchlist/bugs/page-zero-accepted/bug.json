@@ -1,0 +1,6 @@
+{
+  "ticket": "Asking for page 0 of the catalogue returns movies instead of an error.",
+  "category": "off-by-one",
+  "fix": "toPositiveInt rejects only n < 0, so 0 slips through; it must reject n < 1.",
+  "tests": ["movies page must be a positive integer"]
+}

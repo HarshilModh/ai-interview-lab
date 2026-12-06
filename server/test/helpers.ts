@@ -11,6 +11,12 @@ import { fakeProvider, type FakeOptions, type FakeProvider } from "../src/assist
 
 export const IMAGE = "interview-sandbox";
 
+/**
+ * The six movie-watchlist bugs the challenge shipped with before bug pools. Tests that
+ * look for a particular bug pin their attempt's draw to these (Deps.bugDraw).
+ */
+export const ORIGINAL_SIX = ["missing-list-500", "duplicate-item", "remove-noop", "recs-include-listed", "create-status", "page-off-by-one"];
+
 export const IMAGE_VERSION = 2;
 
 function probe(args: string[]): boolean {

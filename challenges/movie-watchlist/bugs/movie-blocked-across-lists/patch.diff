@@ -1,0 +1,13 @@
+diff --git a/src/repositories/itemRepository.ts b/src/repositories/itemRepository.ts
+index 77ef39d..39ab4ae 100644
+--- a/src/repositories/itemRepository.ts
++++ b/src/repositories/itemRepository.ts
+@@ -35,7 +35,7 @@ export class ItemRepository {
+   }
+ 
+   exists(listId: number, movieId: number): boolean {
+-    return this.find(listId, movieId) !== undefined;
++    return this.db.prepare('SELECT 1 FROM list_items WHERE movie_id = ?').get(movieId) !== undefined;
+   }
+ 
+   add(listId: number, movieId: number): ListItem {

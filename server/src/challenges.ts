@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { config } from "./config.js";
+import { conflicts, type Conflicts, type PoolBug } from "./pool.js";
 
 const execFileP = promisify(execFile);
 
@@ -16,6 +17,8 @@ export interface Bug {
   fix: string;
   /** Hidden: full names of the tests this bug breaks. */
   tests: string[];
+  /** Hidden: other pool bugs it must never be drawn with. */
+  conflictsWith: string[];
 }
 
 export interface Challenge {
@@ -29,7 +32,10 @@ export interface Challenge {
   reportParser: "jest-json";
   reportFile: string;
   depsTarget: string;
+  /** The pool: every bug an attempt may be given. */
   bugs: string[];
+  /** How many bugs an attempt draws from the pool. */
+  bugCount: number;
   /** Globs for files a scored run always takes from the baseline (tests and their config). */
   protected: string[];
   dir: string;
@@ -41,7 +47,10 @@ export interface PublicChallenge {
   title: string;
   stack: string;
   mode: string;
+  /** Bugs per attempt. */
   bugCount: number;
+  /** Bugs in the pool the attempt's bugs are drawn from. */
+  poolSize: number;
 }
 
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,60}$/;
@@ -62,16 +71,40 @@ export function loadChallenge(id: string): Challenge | null {
   if (!fs.existsSync(file)) return null;
   const raw = JSON.parse(fs.readFileSync(file, "utf8"));
   const timeLimitMin = Number.isFinite(raw.timeLimitMin) && raw.timeLimitMin > 0 ? raw.timeLimitMin : 60;
-  return { ...raw, timeLimitMin, protected: Array.isArray(raw.protected) ? raw.protected : [], id, dir };
+  const bugs: string[] = Array.isArray(raw.bugs) ? raw.bugs : [];
+  // Without a draw size an attempt gets the whole pool, as before pools existed.
+  const bugCount = Number.isInteger(raw.bugCount) && raw.bugCount > 0 ? Math.min(raw.bugCount, bugs.length) : bugs.length;
+  return { ...raw, bugs, bugCount, timeLimitMin, protected: Array.isArray(raw.protected) ? raw.protected : [], id, dir };
 }
 
 export function toPublic(c: Challenge): PublicChallenge {
-  return { id: c.id, title: c.title, stack: c.stack, mode: c.mode, bugCount: c.bugs.length };
+  return { id: c.id, title: c.title, stack: c.stack, mode: c.mode, bugCount: c.bugCount, poolSize: c.bugs.length };
 }
 
 export function loadBug(c: Challenge, bugId: string): Bug {
   const raw = JSON.parse(fs.readFileSync(path.join(c.dir, "bugs", bugId, "bug.json"), "utf8"));
-  return { id: bugId, ticket: raw.ticket, category: raw.category, fix: raw.fix, tests: raw.tests };
+  return {
+    id: bugId, ticket: raw.ticket, category: raw.category, fix: raw.fix, tests: raw.tests,
+    conflictsWith: Array.isArray(raw.conflictsWith) ? raw.conflictsWith : [],
+  };
+}
+
+/** A bug's patch text. */
+export function readPatch(c: Challenge, bugId: string): string {
+  return fs.readFileSync(path.join(c.dir, "bugs", bugId, "patch.diff"), "utf8");
+}
+
+/** The pool as the pool rules see it. */
+export function poolBugs(c: Challenge): PoolBug[] {
+  return c.bugs.map((id) => {
+    const b = loadBug(c, id);
+    return { id, tests: b.tests, conflictsWith: b.conflictsWith, patch: readPatch(c, id) };
+  });
+}
+
+/** Which of the challenge's bugs may not be drawn together. */
+export function challengeConflicts(c: Challenge): Conflicts {
+  return conflicts(poolBugs(c));
 }
 
 export function depsVolume(challengeId: string): string {

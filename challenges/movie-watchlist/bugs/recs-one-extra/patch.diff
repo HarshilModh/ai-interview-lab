@@ -1,0 +1,12 @@
+diff --git a/src/services/recommendationService.ts b/src/services/recommendationService.ts
+index e219903..f31f539 100644
+--- a/src/services/recommendationService.ts
++++ b/src/services/recommendationService.ts
+@@ -36,6 +36,6 @@ export class RecommendationService {
+       .findByGenres([...genres])
+       .filter((movie) => !onList.has(movie.id))
+       .sort(byRating)
+-      .slice(0, limit);
++      .slice(0, limit + 1);
+   }
+ }

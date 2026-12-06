@@ -39,7 +39,7 @@ describe('recommendations', () => {
   });
 
   it('returns at most the requested number of recommendations', async () => {
-    await addMovies(api, listId, [2, 6, 10, 14]);
+    await addMovies(api, listId, [2]); // one sci-fi movie leaves five sci-fi candidates
     expect((await recs('?limit=2')).length).toBeLessThanOrEqual(2);
     expect((await recs()).length).toBeLessThanOrEqual(5);
   });

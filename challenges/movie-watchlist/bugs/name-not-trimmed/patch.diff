@@ -1,0 +1,13 @@
+diff --git a/src/services/listService.ts b/src/services/listService.ts
+index c32abae..d2c2a71 100644
+--- a/src/services/listService.ts
++++ b/src/services/listService.ts
+@@ -15,7 +15,7 @@ export class ListService {
+     if (typeof name !== 'string' || name.trim() === '') {
+       throw new BadRequestError('name is required');
+     }
+-    return this.lists.create(name.trim());
++    return this.lists.create(name);
+   }
+ 
+   getList(listId: number): WatchlistWithItems {

@@ -1,0 +1,6 @@
+{
+  "ticket": "Removing a movie that was never on the watchlist reports success.",
+  "category": "missing existence check",
+  "fix": "ListService.removeItem must check the movie is on the list (requireItem) before deleting, so a missing item gives 404.",
+  "tests": ["list items removing a movie that is not on the list returns 404"]
+}

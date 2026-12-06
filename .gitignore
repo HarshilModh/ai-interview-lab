@@ -1,6 +1,8 @@
 node_modules/
 attempts/
 dist/
+# Bug drafts made by `npm run make-bug`
+.bug-drafts/
 .env
 .DS_Store
 *.log

@@ -1,0 +1,13 @@
+diff --git a/src/utils/ids.ts b/src/utils/ids.ts
+index c7dc35e..d47cb68 100644
+--- a/src/utils/ids.ts
++++ b/src/utils/ids.ts
+@@ -2,7 +2,7 @@ import { BadRequestError } from '../errors';
+ 
+ export function parseId(raw: unknown, name: string): number {
+   const n = Number(raw);
+-  if (!Number.isInteger(n) || n < 1) {
++  if (raw === undefined || n < 1) {
+     throw new BadRequestError(`${name} must be a positive integer`);
+   }
+   return n;

@@ -29,7 +29,7 @@ Runs locally and is open source. A candidate installs it with Node 22 and Docker
 ## Capabilities and Constraints
 
 Works today:
-- Bug-fix round on an Express + TypeScript + Jest service (movie watchlist, six seeded bugs).
+- Bug-fix round on an Express + TypeScript + Jest service (movie watchlist): each attempt draws six seeded bugs from a pool of 19, so the round can be replayed.
 - Browser IDE: file tree, editor, terminal in a sandbox with no network, tests with streamed output, live score.
 - Tamper-proof scoring and a session log of saves, pastes, runs and commands.
 - Finish, explain step and report: scorecard, readiness band (on track, borderline, needs work), each ticket fixed or missed with its fix, up to three suggestions.
@@ -38,7 +38,7 @@ Works today:
 Not built yet (must be labelled as such wherever shown):
 - The scoring areas that depend on the assistant (prompt quality, checking the AI) and judged explanations. Their signals are recorded now; the report shows these areas as not scored.
 - A Claude provider, a fallible assistant that sometimes gives a wrong fix, and Vertex AI.
-- Bug pools, the countdown timer, round templates, more stacks, staged rounds, imported repositories, a hosted version.
+- The countdown timer, round templates, more stacks, staged rounds, imported repositories, a hosted version.
 
 Terminology: attempt, challenge, ticket, scored run, protected files, report, readiness band. No company names anywhere in the product or its content.
 

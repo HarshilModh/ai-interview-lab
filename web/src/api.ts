@@ -10,7 +10,10 @@ export interface ChallengeInfo {
   title: string;
   stack: string;
   mode: string;
+  /** Bugs per attempt. */
   bugCount: number;
+  /** Bugs in the pool each attempt's bugs are drawn from. */
+  poolSize: number;
 }
 export interface Score {
   passed: number;

@@ -1,0 +1,12 @@
+diff --git a/src/services/listService.ts b/src/services/listService.ts
+index c32abae..c2750ad 100644
+--- a/src/services/listService.ts
++++ b/src/services/listService.ts
+@@ -48,7 +48,6 @@ export class ListService {
+   }
+ 
+   removeItem(listId: number, movieId: number): void {
+-    this.requireItem(listId, movieId);
+     this.items.remove(listId, movieId);
+   }
+ 

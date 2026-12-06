@@ -1,0 +1,6 @@
+{
+  "ticket": "Filtering the catalogue by genre shows the right movies, but the total still counts every movie.",
+  "category": "missing filter",
+  "fix": "MovieRepository.count ignores the genre; with a genre it must count only that genre (WHERE genre = ?).",
+  "tests": ["movies filters by genre"]
+}

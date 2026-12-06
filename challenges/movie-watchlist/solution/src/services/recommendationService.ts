@@ -6,6 +6,11 @@ import type { MovieRepository } from '../repositories/movieRepository';
 
 export const DEFAULT_RECOMMENDATION_LIMIT = 5;
 
+/** Best rated first; equal ratings in catalogue order, so the result is stable. */
+function byRating(a: Movie, b: Movie): number {
+  return b.rating - a.rating || a.id - b.id;
+}
+
 export class RecommendationService {
   constructor(
     private readonly lists: ListRepository,
@@ -30,7 +35,7 @@ export class RecommendationService {
     return this.movies
       .findByGenres([...genres])
       .filter((movie) => !onList.has(movie.id))
-      .sort((a, b) => b.rating - a.rating || a.id - b.id)
+      .sort(byRating)
       .slice(0, limit);
   }
 }

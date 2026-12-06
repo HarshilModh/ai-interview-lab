@@ -1,0 +1,13 @@
+diff --git a/src/repositories/itemRepository.ts b/src/repositories/itemRepository.ts
+index 77ef39d..4166ad1 100644
+--- a/src/repositories/itemRepository.ts
++++ b/src/repositories/itemRepository.ts
+@@ -22,7 +22,7 @@ export class ItemRepository {
+ 
+   findByList(listId: number): ListItem[] {
+     const rows = this.db
+-      .prepare('SELECT list_id, movie_id, watched, added_at FROM list_items WHERE list_id = ? ORDER BY id')
++      .prepare('SELECT list_id, movie_id, watched, added_at FROM list_items WHERE list_id = ? ORDER BY movie_id')
+       .all(listId) as ItemRow[];
+     return rows.map(toModel);
+   }

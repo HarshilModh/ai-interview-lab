@@ -91,9 +91,10 @@ rehearse/                      # (repository folder is still ai-interview-lab/)
   scripts/
     setup.mjs                  # checks Docker, builds the image, creates dependency volumes
     doctor.mjs                 # checks Docker, CLI versions, AI confinement (section 7)
-    verify-challenges.mjs      # bug pool checks (section 8)
+    verify-challenges.ts       # bug pool checks (section 8)
+    make-bug.mjs               # authoring helper for bug patches (section 8)
   challenges/<id>/
-    challenge.json             # mode, title, stack, testCmd, runCmd, reportParser, protected globs
+    challenge.json             # mode, title, stack, testCmd, runCmd, reportParser, protected globs, bug pool, bugCount
     solution/                  # the correct repo, full test suite green
     bugs/<bugId>/
       bug.json                 # category, ticket text, failing tests, fix explanation, conflictsWith
@@ -209,20 +210,26 @@ The assistant guides and the candidate fixes. This is interview practice, not pa
 ### Bug pools
 
 - Each challenge is built correct first, as `solution/`, with the full test suite green.
-- Each bug is a small patch against `solution/` plus the tests it breaks, a user-style ticket ("Funding a loan for its full amount returns 400"), a category, and a fix explanation. Tickets never mention files or lines.
-- **Starting an attempt:** the server picks a seed, samples `bugCount` bugs that do not conflict, applies their patches to a copy of `solution/`, writes the result to `workspace/` and `baseline/`, and builds the README's ticket list from the sampled bugs.
+- Each bug is a small patch against `solution/` plus the one test it breaks (the score counts tests and the UI counts tickets, so they must match), a user-style ticket ("Funding a loan for its full amount returns 400"), a category, and a fix explanation. Tickets never mention files or lines.
+- **Patch format:** a bug is `bugs/<bugId>/bug.json` plus `patch.diff`, a `git diff` against `solution/` that only modifies existing, unprotected text files. `npm run make-bug` turns an edited copy of the solution into one. See `docs/authoring-bugs.md`.
+- **Conflicts:** two bugs are never drawn together when their patches touch overlapping lines, when they declare a test in common, or when either lists the other in `conflictsWith` (for bugs that hide each other's failure). The first two are worked out from the files; the verifier's pair check says when the third is needed.
+- **Starting an attempt:** the server picks a random seed, draws `bugCount` compatible bugs (a seeded shuffle, then the first compatible set), applies their patches to a copy of `solution/`, writes the result to `workspace/` and `baseline/`, and lists one ticket per drawn bug in drawn order. The seed and the drawn bugs are kept in the attempt record only: never sent to the browser or written to the session log. The same seed and pool always give the same draw.
 - **Score:** the tests that failed at the start and now pass, out of `bugCount`. Previously passing tests that now fail are shown as regressions.
 
 Bug categories, all shallow: reversed comparisons, missing state updates, off-by-one errors, uninitialised values, data never saved, wrong or missing HTTP status codes, missing existence or permission checks, missing `await`, wrong response shape.
 
 ### `npm run verify-challenges`
 
-For every challenge:
+For every challenge (test runs in parallel containers, `--jobs`, default 4):
 
-1. `solution/` passes 100%.
-2. Each bug applied alone fails exactly the tests it declares.
-3. 20 random samples of `bugCount` bugs each apply cleanly and fail exactly the union of their declared tests.
-4. Reverting any one bug in a sample turns exactly its tests green.
+1. Structure: the pool matches the `bugs/` folders, conflicts name pool bugs, patches follow the format and touch no protected file, every test file is protected.
+2. `solution/` passes 100% and every declared test exists.
+3. Each bug applied alone fails exactly the tests it declares.
+4. Every pair of bugs that may be drawn together fails exactly the union of their declared tests.
+5. Every bug can appear in some draw; prints how often each is drawn and how many distinct draws exist.
+6. 20 draws from fixed seeds each apply cleanly and fail exactly the union of their declared tests, and reverting any one bug in a draw turns exactly its tests green.
+
+The 19-bug `movie-watchlist` pool takes about 330 test runs, around 3 minutes.
 
 ### Phase 1 content
 

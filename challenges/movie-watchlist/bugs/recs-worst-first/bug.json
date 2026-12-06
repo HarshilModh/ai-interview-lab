@@ -1,0 +1,6 @@
+{
+  "ticket": "Recommendations list the lowest-rated movies first.",
+  "category": "reversed comparison",
+  "fix": "The byRating comparator sorts ascending; it must be b.rating - a.rating so the best-rated movie comes first.",
+  "tests": ["recommendations orders recommendations by rating, best first"]
+}

@@ -9,7 +9,7 @@ import { createApp } from "../src/app.js";
 import type { Deps } from "../src/attempts.js";
 import { loadChallenge } from "../src/challenges.js";
 import { FsStore } from "../src/store/FsStore.js";
-import { dockerReady, noAssistant, testSandbox, tmpSpec } from "./helpers.js";
+import { dockerReady, noAssistant, ORIGINAL_SIX, testSandbox, tmpSpec } from "./helpers.js";
 
 const CHALLENGE = "movie-watchlist";
 const sh = (args: string[]) => execFileSync("docker", args, { encoding: "utf8" });
@@ -69,7 +69,7 @@ describe.skipIf(!dockerReady)("integrity and session log through the API (needs 
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "lab-int-")));
   const sandbox = testSandbox();
   const store = new FsStore(root);
-  const deps: Deps = { sandbox, store, assistant: noAssistant(), testTimeoutMs: 8000 };
+  const deps: Deps = { sandbox, store, assistant: noAssistant(), testTimeoutMs: 8000, bugDraw: { bugIds: ORIGINAL_SIX } };
   let server: http.Server;
   let base: string;
 
@@ -269,7 +269,7 @@ describe.skipIf(!dockerReady)("integrity and session log through the API (needs 
         expect(text).not.toContain(b);
         expect(text).not.toContain(JSON.parse(fs.readFileSync(path.join(c.dir, "bugs", b, "bug.json"), "utf8")).fix);
       }
-      expect(text).not.toMatch(/targetTests|bugIds/);
+      expect(text).not.toMatch(/targetTests|bugIds|"seed"/);
     });
   });
 

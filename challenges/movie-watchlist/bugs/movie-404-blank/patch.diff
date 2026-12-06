@@ -1,0 +1,22 @@
+diff --git a/src/services/movieService.ts b/src/services/movieService.ts
+index bd3a057..d55ac45 100644
+--- a/src/services/movieService.ts
++++ b/src/services/movieService.ts
+@@ -1,4 +1,3 @@
+-import { NotFoundError } from '../errors';
+ import type { Movie } from '../models/movie';
+ import type { MovieRepository } from '../repositories/movieRepository';
+ import { PageRequest, toOffset } from '../utils/pagination';
+@@ -13,10 +12,8 @@ export interface MoviePage {
+ export class MovieService {
+   constructor(private readonly movies: MovieRepository) {}
+ 
+-  getMovie(id: number): Movie {
+-    const movie = this.movies.findById(id);
+-    if (!movie) throw new NotFoundError('Movie not found');
+-    return movie;
++  getMovie(id: number): Movie | undefined {
++    return this.movies.findById(id);
+   }
+ 
+   browse(request: PageRequest, genre?: string): MoviePage {

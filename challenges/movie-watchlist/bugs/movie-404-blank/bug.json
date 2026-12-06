@@ -1,0 +1,6 @@
+{
+  "ticket": "Opening a movie that does not exist gives an empty answer instead of saying it was not found.",
+  "category": "missing existence check",
+  "fix": "MovieService.getMovie returns undefined for an unknown id; it must throw NotFoundError so the API answers 404.",
+  "tests": ["movies a movie that does not exist returns 404"]
+}

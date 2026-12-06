@@ -1,0 +1,6 @@
+{
+  "ticket": "Requests with a non-numeric id, like /lists/abc, are answered with \"not found\" instead of being rejected as invalid.",
+  "category": "missing validation",
+  "fix": "parseId only rejects a missing value or one below 1, and NaN is neither; it must reject anything that is not an integer (Number.isInteger).",
+  "tests": ["lists a non-numeric list id is rejected with 400"]
+}

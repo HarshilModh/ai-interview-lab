@@ -11,6 +11,12 @@ export interface Score {
 export interface AttemptRecord {
   id: string;
   challengeId: string;
+  /**
+   * Hidden from the candidate: the seed the bugs were drawn with. Absent on attempts
+   * made before bug pools, which were given every bug.
+   */
+  seed?: number;
+  /** Hidden from the candidate: the drawn bugs, in ticket order. */
   bugIds: string[];
   /** Hidden from the candidate: full names of the tests the bugs break. */
   targetTests: string[];

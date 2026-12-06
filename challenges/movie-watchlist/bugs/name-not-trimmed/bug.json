@@ -1,0 +1,6 @@
+{
+  "ticket": "When a watchlist name is typed with spaces before or after it, the spaces are kept in the saved name.",
+  "category": "missing normalisation",
+  "fix": "ListService.createList checks the trimmed name but saves the raw one; it must save name.trim().",
+  "tests": ["lists creating a list returns its id and name"]
+}

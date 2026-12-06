@@ -80,7 +80,7 @@ npm test
 npm run verify-challenges
 ```
 
-`npm test` runs the server's and the web app's tests; tests that need Docker are skipped with a notice when the engine is not running. The assistant is tested with a scripted fake model, so no key is needed. `npm run verify-challenges` proves that each challenge's solution passes its tests and that each seeded bug breaks exactly the tests it declares.
+`npm test` runs the server's and the web app's tests; tests that need Docker are skipped with a notice when the engine is not running. The assistant is tested with a scripted fake model, so no key is needed. `npm run verify-challenges` proves that each challenge's solution passes its tests, that each bug in its pool breaks exactly the tests it declares, and that bugs drawn together never interfere (it takes a few minutes). `docs/authoring-bugs.md` explains how to add a bug.
 
 With `npm run dev` running and a key set, `node scripts/assistant-live-check.mjs` checks the assistant against the real model: answers cite real files, it hints instead of fixing, it cannot read outside the workspace, current-file mode makes no tool calls, a used-up budget refuses prompts, and steering works. It spends about 15 prompts on your key.
 

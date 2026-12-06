@@ -6,8 +6,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
-import type { Deps } from "../src/attempts.js";
-import { loadChallenge } from "../src/challenges.js";
+import { drawBugs, type Deps } from "../src/attempts.js";
+import { challengeConflicts, loadBug, loadChallenge, readPatch } from "../src/challenges.js";
+import { isValidDraw, patchFiles } from "../src/pool.js";
 import { FsStore } from "../src/store/FsStore.js";
 import { dockerReady, noAssistant, testSandbox } from "./helpers.js";
 
@@ -47,6 +48,11 @@ describe.skipIf(!dockerReady)("API (needs Docker)", () => {
     };
   };
   const start = async () => (await api("POST", "/api/attempts", { challengeId: CHALLENGE })).json;
+  /** The attempt's drawn bugs and seed, from the server's own record (never from a response). */
+  const drawn = async (id: string) => {
+    const rec = (await deps.store.get(id))!;
+    return { bugIds: rec.bugIds, seed: rec.seed! };
+  };
   const ws = (id: string) => path.join(root, id, "workspace");
   const put = (id: string, p: string, content: unknown) => api("PUT", `/api/attempts/${id}/file?path=${encodeURIComponent(p)}`, { content });
   const get = (id: string, p: string) => api("GET", `/api/attempts/${id}/file?path=${encodeURIComponent(p)}`);
@@ -64,7 +70,7 @@ describe.skipIf(!dockerReady)("API (needs Docker)", () => {
   it("lists challenges without answers", async () => {
     const r = await api("GET", "/api/challenges");
     expect(r.json.challenges).toEqual([
-      { id: CHALLENGE, title: expect.any(String), stack: expect.any(String), mode: "bugfix", bugCount: 6 },
+      { id: CHALLENGE, title: expect.any(String), stack: expect.any(String), mode: "bugfix", bugCount: 6, poolSize: expect.any(Number) },
     ]);
   });
 
@@ -95,8 +101,25 @@ describe.skipIf(!dockerReady)("API (needs Docker)", () => {
       expect(a.task).toMatch(/tickets/i);
     });
 
-    it("workspace is the solution with exactly the patched lines changed, and no answers", () => {
+    it("draws six compatible bugs from the pool and records the seed", async () => {
       const c = loadChallenge(CHALLENGE)!;
+      const { bugIds, seed } = await drawn(a.id);
+      expect(bugIds).toHaveLength(6);
+      expect(isValidDraw(bugIds, c.bugs, challengeConflicts(c))).toBeNull();
+      expect(Number.isInteger(seed) && seed >= 0 && seed < 2 ** 32).toBe(true);
+      // The same seed draws the same bugs, in ticket order.
+      expect(drawBugs(c, { seed }).bugIds).toEqual(bugIds);
+      // The session log holds no answers: neither the seed nor the bug ids.
+      const startEvent = (await deps.store.readEvents(a.id)).find((e) => e.type === "attempt-start")!;
+      expect(startEvent.data).toMatchObject({ bugCount: 6 });
+      expect(JSON.stringify(startEvent.data)).not.toMatch(/seed|bugIds/);
+      // Tickets follow the drawn order.
+      expect(a.tickets.map((t: { text: string }) => t.text)).toEqual(bugIds.map((b) => loadBug(c, b).ticket));
+    });
+
+    it("workspace is the solution with exactly the patched lines changed, and no answers", async () => {
+      const c = loadChallenge(CHALLENGE)!;
+      const { bugIds } = await drawn(a.id);
       let diff = "";
       try {
         execFileSync("git", ["diff", "--no-index", "--stat", path.join(c.dir, "solution"), ws(a.id)], { encoding: "utf8" });
@@ -104,7 +127,8 @@ describe.skipIf(!dockerReady)("API (needs Docker)", () => {
         diff = e.stdout; // git diff --no-index exits 1 when there are differences
       }
       const changed = diff.split("\n").filter((l) => l.includes("|")).map((l) => l.trim().split(" ")[0].split("/").pop());
-      expect(changed.sort()).toEqual(["itemRepository.ts", "listService.ts", "lists.ts", "pagination.ts", "recommendationService.ts"].sort());
+      const patched = new Set(bugIds.flatMap((b) => patchFiles(readPatch(c, b)).map((f) => f.split("/").pop())));
+      expect(changed.sort()).toEqual([...patched].sort());
       // Line level: the workspace differs from the solution by exactly the patches' lines.
       let numstat = "";
       try {
@@ -113,7 +137,7 @@ describe.skipIf(!dockerReady)("API (needs Docker)", () => {
         numstat = e.stdout;
       }
       const actual = numstat.trim().split("\n").reduce((acc, l) => { const [add, del] = l.split("\t").map(Number); return [acc[0] + add, acc[1] + del]; }, [0, 0]);
-      const expected = c.bugs.reduce((acc, b) => {
+      const expected = bugIds.reduce((acc, b) => {
         const lines = fs.readFileSync(path.join(c.dir, "bugs", b, "patch.diff"), "utf8").split("\n");
         return [
           acc[0] + lines.filter((l) => l.startsWith("+") && !l.startsWith("+++")).length,
@@ -134,9 +158,11 @@ describe.skipIf(!dockerReady)("API (needs Docker)", () => {
       expect(fs.readdirSync(path.join(root, a.id)).sort()).toEqual(["baseline", "meta", "workspace"]);
     });
 
-    it("no response reveals patches, fixes or which test belongs to which ticket", async () => {
+    it("no response reveals patches, fixes, the seed, bug ids or which test belongs to which ticket", async () => {
       const c = loadChallenge(CHALLENGE)!;
-      const secrets = [...HIDDEN_WORDS];
+      const { seed } = await drawn(a.id);
+      // Every pool bug's id, fix and tests, drawn or not, and the seed.
+      const secrets = [...HIDDEN_WORDS, "\"seed\"", String(seed)];
       for (const b of c.bugs) {
         const bug = JSON.parse(fs.readFileSync(path.join(c.dir, "bugs", b, "bug.json"), "utf8"));
         secrets.push(bug.fix, b);
@@ -272,7 +298,7 @@ describe.skipIf(!dockerReady)("API (needs Docker)", () => {
   it("fixing each bug alone gives 1 of 6", async () => {
     const c = loadChallenge(CHALLENGE)!;
     const a = await start();
-    for (const bug of c.bugs) {
+    for (const bug of (await drawn(a.id)).bugIds) {
       const patch = path.join(c.dir, "bugs", bug, "patch.diff");
       execFileSync("git", ["apply", "-R", "--whitespace=nowarn", patch], { cwd: ws(a.id) });
       const r = await run(a.id);
@@ -281,6 +307,33 @@ describe.skipIf(!dockerReady)("API (needs Docker)", () => {
     }
     await api("DELETE", `/api/attempts/${a.id}`);
   }, 180_000);
+
+  it("two attempts with different seeds that draw different bugs list different tickets", async () => {
+    const c = loadChallenge(CHALLENGE)!;
+    // Find two seeds whose draws differ (almost any two do).
+    let other = 2;
+    while (drawBugs(c, { seed: other }).bugIds.join() === drawBugs(c, { seed: 1 }).bugIds.join()) other++;
+    try {
+      deps.bugDraw = { seed: 1 };
+      const x = await start();
+      deps.bugDraw = { seed: other };
+      const y = await start();
+      expect(x.tickets.map((t: any) => t.text)).not.toEqual(y.tickets.map((t: any) => t.text));
+      expect((await drawn(x.id)).seed).toBe(1);
+      await api("DELETE", `/api/attempts/${x.id}`);
+      await api("DELETE", `/api/attempts/${y.id}`);
+    } finally {
+      delete deps.bugDraw;
+    }
+  }, 60_000);
+
+  it("refuses an explicit list of bugs that is not a valid draw", () => {
+    const c = loadChallenge(CHALLENGE)!;
+    expect(() => drawBugs(c, { bugIds: ["create-status", "create-status"] })).toThrow(/listed twice/);
+    expect(() => drawBugs(c, { bugIds: ["no-such-bug"] })).toThrow(/not in the pool/);
+    const ok = c.bugs.slice(0, 1);
+    expect(drawBugs(c, { bugIds: ok, seed: 5 })).toEqual({ seed: 5, bugIds: ok });
+  });
 
   it("two attempts have separate workspaces", async () => {
     const [x, y] = [await start(), await start()];

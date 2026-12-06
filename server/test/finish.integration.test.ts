@@ -11,11 +11,11 @@ import { loadBug, loadChallenge } from "../src/challenges.js";
 import { parsePatch } from "../src/grading/facts.js";
 import { regenerateReport } from "../src/finish.js";
 import { FsStore } from "../src/store/FsStore.js";
-import { dockerReady, noAssistant, testSandbox } from "./helpers.js";
+import { dockerReady, noAssistant, ORIGINAL_SIX, testSandbox } from "./helpers.js";
 
 const CHALLENGE = "movie-watchlist";
 const challenge = loadChallenge(CHALLENGE)!;
-const bugs = challenge.bugs.map((id) => ({
+const bugs = ORIGINAL_SIX.map((id) => ({
   ...loadBug(challenge, id),
   files: parsePatch(fs.readFileSync(path.join(challenge.dir, "bugs", id, "patch.diff"), "utf8")).files,
 }));
@@ -24,7 +24,7 @@ describe.skipIf(!dockerReady)("finish, explain and report (needs Docker)", () =>
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "lab-finish-")));
   const sandbox = testSandbox();
   const store = new FsStore(root);
-  const deps: Deps = { sandbox, store, assistant: noAssistant(), testTimeoutMs: 20_000 };
+  const deps: Deps = { sandbox, store, assistant: noAssistant(), testTimeoutMs: 20_000, bugDraw: { bugIds: ORIGINAL_SIX } };
   let server: http.Server;
   let base: string;
 
@@ -143,7 +143,7 @@ describe.skipIf(!dockerReady)("finish, explain and report (needs Docker)", () =>
     });
 
     it("shows the same explain step again after a reload and a server restart", async () => {
-      const second = createApp({ sandbox, store: new FsStore(root), assistant: noAssistant(), testTimeoutMs: 20_000 }).listen(0, "127.0.0.1");
+      const second = createApp({ sandbox, store: new FsStore(root), assistant: noAssistant(), testTimeoutMs: 20_000, bugDraw: { bugIds: ORIGINAL_SIX } }).listen(0, "127.0.0.1");
       await new Promise((r) => second.once("listening", r));
       try {
         const v = (await api("GET", `/api/attempts/${id}`, undefined, `http://127.0.0.1:${(second.address() as AddressInfo).port}`)).json;
@@ -206,6 +206,24 @@ describe.skipIf(!dockerReady)("finish, explain and report (needs Docker)", () =>
     expect(r.band).toBe("needs work");
     expect(r.tickets.every((t: any) => t.status === "missed")).toBe(true);
     expect(r.notes.join(" ")).toMatch(/No explanations/);
+  }, 120_000);
+
+  it("an attempt recorded before bug pools (no seed) still opens, scores, finishes and reports", async () => {
+    const a = await start();
+    const recFile = path.join(root, a.id, "meta", "attempt.json");
+    const rec = JSON.parse(fs.readFileSync(recFile, "utf8"));
+    expect(Number.isInteger(rec.seed)).toBe(true);
+    delete rec.seed;
+    fs.writeFileSync(recFile, JSON.stringify(rec));
+    expect((await store.get(a.id))!.seed).toBeUndefined();
+    const v = (await api("GET", `/api/attempts/${a.id}`)).json;
+    expect(v.tickets).toHaveLength(6);
+    fix(a.id, [bugs[0].id]);
+    expect((await run(a.id)).result.score).toMatchObject({ passed: 1, total: 6 });
+    await finish(a.id);
+    expect((await api("POST", `/api/attempts/${a.id}/explanations`, { skip: true })).json.status).toBe("ended");
+    const r = (await api("GET", `/api/attempts/${a.id}/report`)).json;
+    expect(r.tickets.filter((t: any) => t.status === "fixed")).toHaveLength(1);
   }, 120_000);
 
   it("can skip the explain step", async () => {

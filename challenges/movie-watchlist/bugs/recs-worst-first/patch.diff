@@ -1,0 +1,13 @@
+diff --git a/src/services/recommendationService.ts b/src/services/recommendationService.ts
+index e219903..95c3516 100644
+--- a/src/services/recommendationService.ts
++++ b/src/services/recommendationService.ts
+@@ -8,7 +8,7 @@ export const DEFAULT_RECOMMENDATION_LIMIT = 5;
+ 
+ /** Best rated first; equal ratings in catalogue order, so the result is stable. */
+ function byRating(a: Movie, b: Movie): number {
+-  return b.rating - a.rating || a.id - b.id;
++  return a.rating - b.rating || a.id - b.id;
+ }
+ 
+ export class RecommendationService {

@@ -1,0 +1,13 @@
+diff --git a/src/utils/pagination.ts b/src/utils/pagination.ts
+index f4076cc..a3c9125 100644
+--- a/src/utils/pagination.ts
++++ b/src/utils/pagination.ts
+@@ -11,7 +11,7 @@ export const MAX_PAGE_SIZE = 50;
+ function toPositiveInt(raw: unknown, name: string, fallback: number): number {
+   if (raw === undefined) return fallback;
+   const n = Number(raw);
+-  if (!Number.isInteger(n) || n < 1) {
++  if (!Number.isInteger(n) || n < 0) {
+     throw new BadRequestError(`${name} must be a positive integer`);
+   }
+   return n;

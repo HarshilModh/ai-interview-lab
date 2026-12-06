@@ -130,6 +130,7 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, onStart
               </ul>
               <p className="muted">
                 {c.mode === "bugfix" ? "Bug-fix round" : c.mode} · {c.bugCount} bugs
+                {c.poolSize > c.bugCount ? `, drawn from ${c.poolSize}` : ""}
               </p>
             </div>
             <button className="primary" disabled={disabled || starting !== null} onClick={() => start(c.id)}>

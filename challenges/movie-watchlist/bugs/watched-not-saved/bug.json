@@ -1,0 +1,6 @@
+{
+  "ticket": "Marking a movie as watched looks fine at first, but when the watchlist is opened again the movie is unwatched.",
+  "category": "data never saved",
+  "fix": "ListService.markWatched returns the changed item without storing it; it must call items.setWatched before reading the item back.",
+  "tests": ["list items marking a movie as watched is saved"]
+}

@@ -1,0 +1,12 @@
+diff --git a/src/services/movieService.ts b/src/services/movieService.ts
+index bd3a057..fc78c95 100644
+--- a/src/services/movieService.ts
++++ b/src/services/movieService.ts
+@@ -21,6 +21,6 @@ export class MovieService {
+ 
+   browse(request: PageRequest, genre?: string): MoviePage {
+     const items = this.movies.find({ genre, limit: request.pageSize, offset: toOffset(request) });
+-    return { items, total: this.movies.count(genre), page: request.page, pageSize: request.pageSize };
++    return { items, total: items.length, page: request.page, pageSize: request.pageSize };
+   }
+ }

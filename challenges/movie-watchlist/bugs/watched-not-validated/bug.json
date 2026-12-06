@@ -1,0 +1,6 @@
+{
+  "ticket": "Any value is accepted for whether a movie was watched, so a request saying \"yes\" succeeds instead of being rejected.",
+  "category": "missing validation",
+  "fix": "The PATCH route converts the body's watched value with Boolean(), which hides bad input; it must pass the raw value so ListService.markWatched can reject anything but true or false.",
+  "tests": ["list items watched must be a boolean"]
+}

@@ -29,16 +29,16 @@ Runs locally and is open source. A candidate installs it with Node 22 and Docker
 ## Capabilities and Constraints
 
 Works today:
-- Bug-fix round on an Express + TypeScript + Jest service (movie watchlist, six seeded bugs).
+- Bug-fix round on an Express + TypeScript + Jest service (movie watchlist): each attempt draws six seeded bugs from a pool of 19, so the round can be replayed.
 - Browser IDE: file tree, editor, terminal in a sandbox with no network, tests with streamed output, live score.
 - Tamper-proof scoring and a session log of saves, pastes, runs and commands.
 - Finish, explain step and report: scorecard, readiness band (on track, borderline, needs work), each ticket fixed or missed with its fix, up to three suggestions.
 - Read-only AI assistant, optional per attempt and off until you add your own API key: a Google AI Studio (Gemini) key, an Anthropic (Claude) key, or both, in which case you choose the provider you start with and can switch between them for each prompt. It explains code, errors and failing tests and hints at where to look, but never writes the fix: this is interview practice. It can read, search and list the repository's files and cannot change anything. You choose full repository or current file only, a strong or weak model (switchable for each prompt) and a message budget; a token cap applies, the chat shows tokens and context used, and you can steer a reply while it streams or stop it. The report shows how many messages and tokens were used, and scores prompt quality (prompts that name a file, test, function or error) and checking the AI (running the tests after pasting its code). With the assistant on, your prompts, the open file or selection and the files the assistant reads are sent to the provider that answers each prompt (Google or Anthropic) through your key, and billed to your own account with it; nothing else is.
 
 Not built yet (must be labelled as such wherever shown):
-- Judged explanations (recorded and shown, not scored), and planted flaws in the checking-the-AI score.
+- The scoring areas that depend on the assistant (prompt quality, checking the AI) and judged explanations. Their signals are recorded now; the report shows these areas as not scored.
 - A fallible assistant that sometimes gives a wrong fix, Vertex AI, and using your own Claude sign-in instead of an API key.
-- Bug pools, the countdown timer, round templates, more stacks, staged rounds, imported repositories, a hosted version.
+- The countdown timer, round templates, more stacks, staged rounds, imported repositories, a hosted version.
 
 Terminology: attempt, challenge, ticket, scored run, protected files, report, readiness band. No company names anywhere in the product or its content.
 

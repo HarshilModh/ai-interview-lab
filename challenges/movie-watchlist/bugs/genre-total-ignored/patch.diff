@@ -1,0 +1,15 @@
+diff --git a/src/repositories/movieRepository.ts b/src/repositories/movieRepository.ts
+index b0c9537..da8a585 100644
+--- a/src/repositories/movieRepository.ts
++++ b/src/repositories/movieRepository.ts
+@@ -28,9 +28,7 @@ export class MovieRepository {
+   }
+ 
+   count(genre?: string): number {
+-    const row = genre
+-      ? this.db.prepare('SELECT COUNT(*) AS n FROM movies WHERE genre = ?').get(genre)
+-      : this.db.prepare('SELECT COUNT(*) AS n FROM movies').get();
++    const row = this.db.prepare('SELECT COUNT(*) AS n FROM movies').get();
+     return (row as { n: number }).n;
+   }
+ 

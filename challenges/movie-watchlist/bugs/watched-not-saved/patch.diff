@@ -1,0 +1,16 @@
+diff --git a/src/services/listService.ts b/src/services/listService.ts
+index c32abae..b0f7263 100644
+--- a/src/services/listService.ts
++++ b/src/services/listService.ts
+@@ -42,9 +42,8 @@ export class ListService {
+     if (typeof watched !== 'boolean') {
+       throw new BadRequestError('watched must be true or false');
+     }
+-    this.requireItem(listId, movieId);
+-    this.items.setWatched(listId, movieId, watched);
+-    return this.requireItem(listId, movieId);
++    const item = this.requireItem(listId, movieId);
++    return { ...item, watched };
+   }
+ 
+   removeItem(listId: number, movieId: number): void {

@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { AssistantService } from "./assistant/AIProvider.js";
@@ -6,8 +6,9 @@ import {
   assistantView, parseAssistantRequest, resolveAssistantSettings, type AssistantView,
 } from "./assistant/attemptSettings.js";
 import {
-  buildStartingRepo, depsVolume, loadBug, loadChallenge, taskText, type Challenge,
+  buildStartingRepo, challengeConflicts, depsVolume, loadBug, loadChallenge, taskText, type Challenge,
 } from "./challenges.js";
+import { draw, isValidDraw, NoDrawError } from "./pool.js";
 import { HttpError } from "./errors.js";
 import { getHealth } from "./health.js";
 import { diffTrees, listFiles } from "./protected.js";
@@ -26,6 +27,11 @@ export interface Deps {
   assistantTimeouts?: { modelCallMs?: number; turnMs?: number };
   /** Called when an attempt is finished or ends, so its terminals can be closed first. */
   onAttemptEnd?: (attemptId: string) => Promise<void> | void;
+  /**
+   * Overrides the random draw (used by tests): a fixed seed, or an explicit list of
+   * bugs, which must be a valid draw from the challenge's pool.
+   */
+  bugDraw?: { seed?: number; bugIds?: string[] };
 }
 
 /** What the browser may know about an attempt. Built field by field: no answers. */
@@ -165,8 +171,28 @@ export function requireActive(rec: AttemptRecord): void {
   if (rec.status !== "active") throw new HttpError(409, "this attempt has ended");
 }
 
+/**
+ * Choose an attempt's bugs: `bugCount` compatible bugs from the pool, drawn with a
+ * fresh random seed. The same seed and pool always give the same bugs, in ticket order.
+ */
+export function drawBugs(c: Challenge, override?: Deps["bugDraw"]): { seed: number; bugIds: string[] } {
+  const conflicts = challengeConflicts(c);
+  const seed = override?.seed ?? randomInt(0, 2 ** 32);
+  if (override?.bugIds) {
+    const problem = isValidDraw(override.bugIds, c.bugs, conflicts);
+    if (problem) throw new Error(`the requested bugs are not a valid draw: ${problem}`);
+    return { seed, bugIds: [...override.bugIds] };
+  }
+  try {
+    return { seed, bugIds: draw(c.bugs, conflicts, c.bugCount, seed) };
+  } catch (e) {
+    if (e instanceof NoDrawError) throw new HttpError(500, `challenge ${c.id} cannot be started: ${e.message}`);
+    throw e;
+  }
+}
+
 export async function startAttempt(
-  { sandbox, store, assistant }: Deps,
+  { sandbox, store, assistant, bugDraw }: Deps,
   challengeId: unknown,
   assistantRequest?: unknown,
 ): Promise<AttemptRecord> {
@@ -182,11 +208,13 @@ export async function startAttempt(
   // copied from the configuration now) or off (asked for off, or no provider usable).
   const settings = resolveAssistantSettings(assistant, wanted);
 
+  const { seed, bugIds } = drawBugs(challenge, bugDraw);
   const id = newId();
-  const bugs = challenge.bugs.map((b) => loadBug(challenge, b));
+  const bugs = bugIds.map((b) => loadBug(challenge, b));
   const rec: AttemptRecord = {
     id,
     challengeId: challenge.id,
+    seed,
     bugIds: bugs.map((b) => b.id),
     targetTests: [...new Set(bugs.flatMap((b) => b.tests))],
     bugTests: Object.fromEntries(bugs.map((b) => [b.id, b.tests])),
@@ -212,6 +240,8 @@ export async function startAttempt(
     throw e;
   }
   // The settings go in the log too, so the session log alone says how the round was set up.
+  // The seed and the drawn bugs stay in the attempt record only: the session log holds
+  // no answers, because it is shown in replays and given to the narrative writer.
   await logEvent(store, id, "attempt-start", { challengeId: challenge.id, bugCount: rec.bugIds.length, assistant: settings });
   return rec;
 }

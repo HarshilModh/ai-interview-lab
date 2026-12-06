@@ -23,7 +23,7 @@ describe("parsePatch", () => {
     const c = loadChallenge("movie-watchlist")!;
     const f = challengeFacts(c, c.bugs);
     expect(f.timeLimitMin).toBe(60);
-    expect(f.bugs).toHaveLength(6);
+    expect(f.bugs).toHaveLength(c.bugs.length); // every bug in the pool has a readable patch
     for (const b of f.bugs) {
       expect(b.files.length).toBeGreaterThan(0);
       expect(b.patchLines).toBeGreaterThan(0);

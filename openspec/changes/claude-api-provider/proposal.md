@@ -18,7 +18,7 @@ The assistant has one provider, Gemini, so the `AIProvider` seam has never been 
 Out of scope:
 
 - The opt-in `ClaudeCliProvider` that runs the user's own `claude` binary (a later milestone 4 change).
-- Scoring rules for prompt quality and checking the AI (a later milestone 4 change, after the hands-on Chai Prep round in `docs/findings/DECISIONS.md`).
+- Scoring rules for prompt quality and checking the AI (a later milestone 4 change; the hands-on Chai Prep round it once waited for was dropped on 2026-12-05).
 - Signing in with the Anthropic Console (`ant auth login`) instead of a key. The server passes a key to the adapter explicitly and does not read CLI profiles.
 - Anthropic's own SDK (`@anthropic-ai/sdk`) and a second turn loop. The adapter keeps one loop for both providers. New Claude API features reach us only as the adapter adds them.
 - Prompt caching, server-side refusal fallbacks, compaction and showing Claude's thinking. These are Claude features the assistant does not need yet; caching is noted as a follow-up in `design.md`.

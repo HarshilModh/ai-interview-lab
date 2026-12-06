@@ -50,5 +50,5 @@
 ## Workflow follow-up
 
 - Review the change, then archive it and sync its specs.
-- Next milestone 4 changes: the scoring rules for prompt quality and checking the AI (after the hands-on Chai Prep round), and the opt-in `ClaudeCliProvider`.
+- Next milestone 4 changes: the scoring rules for prompt quality and checking the AI (no longer waiting for a Chai Prep round), and the opt-in `ClaudeCliProvider`.
 - Prompt caching for Claude (the open question in `design.md`), once real attempts give token counts.

@@ -1,4 +1,4 @@
-import type { ConversationTurn, ToolActivity } from "../api";
+import type { AssistantView, ConversationTurn, ToolActivity, Tier, TurnEvent } from "../api";
 
 /**
  * THE CHAT'S DATA, WITHOUT ANY SCREEN CODE.
@@ -10,7 +10,8 @@ import type { ConversationTurn, ToolActivity } from "../api";
  *   - how the server's saved conversation becomes that shape (`fromServer`),
  *   - where a steering message sits inside a reply (`layoutTurn`),
  *   - how a queued prompt absorbs a steering message that was not delivered (`joinQueued`),
- *   - how the reply text is cut into paragraphs, inline code and fenced code blocks (`parseReply`).
+ *   - how the reply text is cut into paragraphs, inline code and fenced code blocks (`parseReply`),
+ *   - which provider and model the next prompt can use (`modelChoices`, `startingChoice`).
  */
 
 /** A message the candidate added while a reply was streaming. */
@@ -42,6 +43,39 @@ export interface Shown {
   /** The turn failed or was refused; `kind` is the server's error class (for example invalid-key). */
   error: { message: string; kind: string } | null;
 }
+
+/** The server's `done` event, as the chat applies it (a reply that ended, normally or not). */
+type DoneEvent = Extract<TurnEvent, { type: "done" }>;
+/** The server's `error` event: the turn failed before any reply text, or was refused. */
+type ErrorEvent = Extract<TurnEvent, { type: "error" }>;
+
+/**
+ * A reply ended: stop streaming and keep why it ended and the server's note. A request the
+ * provider declined ends this way too (endReason "declined"), with its own note, and keeps
+ * whatever text came before the decline.
+ */
+export function endTurn(t: Shown, e: Pick<DoneEvent, "endReason" | "note">): Shown {
+  return { ...t, live: false, endReason: e.endReason, note: e.note };
+}
+
+/** A turn failed: stop streaming and show the server's message, with its kind (invalid-key, overloaded...). */
+export function failTurn(t: Shown, e: Pick<ErrorEvent, "message" | "kind">): Shown {
+  return { ...t, live: false, error: { message: e.message, kind: e.kind } };
+}
+
+/**
+ * The line shown under a reply that did not end normally: the server's note (stopped,
+ * step limit, declined...). Nothing for a normal end, or when there is no note.
+ */
+export function turnNote(t: Pick<Shown, "endReason" | "note">): string | null {
+  return t.endReason && t.endReason !== "complete" && t.note ? t.note : null;
+}
+
+/**
+ * Whether an error is worth a shortcut to the settings screen. Only a refused key is:
+ * a busy provider, a rate limit or a bad connection is fixed by waiting and trying again.
+ */
+export const errorOpensSettings = (kind: string) => kind === "invalid-key";
 
 /** A turn the candidate just sent, before the server has said anything. */
 export function newLiveTurn(key: string, text: string, openFile: string | null): Shown {
@@ -164,4 +198,51 @@ export function inlinePieces(text: string): { code: boolean; text: string }[] {
     .split(/(`[^`\n]+`)/g)
     .filter(Boolean)
     .map((p) => (p.length > 2 && p.startsWith("`") && p.endsWith("`") ? { code: true, text: p.slice(1, -1) } : { code: false, text: p }));
+}
+
+// ---------------------------------------------------------------------------
+// WHICH PROVIDER AND MODEL ANSWERS THE NEXT PROMPT
+// ---------------------------------------------------------------------------
+
+type OnAssistant = Extract<AssistantView, { enabled: true }>;
+
+/** One entry of the model menu: a provider's model for a tier. */
+export interface ModelChoice {
+  provider: string;
+  tier: Tier;
+  model: string;
+}
+
+/** The provider's name as the menu shows it. An unknown id is shown as it is. */
+export const providerLabel = (id: string) => ({ gemini: "Gemini", claude: "Claude", fake: "Fake" })[id] ?? id;
+
+/** Every provider and tier the attempt recorded, in a fixed order: providers as listed, strong before weak. */
+export function modelChoices(a: OnAssistant): ModelChoice[] {
+  const out: ModelChoice[] = [];
+  for (const [provider, rec] of Object.entries(a.providers)) {
+    for (const tier of ["strong", "weak"] as Tier[]) {
+      const model = rec.models[tier];
+      if (model) out.push({ provider, tier, model });
+    }
+  }
+  return out;
+}
+
+/**
+ * What the next prompt uses before the candidate picks anything: the provider and tier of
+ * the last reply (so a switch is kept after a reload), otherwise the attempt's starting
+ * ones. A reply from a provider or tier the attempt can't use any more is ignored.
+ */
+export function startingChoice(
+  a: OnAssistant,
+  last?: { provider: string | null; tier: Tier | null } | null,
+): { provider: string; tier: Tier } {
+  const provider = last?.provider && a.providers[last.provider] ? last.provider : a.provider;
+  const tier = last?.tier && a.providers[provider]?.models[last.tier] ? last.tier : a.tier;
+  return { provider, tier };
+}
+
+/** The context window to measure `contextTokens` against: that of the provider that produced them. */
+export function windowFor(a: OnAssistant, provider: string | null): number | null {
+  return (provider ? a.providers[provider]?.contextWindow : undefined) ?? a.contextWindow;
 }

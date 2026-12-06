@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { ConversationTurn } from "../api";
-import { fromServer, inlinePieces, joinQueued, layoutTurn, paragraphs, parseReply, type Steer } from "./chatModel";
+import {
+  endTurn, errorOpensSettings, failTurn, fromServer, inlinePieces, joinQueued, layoutTurn, modelChoices, newLiveTurn, paragraphs, parseReply, providerLabel, startingChoice, turnNote, windowFor, type Steer,
+} from "./chatModel";
 
 const steer = (id: string, state: Steer["state"], atChar: number | null, text = id): Steer => ({ id, text, state, atChar, reason: null });
 
@@ -53,6 +55,7 @@ describe("fromServer", () => {
       charged: true,
       modelId: "m",
       tier: "strong",
+      provider: "gemini",
       contextTokens: 120,
     },
   };
@@ -119,5 +122,104 @@ describe("paragraphs and inline code", () => {
       { code: true, text: "x" },
     ]);
     expect(inlinePieces("a lone ` backtick")).toEqual([{ code: false, text: "a lone ` backtick" }]);
+  });
+});
+
+describe("a declined reply", () => {
+  const DECLINED = "The provider declined this request.";
+  const saved = (text: string, charged: boolean): ConversationTurn => ({
+    promptSeq: 3, ts: "2026-01-01T00:00:00.000Z", text: "hello", context: "full-repo", openFile: null, selection: false, testOutput: false, steers: [],
+    reply: { replySeq: 4, text, blocks: [], toolCalls: [], endReason: "declined", note: DECLINED, charged, modelId: "claude-sonnet-5-5", tier: "strong", provider: null, contextTokens: null },
+  });
+
+  it("shows the note in place when it arrives live, keeping the text produced before it", () => {
+    let t = newLiveTurn("live1", "hello", null);
+    t = { ...t, reply: "Here is what I can say so far." };
+    t = endTurn(t, { endReason: "declined", note: DECLINED });
+    expect(t).toMatchObject({ live: false, endReason: "declined", reply: "Here is what I can say so far.", error: null });
+    expect(turnNote(t)).toBe(DECLINED);
+  });
+
+  it("shows the note for a decline before any text, as a finished reply and not as an error", () => {
+    const t = endTurn(newLiveTurn("live2", "hello", null), { endReason: "declined", note: DECLINED });
+    expect(t.reply).toBe("");
+    expect(t.error).toBeNull();
+    expect(turnNote(t)).toBe(DECLINED);
+  });
+
+  it("still shows the note when the conversation is rebuilt from the server", () => {
+    expect(turnNote(fromServer(saved("", false)))).toBe(DECLINED);
+    const withText = fromServer(saved("Partial answer", true));
+    expect(withText.reply).toBe("Partial answer");
+    expect(turnNote(withText)).toBe(DECLINED);
+  });
+
+  it("shows no note for a normal end, or an ended reply that has no note", () => {
+    expect(turnNote({ endReason: "complete", note: "ignored" })).toBeNull();
+    expect(turnNote({ endReason: "stopped", note: null })).toBeNull();
+    expect(turnNote({ endReason: null, note: null })).toBeNull();
+  });
+});
+
+describe("a provider error", () => {
+  it("shows the busy message in place and leaves the turn without a reply or a note", () => {
+    const t = failTurn(newLiveTurn("live3", "hello", null), { message: "Anthropic is busy right now. Try again in a moment.", kind: "overloaded" });
+    expect(t).toMatchObject({ live: false, reply: "", endReason: null, note: null });
+    expect(t.error).toEqual({ message: "Anthropic is busy right now. Try again in a moment.", kind: "overloaded" });
+    expect(turnNote(t)).toBeNull();
+  });
+
+  it("offers the settings shortcut for a refused key only", () => {
+    expect(errorOpensSettings("invalid-key")).toBe(true);
+    for (const kind of ["overloaded", "quota", "model-not-found", "network", "timeout", "other", "connection"]) {
+      expect(errorOpensSettings(kind)).toBe(false);
+    }
+  });
+});
+
+describe("which provider and model answers the next prompt", () => {
+  const view = (providers: Record<string, { models: Partial<Record<"strong" | "weak", string>>; contextWindow: number | null }>, start = "gemini") =>
+    ({
+      enabled: true, context: "full-repo", tier: "strong", provider: start, modelId: "x", models: {}, contextWindow: 1000, providers,
+      messageBudget: 20, messagesLeft: 20, tokenCap: 1, tokensUsed: 0, capReached: false, turnInProgress: false,
+    }) as Parameters<typeof modelChoices>[0];
+  const both = view({
+    gemini: { models: { strong: "g-s", weak: "g-w" }, contextWindow: 1000 },
+    claude: { models: { strong: "c-s", weak: "c-w" }, contextWindow: 200 },
+  });
+
+  it("lists every provider's models, providers in order and strong before weak", () => {
+    expect(modelChoices(both).map((c) => `${c.provider}/${c.tier}/${c.model}`)).toEqual([
+      "gemini/strong/g-s", "gemini/weak/g-w", "claude/strong/c-s", "claude/weak/c-w",
+    ]);
+  });
+
+  it("lists only the tiers an older attempt recorded", () => {
+    const old = view({ gemini: { models: { strong: "g-s" }, contextWindow: null } });
+    expect(modelChoices(old)).toEqual([{ provider: "gemini", tier: "strong", model: "g-s" }]);
+  });
+
+  it("starts at the attempt's own provider and tier, or the last reply's", () => {
+    expect(startingChoice(both)).toEqual({ provider: "gemini", tier: "strong" });
+    expect(startingChoice(both, { provider: "claude", tier: "weak" })).toEqual({ provider: "claude", tier: "weak" });
+    expect(startingChoice(both, { provider: null, tier: null })).toEqual({ provider: "gemini", tier: "strong" });
+  });
+
+  it("ignores a reply from a provider or tier the attempt can't use", () => {
+    expect(startingChoice(both, { provider: "openai", tier: "weak" })).toEqual({ provider: "gemini", tier: "weak" });
+    const one = view({ gemini: { models: { strong: "g-s" }, contextWindow: null } });
+    expect(startingChoice(one, { provider: "gemini", tier: "weak" })).toEqual({ provider: "gemini", tier: "strong" });
+  });
+
+  it("measures the context against the window of the provider that answered", () => {
+    expect(windowFor(both, "claude")).toBe(200);
+    expect(windowFor(both, "gemini")).toBe(1000);
+    expect(windowFor(both, null)).toBe(1000);
+    expect(windowFor(both, "unknown")).toBe(1000);
+  });
+
+  it("names providers, falling back to the id", () => {
+    expect(providerLabel("claude")).toBe("Claude");
+    expect(providerLabel("other")).toBe("other");
   });
 });

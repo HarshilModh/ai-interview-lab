@@ -6,6 +6,26 @@ export interface SignalRecord {
   /** Which bug each target test belongs to; null when it cannot be known. */
   bugTests: Record<string, string[]> | null;
   createdAt: string;
+  /** The attempt's message budget, for the prompt-quality evidence. null: no limit; undefined: no assistant. */
+  messageBudget?: number | null;
+}
+
+/** How one counted prompt was classed. `specific` names the first pattern that matched, or null. */
+export interface PromptSignal {
+  seq: number;
+  specific: SpecificReason | null;
+  broad: boolean;
+}
+
+export type SpecificReason = "file" | "test" | "identifier" | "error" | "attachment";
+
+/** One paste of assistant code (a paste matched to a reply's code block). */
+export interface PasteSignal {
+  seq: number;
+  replySeq: number;
+  checked: boolean;
+  /** Minutes from the reply it came from to the paste. */
+  minutesFromReply: number;
 }
 
 export interface Signals {
@@ -53,6 +73,21 @@ export interface Signals {
   marksMinutes: [number, number, number];
   longestStallMinutes: number;
 
+  // prompt quality
+  /** Prompts whose reply was charged; steering messages are not counted. */
+  prompts: PromptSignal[];
+  specificPrompts: number;
+  broadPrompts: number;
+  /** Messages charged (replies and steers), and the budget (null: no limit; undefined: no assistant). */
+  messagesUsed: number;
+  messageBudget: number | null | undefined;
+
+  // checking the AI
+  /** Pastes matched to a reply's code block, before Finish. */
+  aiPastes: PasteSignal[];
+  checkedPastes: number;
+  medianMinutesReplyToPaste: number | null;
+
   // information only
   pastes: number;
   pastedChars: number;
@@ -67,6 +102,45 @@ interface TestRunData {
   score?: { regressions?: string[] } | null;
   tests?: { name: string; status: string }[];
   changedFiles?: { path: string }[];
+}
+
+// ---- prompt classification (design.md decisions 2 and 3). Text patterns only, so the
+// result depends on nothing but the log and the challenge facts.
+const SOURCE_EXT = /\.(tsx?|jsx?|mjs|cjs|json|py|java|kt|go|rb|sql|ya?ml|xml)\b/i;
+const PATH_TOKEN = /[\w.-]+\/[\w./-]*\w/; // a token with a slash: src/routes/a.ts
+const URL_PATH = /\b(GET|POST|PUT|PATCH|DELETE)\s+\/\S+/i; // an HTTP method and path counts as error/HTTP detail
+const IDENTIFIER = [
+  /`[^`\n]+`/, // a backticked span
+  /\b[a-z]+[A-Z]\w*\b/, // camelCase
+  /\b[a-z0-9]+_[a-z0-9_]+\b/i, // snake_case
+  /\b[A-Za-z_]\w*\(/, // name(
+  /\b[A-Za-z_]\w*\.[A-Za-z_]\w*\b/, // a.b member access
+];
+const ERROR_DETAIL = [/\b[1-5]\d\d\b/, URL_PATH, /\b\w*(Error|Exception)\b/];
+const BROAD = /\b(fix|solve|do|find|resolve)\b.{0,40}\b(all|everything|every|each|whole|entire|the (bugs|issues|tickets|tests))\b/i;
+const BROAD_WHOLE = /^\s*(fix it|fix this|make the tests pass|make it work)\s*[.!?]*\s*$/i;
+
+/** Why a prompt is specific (the first pattern in the table that matches), or null. */
+export function specificReason(
+  text: string,
+  attached: { selection: boolean; testOutput: boolean },
+  testNames: string[],
+): SpecificReason | null {
+  // A path with a slash that is really an HTTP route is error detail, not a file.
+  const withoutRoutes = text.replace(URL_PATH, " ");
+  if (withoutRoutes.split(/\s+/).some((tok) => PATH_TOKEN.test(tok) && !/^https?:/.test(tok)) || SOURCE_EXT.test(text)) return "file";
+  // Whole words only, so a short test name never matches inside another word.
+  const escape = (n: string) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (testNames.some((n) => n.trim() && new RegExp(`(^|\\W)${escape(n.trim())}(\\W|$)`, "i").test(text))) return "test";
+  if (IDENTIFIER.some((re) => re.test(text))) return "identifier";
+  if (ERROR_DETAIL.some((re) => re.test(text))) return "error";
+  if (attached.selection || attached.testOutput) return "attachment";
+  return null;
+}
+
+/** A prompt that asks for everything and points at nothing. A specific prompt is never broad. */
+export function isBroad(text: string, specific: SpecificReason | null): boolean {
+  return specific === null && (BROAD.test(text) || BROAD_WHOLE.test(text));
 }
 
 const minutesBetween = (a: string, b: string) => Math.max(0, (Date.parse(b) - Date.parse(a)) / 60000);
@@ -166,6 +240,43 @@ export function computeSignals(record: SignalRecord, events: LabEvent[], facts: 
   let stall = 0;
   for (let i = 1; i < stamps.length; i++) stall = Math.max(stall, minutesBetween(stamps[i - 1], stamps[i]));
 
+  // --- prompts (counted when their reply was charged; steers are not prompts)
+  const chargedPromptSeqs = new Set(
+    evs.filter((e) => e.type === "reply" && (e.data as any).charged === true).map((e) => Number((e.data as any).promptSeq)),
+  );
+  const testNames = [...new Set([
+    ...facts.bugs.flatMap((b) => b.tests),
+    ...testRuns.flatMap((e) => ((e.data as TestRunData).tests ?? []).map((t) => t.name)),
+  ])];
+  const prompts: PromptSignal[] = evs
+    .filter((e) => e.type === "prompt" && chargedPromptSeqs.has(e.seq) && typeof (e.data as any).text === "string")
+    .map((e) => {
+      const d = e.data as any;
+      const specific = specificReason(d.text, { selection: d.selection === true, testOutput: d.testOutput === true }, testNames);
+      return { seq: e.seq, specific, broad: isBroad(d.text, specific) };
+    });
+  const messagesUsed = evs.filter((e) => (e.type === "reply" || e.type === "steer") && (e.data as any).charged === true).length;
+
+  // --- pastes of assistant code, and whether a run checked each one (design.md decision 5)
+  const replyTs = new Map(evs.filter((e) => e.type === "reply").map((e) => [e.seq, e.ts]));
+  const beforeFinish = (e: LabEvent) => finishIdx === -1 || evs.indexOf(e) < finishIdx;
+  const matched = evs.filter((e) => e.type === "paste" && beforeFinish(e) && (e.data as any).match && typeof (e.data as any).match.replySeq === "number");
+  const checks = evs.filter(
+    (e) => beforeFinish(e) && (e.type === "test-run" || (e.type === "terminal-cmd" && RUN_LIKE.test(String((e.data as any).command ?? "")))),
+  );
+  const aiPastes: PasteSignal[] = matched.map((p, i) => {
+    const until = matched[i + 1]?.seq ?? Infinity;
+    const replySeq = Number((p.data as any).match.replySeq);
+    const rTs = replyTs.get(replySeq);
+    return {
+      seq: p.seq,
+      replySeq,
+      checked: checks.some((c) => c.seq > p.seq && c.seq < until),
+      minutesFromReply: rTs ? round1(minutesBetween(rTs, p.ts)) : 0,
+    };
+  });
+  const replyToPaste = median(aiPastes.map((p) => p.minutesFromReply));
+
   const pastes = evs.filter((e) => e.type === "paste");
   const scoredRunSeen = testRuns.some((e) => (e.data as TestRunData).status === "scored");
   return {
@@ -195,6 +306,14 @@ export function computeSignals(record: SignalRecord, events: LabEvent[], facts: 
     fixedByMark,
     marksMinutes: marks,
     longestStallMinutes: round1(stall),
+    prompts,
+    specificPrompts: prompts.filter((p) => p.specific !== null).length,
+    broadPrompts: prompts.filter((p) => p.broad).length,
+    messagesUsed,
+    messageBudget: record.messageBudget,
+    aiPastes,
+    checkedPastes: aiPastes.filter((p) => p.checked).length,
+    medianMinutesReplyToPaste: replyToPaste === null ? null : round1(replyToPaste),
     pastes: pastes.length,
     pastedChars: pastes.reduce((n, e) => n + Number((e.data as any).chars ?? 0), 0),
     terminalCommands: terminalEvents.length,

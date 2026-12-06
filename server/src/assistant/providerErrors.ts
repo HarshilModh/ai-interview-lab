@@ -1,4 +1,5 @@
 import { APICallError } from "ai";
+import type { ProviderId } from "./AIProvider.js";
 
 /**
  * WHEN THE AI PROVIDER FAILS: WHAT WE TELL THE CANDIDATE, AND WHAT WE LOG.
@@ -6,13 +7,15 @@ import { APICallError } from "ai";
  * Raw errors from the SDK are long, technical, and can contain things that must not
  * leave the server (the request URL, response bodies, in theory the key). So:
  *
- *   classifyProviderError(err)  -> one of six kinds, each with OUR OWN message.
+ *   classifyProviderError(err, provider, model)
+ *                               -> one of seven kinds, each with OUR OWN message, worded
+ *                                  for the provider that failed (Gemini or Anthropic).
  *                                  Only this message reaches the browser and the log.
  *   logProviderError(err, ...)  -> the raw details go to the server console, with
  *                                  anything that looks like an API key replaced by ***.
  */
 
-export type ProviderErrorKind = "invalid-key" | "quota" | "model-not-found" | "network" | "timeout" | "other";
+export type ProviderErrorKind = "invalid-key" | "quota" | "model-not-found" | "overloaded" | "network" | "timeout" | "other";
 
 export interface ClassifiedError {
   kind: ProviderErrorKind;
@@ -20,15 +23,26 @@ export interface ClassifiedError {
   message: string;
 }
 
-// Our messages, one per kind. `modelId` is ours too (from the attempt's settings).
-function messageFor(kind: ProviderErrorKind, modelId: string): string {
+// Our messages, one per kind and provider. `modelId` is ours too (from the attempt's settings).
+// Claude's wording names Anthropic and the Claude settings; everything else (Gemini, and the
+// scripted fake in tests) gets Gemini's wording, which is unchanged from before Claude existed.
+function messageFor(kind: ProviderErrorKind, provider: ProviderId, modelId: string): string {
+  const claude = provider === "claude";
   switch (kind) {
     case "invalid-key":
-      return "The Gemini API key was refused. Check the key in the assistant settings or GEMINI_API_KEY in .env.";
+      return claude
+        ? "The Anthropic API key was refused. Check the key in the assistant settings or ANTHROPIC_API_KEY in .env."
+        : "The Gemini API key was refused. Check the key in the assistant settings or GEMINI_API_KEY in .env.";
     case "quota":
-      return "The Gemini API quota or rate limit was reached. Wait a moment and try again, or check your limits in Google AI Studio.";
+      return claude
+        ? "The Anthropic rate limit or credit was reached. Wait and try again, or check your plan and billing in the Claude Console."
+        : "The Gemini API quota or rate limit was reached. Wait a moment and try again, or check your limits in Google AI Studio.";
     case "model-not-found":
-      return `The model "${modelId}" is not available with this key. Check ASSISTANT_MODEL_STRONG and ASSISTANT_MODEL_WEAK in .env.`;
+      return claude
+        ? `The model "${modelId}" is not available with this key. Check CLAUDE_MODEL_STRONG and CLAUDE_MODEL_WEAK in .env.`
+        : `The model "${modelId}" is not available with this key. Check GEMINI_MODEL_STRONG and GEMINI_MODEL_WEAK in .env.`;
+    case "overloaded":
+      return claude ? "Anthropic is busy right now. Try again in a moment." : "The AI provider is busy right now. Try again in a moment.";
     case "network":
       return "Could not reach the AI provider. Check your internet connection and try again.";
     case "timeout":
@@ -54,11 +68,27 @@ function innermost(err: unknown): unknown {
 // Network failure codes from Node's networking layer (no connection, DNS failure, ...).
 const NETWORK_CODES = new Set(["ENOTFOUND", "ECONNREFUSED", "ECONNRESET", "EAI_AGAIN", "ETIMEDOUT", "ENETUNREACH", "EHOSTUNREACH"]);
 
-/** Which of the six kinds an (already unwrapped) error is. */
-function kindOf(e: unknown): ProviderErrorKind {
+/** The `type` Anthropic puts in its error bodies ("permission_error", "overloaded_error", ...), if the body has one. */
+function anthropicErrorType(body: string): string | undefined {
+  return /"type"\s*:\s*"([a-z_]+_error)"/.exec(body)?.[1];
+}
+
+/** Which of the seven kinds an (already unwrapped) error is. */
+function kindOf(e: unknown, provider: ProviderId): ProviderErrorKind {
   if (APICallError.isInstance(e)) {
-    // An HTTP answer from Google: the status code says what went wrong.
     const body = `${e.message} ${e.responseBody ?? ""}`;
+    if (provider === "claude") {
+      // An HTTP answer from Anthropic: the status and the error type in the body say what went wrong.
+      const type = anthropicErrorType(body);
+      if (e.statusCode === 401 || (e.statusCode === 403 && type === "permission_error")) return "invalid-key";
+      if (e.statusCode === 429 || /credit balance is too low/i.test(body)) return "quota";
+      if (e.statusCode === 404 && (type === undefined || type === "not_found_error")) return "model-not-found";
+      if (e.statusCode === 529 || type === "overloaded_error") return "overloaded";
+      if (e.statusCode === 408 || e.statusCode === 504) return "timeout";
+      if (e.statusCode === undefined) return "network"; // the request never got an answer
+      return "other";
+    }
+    // An HTTP answer from Google: the status code says what went wrong.
     if (e.statusCode === 401 || e.statusCode === 403 || /API[_ ]KEY[_ ]INVALID|API key not valid/i.test(body)) return "invalid-key";
     if (e.statusCode === 429 || /RESOURCE_EXHAUSTED|quota/i.test(body)) return "quota";
     if (e.statusCode === 404) return "model-not-found";
@@ -67,31 +97,36 @@ function kindOf(e: unknown): ProviderErrorKind {
     return "other";
   }
   if (e && typeof e === "object") {
-    const { name, code, message } = e as { name?: string; code?: string; message?: string };
+    const { name, code, message, error } = e as { name?: string; code?: string; message?: string; error?: { type?: string } };
     if (name === "TimeoutError") return "timeout";
     if (code && NETWORK_CODES.has(code)) return "network";
     if (name === "TypeError" && /fetch failed/i.test(message ?? "")) return "network"; // how Node's fetch reports it
+    // Anthropic can also fail a reply that already started streaming, as an error event
+    // with no HTTP status of its own.
+    if (provider === "claude" && error?.type === "overloaded_error") return "overloaded";
   }
   return "other";
 }
 
-/** Sort an error into one of six kinds and attach our message for it. */
-export function classifyProviderError(err: unknown, modelId: string): ClassifiedError {
-  const kind = kindOf(innermost(err));
-  return { kind, message: messageFor(kind, modelId) };
+/** Sort an error into one of seven kinds and attach our message for it, worded for the provider. */
+export function classifyProviderError(err: unknown, provider: ProviderId, modelId: string): ClassifiedError {
+  const kind = kindOf(innermost(err), provider);
+  return { kind, message: messageFor(kind, provider, modelId) };
 }
 
-// Anything shaped like a Google API key ("AIza" + 35 characters), whatever the source.
-const GOOGLE_KEY_SHAPE = /AIza[0-9A-Za-z_-]{20,}/g;
+// Anything shaped like an API key, whatever the source: Google's ("AIza" + 35 characters)
+// and Anthropic's ("sk-ant-" followed by at least 20 key characters).
+const KEY_SHAPES = [/AIza[0-9A-Za-z_-]{20,}/g, /sk-ant-[0-9A-Za-z_-]{20,}/g];
 
-/** Replace every given secret, and anything shaped like a Google API key, with ***. */
+/** Replace every given secret, and anything shaped like a Google or Anthropic key, with ***. */
 export function redact(text: string, secrets: (string | undefined)[]): string {
   let out = text;
   for (const s of secrets) {
     // Skip empty and very short values: replacing "a" everywhere would mangle the text.
     if (s && s.length >= 8) out = out.split(s).join("***");
   }
-  return out.replace(GOOGLE_KEY_SHAPE, "***");
+  for (const shape of KEY_SHAPES) out = out.replace(shape, "***");
+  return out;
 }
 
 /**

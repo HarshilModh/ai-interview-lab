@@ -21,6 +21,7 @@ is complete as of group 4; the browser's chat panel arrives in group 7.
    [ AIProvider ]  select.ts -> AIProvider.ts
           |
           +--> providers/gemini.ts   real Gemini, using the API key from credentials.ts
+          +--> providers/claude.ts   real Claude (Anthropic API key, through @ai-sdk/anthropic)
           +--> providers/fake.ts     scripted answers, used only by tests
           |
    the model may answer with text, or ask for a tool:
@@ -39,16 +40,17 @@ is complete as of group 4; the browser's chat panel arrives in group 7.
 | `AIProvider.ts` | The small interface every provider fulfils: "are you usable?" and "give me the model for this tier". |
 | `credentials.ts` | Finds the Gemini API key (environment first, then a private file in the home folder); saves and removes the saved key. |
 | `providers/gemini.ts` | The real provider. Passes the key to the Gemini SDK explicitly. |
+| `providers/claude.ts` | The second real provider. Passes the key to the Anthropic adapter explicitly and sends effort and thinking options with every step. |
 | `providers/fake.ts` | A scripted pretend model so tests never call a real one. |
-| `select.ts` | Decides which provider answers right now. Re-checked on every request. |
+| `select.ts` | The provider registry: every provider, and the default for a new attempt. An attempt records every usable provider at its start and each prompt names the one that answers. Re-checked on every request. |
 | `tools.ts` | The three read-only tools and the gatekeeper (`guard`) that keeps them inside the workspace. |
 | `attemptSettings.ts` | The assistant settings fixed when an attempt starts, the one-turn-at-a-time lock, and what the browser may see (messages left, tokens used). |
 | `prompt.ts` | The two system prompts (with version strings) and how each turn's messages are put together. |
 | `turn.ts` | One full turn: checks, the `prompt` event, streaming, limits, the `reply` event. |
 | `codeBlocks.ts` | Finds the fenced code blocks in a reply and matches pasted text against them. |
-| `providerErrors.ts` | Sorts provider failures into six kinds with our own messages, and masks the key in console logs. |
+| `providerErrors.ts` | Sorts provider failures into seven kinds with our own messages, and masks the key in console logs. |
 | `conversation.ts` | Rebuilds the chat from the session log (for reloads and restarts). |
-| `keySettings.ts` | The settings screen's server side: show status, save or remove the key. Never returns it. |
+| `keySettings.ts` | The settings screen's server side: each provider's status, save or remove each provider's key. Never returns a key. |
 
 ## The routes
 
@@ -60,8 +62,8 @@ is complete as of group 4; the browser's chat panel arrives in group 7.
 | `POST /api/attempts/:id/assistant/turns/current/stop` | While a reply streams: end it now, keeping what was produced. |
 | `GET /api/attempts/:id/assistant/conversation` | The conversation so far. |
 | `POST /api/attempts/:id/events` with `type: "paste"` and `text` | Not an assistant route, but it uses `codeBlocks.ts`: the pasted text (up to 50,000 characters) is matched against earlier replies' blocks and the paste event logs `match` (reply event number, block, exact or partial, or null) or `tooLargeToMatch`. The text is never stored. |
-| `GET /api/assistant/settings` | Usable? Where is the key from? Defaults. |
-| `PUT` / `DELETE /api/assistant/settings/gemini-key` | Save or remove the key (refused when it comes from the environment). |
+| `GET /api/assistant/settings` | Each provider: usable? where is its key from? models. The default provider and defaults. |
+| `PUT` / `DELETE /api/assistant/settings/gemini-key` and `/claude-key` | Save or remove that provider's key (refused when it comes from the environment). |
 
 ## How a turn can end
 

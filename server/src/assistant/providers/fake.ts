@@ -1,6 +1,6 @@
 import { MockLanguageModelV4 } from "ai/test";
 import type { Tier } from "../../config.js";
-import type { AIProvider, ProviderStatus } from "../AIProvider.js";
+import type { AIProvider, ProviderId, ProviderOptions, ProviderStatus } from "../AIProvider.js";
 
 // Two TypeScript types borrowed from the SDK's own mock model, so this file doesn't need
 // another package just for type names. You can read them as:
@@ -46,6 +46,8 @@ export type FakeStep =
       /** Tool calls made after the text; the step then ends with finish reason `tool-calls`. */
       toolCalls?: { name: string; input: Record<string, unknown> }[];
       usage?: FakeUsage;
+      /** End the step as a provider's safety stop would: finish reason `content-filter`. */
+      declined?: true;
       /** Wait before each part, in milliseconds. */
       delayMs?: number;
     }
@@ -65,9 +67,12 @@ export type FakeStep =
 
 // What a test can pass to fakeProvider(). Everything is optional.
 export interface FakeOptions {
+  /** The id it registers under: "fake" by default, or "gemini"/"claude" to stand in for one. */
+  id?: ProviderId;
   script?: FakeStep[]; // the steps to replay, in order
   status?: ProviderStatus; // pretend to be unusable, to test the "no assistant" paths
   models?: Record<Tier, string>; // names for the strong and weak "models"
+  providerOptions?: ProviderOptions; // returned from model(), like Claude's effort; tests check each step receives them
 }
 
 // The fake is a normal AIProvider plus three extras that only tests need.
@@ -146,7 +151,12 @@ function partsFor(step: FakeStep, n: number): LanguageModelV4StreamPart[] {
   parts.push({
     type: "finish",
     usage: usagePart(step.usage ?? DEFAULT_USAGE),
-    finishReason: calls.length ? { unified: "tool-calls", raw: "TOOL_CALLS" } : { unified: "stop", raw: "STOP" },
+    finishReason:
+      "declined" in step && step.declined
+        ? { unified: "content-filter", raw: "REFUSAL" }
+        : calls.length
+          ? { unified: "tool-calls", raw: "TOOL_CALLS" }
+          : { unified: "stop", raw: "STOP" },
   });
   return parts;
 }
@@ -209,10 +219,14 @@ export function fakeProvider(opts: FakeOptions = {}): FakeProvider {
 
   // The finished provider: the normal AIProvider methods, plus the test-only extras.
   return {
-    id: "fake",
+    id: opts.id ?? "fake",
     status: () => status,
     // A recorded model name (from an attempt) is reported as given; the script is the same either way.
-    model: (tier: Tier, modelId?: string) => ({ modelId: modelId ?? models[tier], model: mocks[tier] }),
+    model: (tier: Tier, modelId?: string) => ({
+      modelId: modelId ?? models[tier],
+      model: mocks[tier],
+      ...(opts.providerOptions ? { providerOptions: opts.providerOptions } : {}),
+    }),
     calls,
     remaining: () => script.length,
     push: (...steps) => void script.push(...steps),

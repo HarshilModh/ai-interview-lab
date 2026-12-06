@@ -1,7 +1,7 @@
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import type { AssistantConfig, Tier } from "../../config.js";
 import { ProviderUnavailableError, type AIProvider } from "../AIProvider.js";
-import type { GeminiKey } from "../credentials.js";
+import type { ProviderKey } from "../credentials.js";
 
 // The message shown to the candidate when there is no key. Exported so tests can check
 // that it tells them both ways to fix it (settings screen, or .env).
@@ -22,7 +22,7 @@ export const NO_GEMINI_KEY =
  * the environment by itself; and no built-in Gemini tools (web search, code
  * execution) are switched on, so the only tools a turn has are the ones we pass.
  */
-export function geminiProvider(cfg: AssistantConfig, key: GeminiKey | undefined): AIProvider {
+export function geminiProvider(cfg: AssistantConfig, key: ProviderKey | undefined): AIProvider {
   return {
     id: "gemini",
     // Usable exactly when a key exists. Only the key's *source* is reported, never the key.
@@ -36,7 +36,7 @@ export function geminiProvider(cfg: AssistantConfig, key: GeminiKey | undefined)
       const google = createGoogleGenerativeAI({ apiKey: key.key });
       // The model name: the one the attempt recorded at its start if given, otherwise the one
       // configured (.env) for the tier. Strong and weak tiers map to two models.
-      const modelId = recordedModelId ?? cfg.models[tier];
+      const modelId = recordedModelId ?? cfg.providers.gemini.models[tier];
       // We pass no tools or "grounding" options here; the turn loop supplies only our three tools.
       return { modelId, model: google.languageModel(modelId) };
     },

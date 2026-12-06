@@ -181,3 +181,147 @@ describe("signals", () => {
     expect(sig(events)).toEqual(sig([...events]));
   });
 });
+
+// ---- assistant signals (assistant-scoring-rules, tasks 1.1 and 1.2)
+const prompt = (min: number, text: string, extra: Record<string, unknown> = {}) =>
+  ev(min, "prompt", { text, context: "full-repo", openFile: "src/a.ts", selection: false, testOutput: false, ...extra });
+const reply = (min: number, promptSeq: number, charged = true, blocks: unknown[] = [{ index: 0, lang: "ts", text: "x" }]) =>
+  ev(min, "reply", { promptSeq, text: "ok", blocks, charged });
+/** A prompt with its charged reply, as one exchange. */
+const ask = (min: number, text: string, extra: Record<string, unknown> = {}) => {
+  const p = prompt(min, text, extra);
+  return [p, reply(min + 0.5, p.seq)];
+};
+const paste = (min: number, replySeq: number | null, extra: Record<string, unknown> = {}) =>
+  ev(min, "paste", { path: "src/a.ts", source: "browser", chars: 20, lines: 2, match: replySeq === null ? null : { replySeq, block: 0, kind: "exact" }, ...extra });
+
+describe("prompt signals", () => {
+  const classify = (text: string, extra: Record<string, unknown> = {}) => {
+    reset();
+    const s = sig([start(), ...ask(1, text, extra)]);
+    expect(s.prompts).toHaveLength(1);
+    return s.prompts[0];
+  };
+
+  it.each([
+    ["Why does src/routes/watchlist.ts return the wrong item?", "file"],
+    ["Look at pom.xml please", "file"],
+    ["Why does ta fail?", "test"],
+    ["What does `removeItem` do?", "identifier"],
+    ["Where is userId set?", "identifier"],
+    ["Where is user_id set?", "identifier"],
+    ["Explain what parse( does here", "identifier"],
+    ["Is req.params a string?", "identifier"],
+    ["Why do I get a 500 here?", "error"],
+    ["Why does GET /api/watchlist/3 fail?", "error"],
+    ["I see a TypeError when it runs", "error"],
+    ["What is wrong with this?", null],
+  ])("classes %j as %s", (text, reason) => {
+    expect(classify(text).specific).toBe(reason);
+  });
+
+  it("finds a test name seen in a run", () => {
+    reset();
+    const runEv = ev(1, "test-run", { status: "scored", score: { passed: 0, total: 1, regressions: [] }, tests: [{ name: "returns 404 for a missing item", status: "failed" }] });
+    const s = sig([start(), runEv, ...ask(2, "Why does Returns 404 For A Missing Item fail?")]);
+    expect(s.prompts[0].specific).toBe("test");
+  });
+
+  it("counts an attached selection or test output as specific", () => {
+    expect(classify("what is wrong here", { selection: true }).specific).toBe("attachment");
+    expect(classify("what is wrong here", { testOutput: true }).specific).toBe("attachment");
+  });
+
+  it("does not count the open file alone", () => {
+    expect(classify("what is wrong here", { openFile: "src/a.ts" }).specific).toBeNull();
+  });
+
+  it.each(["fix all the bugs", "Please solve everything", "resolve the issues", "fix it", "Make the tests pass!", "make it work"])(
+    "classes %j as broad",
+    (text) => {
+      const p = classify(text);
+      expect([p.specific, p.broad]).toEqual([null, true]);
+    },
+  );
+
+  it("never classes a specific prompt as broad", () => {
+    const p = classify("fix all the bugs in `cart.ts`");
+    expect(p.specific).not.toBeNull();
+    expect(p.broad).toBe(false);
+  });
+
+  it("counts only prompts whose reply was charged, and never steers", () => {
+    reset();
+    const refused = prompt(1, "fix all the bugs"); // no reply at all
+    const failed = prompt(2, "fix all the bugs");
+    const events = [
+      start(), refused, failed, reply(2.5, failed.seq, false),
+      ...ask(3, "Why does src/a.ts fail?"),
+      ev(3.2, "steer", { text: "fix everything", delivered: true, charged: true }),
+    ];
+    const s = sig(events);
+    expect(s.prompts.map((p) => p.specific)).toEqual(["file"]);
+    expect([s.specificPrompts, s.broadPrompts]).toEqual([1, 0]);
+    expect(s.messagesUsed).toBe(2); // the reply and the charged steer
+  });
+
+  it("carries the message budget for the evidence", () => {
+    reset();
+    expect(sig([start()], noDiff, { ...record, messageBudget: 20 }).messageBudget).toBe(20);
+    expect(sig([start()], noDiff, { ...record, messageBudget: null }).messageBudget).toBeNull();
+    expect(sig([start()]).messageBudget).toBeUndefined();
+  });
+});
+
+describe("paste signals", () => {
+  const rep = (min: number) => {
+    const p = prompt(min, "how?");
+    return [p, reply(min + 0.5, p.seq)] as const;
+  };
+
+  it("checks a paste followed by a test run", () => {
+    reset();
+    const [p, r] = rep(1);
+    const s = sig([start(), p, r, paste(3.5, r.seq), run(5, ["ta"])]);
+    expect(s.aiPastes).toEqual([{ seq: s.aiPastes[0].seq, replySeq: r.seq, checked: true, minutesFromReply: 2 }]);
+    expect(s.checkedPastes).toBe(1);
+    expect(s.medianMinutesReplyToPaste).toBe(2);
+  });
+
+  it("does not check a paste with no run after it", () => {
+    reset();
+    const [p, r] = rep(1);
+    const s = sig([start(), run(1.2, []), p, r, paste(3, r.seq), ev(9, "finish")]);
+    expect(s.aiPastes.map((x) => x.checked)).toEqual([false]);
+  });
+
+  it("checks only the last of two pastes followed by one run", () => {
+    reset();
+    const [p, r] = rep(1);
+    const s = sig([start(), p, r, paste(2, r.seq), paste(3, r.seq), run(4, ["ta"])]);
+    expect(s.aiPastes.map((x) => x.checked)).toEqual([false, true]);
+  });
+
+  it("counts a terminal test command as a check", () => {
+    reset();
+    const [p, r] = rep(1);
+    const s = sig([start(), p, r, paste(2, r.seq), ev(3, "terminal-cmd", { command: "npm test", exitStatus: 1, durationMs: 50 })]);
+    expect(s.checkedPastes).toBe(1);
+  });
+
+  it("does not count the run after Finish", () => {
+    reset();
+    const [p, r] = rep(1);
+    const s = sig([start(), p, r, paste(2, r.seq), ev(5, "finish"), run(6, ["ta"])]);
+    expect(s.checkedPastes).toBe(0);
+    expect(s.aiPastes).toHaveLength(1);
+  });
+
+  it("ignores unmatched and too-large pastes", () => {
+    reset();
+    const s = sig([start(), paste(2, null), paste(3, null, { match: undefined, tooLargeToMatch: true }), run(4, [])]);
+    expect(s.aiPastes).toEqual([]);
+    expect(s.pastes).toBe(2);
+    expect(s.medianMinutesReplyToPaste).toBeNull();
+  });
+});

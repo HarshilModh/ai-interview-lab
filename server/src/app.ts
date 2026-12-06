@@ -253,12 +253,15 @@ export function createApp(deps: Deps) {
   app.get("/api/assistant/settings", wrap(async (_req, res) => {
     res.json(settingsView(deps.assistant));
   }));
-  app.put("/api/assistant/settings/gemini-key", wrap(async (req, res) => {
-    res.json(saveKey(deps.assistant, req.body));
-  }));
-  app.delete("/api/assistant/settings/gemini-key", wrap(async (_req, res) => {
-    res.json(removeKey(deps.assistant));
-  }));
+  // One pair of routes per provider; each changes only that provider's key.
+  for (const provider of ["gemini", "claude"] as const) {
+    app.put(`/api/assistant/settings/${provider}-key`, wrap(async (req, res) => {
+      res.json(saveKey(deps.assistant, provider, req.body));
+    }));
+    app.delete(`/api/assistant/settings/${provider}-key`, wrap(async (_req, res) => {
+      res.json(removeKey(deps.assistant, provider));
+    }));
+  }
 
   app.use("/api", (_req, res) => {
     res.status(404).json({ error: "not found" });

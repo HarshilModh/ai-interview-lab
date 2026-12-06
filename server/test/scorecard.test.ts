@@ -9,6 +9,8 @@ const base: Signals = {
   saves: 10, savesBetweenRuns: 2, regressionsIntroduced: 0, regressionsAtEnd: 0,
   changedLines: 12, minimalFixLines: 12, unrelatedFiles: [], protectedTouched: [],
   fixedByMark: [2, 4, 6], marksMinutes: [20, 40, 60], longestStallMinutes: 3,
+  prompts: [], specificPrompts: 0, broadPrompts: 0, messagesUsed: 0, messageBudget: undefined,
+  aiPastes: [], checkedPastes: 0, medianMinutesReplyToPaste: null,
   pastes: 0, pastedChars: 0, terminalCommands: 0,
 };
 const area = (s: Partial<Signals>, key: string) => buildAreas({ ...base, ...s }).find((a) => a.key === key)!;
@@ -81,6 +83,97 @@ describe("time management", () => {
   it("scales the counts with the number of bugs", () => {
     expect(area({ bugCount: 3, fixedByMark: [1, 2, 3] }, "time").score).toBe(4);
     expect(area({ bugCount: 3, fixedByMark: [0, 1, 3] }, "time").score).toBe(2);
+  });
+});
+
+// ---- rules version 2: the assistant areas (assistant-scoring-rules, tasks 2.1 and 2.2)
+const promptsOf = (specific: number, broad: number, plain = 0): Partial<Signals> => {
+  const list = [
+    ...Array.from({ length: specific }, () => ({ specific: "file" as const, broad: false })),
+    ...Array.from({ length: broad }, () => ({ specific: null, broad: true })),
+    ...Array.from({ length: plain }, () => ({ specific: null, broad: false })),
+  ].map((p, i) => ({ seq: i + 1, ...p }));
+  return { prompts: list, specificPrompts: specific, broadPrompts: broad, messagesUsed: list.length, messageBudget: 20 };
+};
+const pastesOf = (checked: number, unchecked: number): Partial<Signals> => {
+  const list = [...Array(checked).fill(true), ...Array(unchecked).fill(false)].map((c, i) => ({ seq: i + 1, replySeq: 0, checked: c, minutesFromReply: 1 }));
+  return { aiPastes: list, checkedPastes: checked, medianMinutesReplyToPaste: list.length ? 1 : null };
+};
+const aArea = (s: Partial<Signals>, key: string) => buildAreas({ ...base, ...s }, true).find((a) => a.key === key)!;
+
+describe("prompt quality (rules version 2)", () => {
+  it.each([
+    [3, 0, 1, 4], // 3 of 4 specific, none broad
+    [3, 1, 0, 3], // 3 of 4 specific, 1 broad
+    [2, 0, 2, 3], // exactly a half
+    [2, 2, 0, 2], // a half, but 2 broad
+    [1, 0, 3, 2], // exactly a quarter
+    [1, 0, 4, 1], // below a quarter
+    [0, 3, 0, 1],
+    [5, 0, 0, 4],
+  ])("%i specific, %i broad, %i other scores %i", (sp, b, plain, score) => {
+    expect(aArea(promptsOf(sp, b, plain), "prompts").score).toBe(score);
+  });
+  it("shows the counts and the budget", () => {
+    expect(aArea(promptsOf(1, 1, 0), "prompts")).toMatchObject({
+      rule: "3: at least 1/2 specific and at most 1 broad",
+      evidence: "1 of 2 prompts specific, 1 broad; 2 of 20 messages used.",
+    });
+    expect(aArea({ ...promptsOf(1, 0), messageBudget: null }, "prompts").evidence).toBe("1 of 1 prompt specific, 0 broad; 1 message used (no limit).");
+  });
+  it("is not scored when no prompt was sent", () => {
+    expect(aArea({}, "prompts")).toMatchObject({ score: null, reason: "no prompt was sent to the assistant" });
+  });
+});
+
+describe("checking the AI (rules version 2)", () => {
+  it.each([
+    [2, 0, 4], [2, 1, 3], [1, 1, 2], [1, 2, 2], [1, 3, 1], [0, 2, 1],
+  ])("%i checked, %i unchecked scores %i", (c, u, score) => {
+    expect(aArea(pastesOf(c, u), "checking").score).toBe(score);
+  });
+  it("shows the counts and the time from reply to paste", () => {
+    expect(aArea(pastesOf(1, 2), "checking")).toMatchObject({
+      rule: "2: at least 1/3 checked",
+      evidence: "1 of 3 pastes of assistant code checked; median 1 min from reply to paste.",
+    });
+  });
+  it("is not scored when prompts were sent but no assistant code was pasted", () => {
+    expect(aArea(promptsOf(2, 0), "prompts").score).toBe(4);
+    expect(aArea(promptsOf(2, 0), "checking")).toMatchObject({ score: null, reason: "no assistant code was pasted" });
+  });
+});
+
+describe("the assistant areas in the band and the suggestions", () => {
+  const strong = { ...promptsOf(1, 0), ...pastesOf(1, 0) };
+  it("lets a low Checking the AI move the band", () => {
+    // Discipline at 2 and four areas at 4. With both assistant areas at 4 the average is
+    // 22/7 = 3.1 (on track); with both at 1 it is 20/7 = 2.9, below the 3 on track needs.
+    const good = buildScorecard({ ...base, savesBetweenRuns: 5, ...strong }, null, true);
+    const careless = buildScorecard({ ...base, savesBetweenRuns: 5, ...promptsOf(0, 3), ...pastesOf(0, 3) }, null, true);
+    expect(good.band).toBe("on track");
+    expect(careless.band).toBe("borderline");
+    expect(careless.rulesVersion).toBe(2);
+  });
+  it("suggests checking pasted code, citing the count", () => {
+    const card = buildScorecard({ ...base, ...promptsOf(1, 0), ...pastesOf(1, 2) }, null, true);
+    expect(card.suggestions).toEqual([
+      { area: "checking", text: "Run the tests after using the assistant's code. 2 of 3 pastes were never tested before the next change; the assistant can be wrong." },
+    ]);
+  });
+  it("suggests concrete prompts, citing the count", () => {
+    const card = buildScorecard({ ...base, ...promptsOf(1, 0, 3), ...pastesOf(1, 0) }, null, true);
+    expect(card.suggestions.map((x) => x.area)).toEqual(["prompts"]);
+    expect(card.suggestions[0].text).toMatch(/^Point the assistant at something concrete: 1 of 4 prompts named/);
+  });
+  it("gives no suggestion for an area scoring 4, and orders ties as reproduce, discipline, checking, breakdown, prompts", () => {
+    expect(buildScorecard({ ...base, ...strong }, null, true).suggestions).toEqual([]);
+    const tied = buildScorecard({ ...base, ...promptsOf(1, 0, 1), ...pastesOf(2, 1), maxFixedInOneRun: 2, savesBetweenRuns: 3 }, null, true);
+    expect(tied.suggestions.map((x) => x.area)).toEqual(["discipline", "checking", "breakdown"]);
+  });
+  it("is the same every time", () => {
+    const s = { ...base, ...promptsOf(1, 1, 1), ...pastesOf(1, 1) };
+    expect(buildScorecard(s, null, true)).toEqual(buildScorecard(s, null, true));
   });
 });
 

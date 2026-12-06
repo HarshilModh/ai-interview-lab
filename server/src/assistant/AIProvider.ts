@@ -1,16 +1,17 @@
-import type { LanguageModel } from "ai";
+import type { LanguageModel, streamText } from "ai";
 import type { AssistantConfig, Tier } from "../config.js";
 import type { KeySource } from "./credentials.js";
 
 /**
  * THE SEAM BETWEEN OUR CODE AND ANY AI COMPANY.
  *
- * The rest of the server never talks to Gemini (or Claude, later) directly. It asks
+ * The rest of the server never talks to Gemini or Claude directly. It asks
  * for an `AIProvider` and gets back "a model I can stream text from". Swapping
  * providers, or using the scripted fake in tests, then changes nothing else.
  *
- *   turn loop (group 4)  ->  AIProvider  ->  providers/gemini.ts  ->  Gemini API
- *                                        ->  providers/fake.ts    ->  a script (tests)
+ *   turn loop  ->  AIProvider  ->  providers/gemini.ts  ->  Gemini API
+ *                              ->  providers/claude.ts  ->  Claude API (Anthropic)
+ *                              ->  providers/fake.ts    ->  a script (tests)
  *
  * Everything else the assistant does (the three tools, the limits, the log events)
  * lives in our code and is identical whichever provider is behind this interface.
@@ -18,14 +19,20 @@ import type { KeySource } from "./credentials.js";
 
 // Names the providers we have. "fake" is for tests only. Stored on the attempt so a
 // report can say which provider answered.
-export type ProviderId = "gemini" | "fake";
+export type ProviderId = "gemini" | "claude" | "fake";
+
+/**
+ * Settings only one provider understands (for Claude: how hard to think), passed to
+ * `streamText` unchanged. Keyed by the provider's name, e.g. `{ anthropic: {...} }`.
+ */
+export type ProviderOptions = NonNullable<Parameters<typeof streamText>[0]["providerOptions"]>;
 
 // The answer to "can I use this provider right now, and if not, why?".
 export interface ProviderStatus {
   usable: boolean;
   /** Why the provider cannot be used, written for the candidate. Set when `usable` is false. */
   reason?: string;
-  /** Where the Gemini key came from. Never the key itself. */
+  /** Where the key came from. Never the key itself. */
   keySource?: KeySource;
 }
 
@@ -39,25 +46,37 @@ export interface AIProvider {
   status(): ProviderStatus;
   /**
    * The model for a tier. Throws when the provider is not usable.
-   * Returns two things: `model` (the object the AI SDK streams from) and `modelId`
-   * (its name as text, e.g. "gemini-3.8-flash"), which is written on every reply so a
-   * report can say exactly which model answered.
+   * Returns `model` (the object the AI SDK streams from), `modelId` (its name as text,
+   * e.g. "gemini-4-hydrogen"), which is written on every reply so a report can say
+   * exactly which model answered, and optionally `providerOptions`, which the turn loop
+   * passes to `streamText` unchanged on every step.
    *
    * `modelId` overrides the configured name. A running attempt passes the model it
    * recorded at its start, so editing .env mid-attempt never switches its model.
    */
-  model(tier: Tier, modelId?: string): { modelId: string; model: LanguageModel };
+  model(tier: Tier, modelId?: string): { modelId: string; model: LanguageModel; providerOptions?: ProviderOptions };
 }
 
 /**
- * What the server asks for on each request, so a saved key takes effect without a restart.
- * Note they are functions: "give me the provider/configuration right now", not values
- * fixed at startup. Tests pass in a fake one through `Deps.assistant`.
+ * The provider registry the server asks on each request, so a saved key takes effect
+ * without a restart. Note they are all functions: "tell me right now", not values fixed
+ * at startup. Built by select.ts; tests pass in fakes through `Deps.assistant`.
  */
 export interface AssistantService {
-  provider(): AIProvider;
+  /** Every known provider, usable or not, in a fixed order (Gemini, then Claude). */
+  providers(): AIProvider[];
+  /** One provider by id, usable or not; undefined if the server doesn't know it. */
+  provider(id: ProviderId): AIProvider | undefined;
+  /** The provider for a new attempt: the configured default if usable, else the first usable; undefined if none is. */
+  defaultProvider(): AIProvider | undefined;
   /** The current settings from .env (budget, token cap, tier, models, credentials file). */
   config(): AssistantConfig;
+}
+
+/** Why no provider can be used: each provider's own reason, in the registry's order. */
+export function noProviderReason(service: AssistantService): string {
+  const reasons = service.providers().map((p) => p.status().reason).filter((r): r is string => !!r);
+  return reasons.join(" ") || "the assistant is not available";
 }
 
 // Thrown by `model()` when there is no key. Its own class, so later code can tell

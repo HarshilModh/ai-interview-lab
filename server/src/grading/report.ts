@@ -113,7 +113,12 @@ function assistantSection(settings: AssistantSettings | undefined, events: LabEv
 export function buildReport(input: ReportInput): Report {
   const { record, facts, events } = input;
   const signals = computeSignals(
-    { bugIds: record.bugIds, bugTests: record.bugTests, createdAt: record.createdAt },
+    {
+      bugIds: record.bugIds,
+      bugTests: record.bugTests,
+      createdAt: record.createdAt,
+      messageBudget: record.assistant?.enabled ? record.assistant.messageBudget : undefined,
+    },
     events, facts, input.diff,
   );
   const assistant = assistantSection(record.assistant, events);

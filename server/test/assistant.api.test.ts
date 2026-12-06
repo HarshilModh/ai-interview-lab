@@ -92,6 +92,7 @@ describe("assistant settings at start (4.1)", () => {
       models: { strong: "fake-strong", weak: "fake-weak" }, contextWindow: 1_048_576,
       providers: { fake: { models: { strong: "fake-strong", weak: "fake-weak" }, contextWindow: 1_048_576 } },
       messageBudget: 15, messagesLeft: 15, tokenCap: 1000, tokensUsed: 0, capReached: false, turnInProgress: false,
+      style: "guide", tierLocked: false, mayBeWrong: false,
     });
     const rec = await s.store.get(r.json.id);
     expect(rec?.assistant).toEqual({
@@ -1387,10 +1388,10 @@ describe("reports saved under rules version 1", () => {
     const s = await serve(fakeAssistant({ script: [{ text: "hi" }] }));
     const id = (await s.start({ enabled: true })).json.id;
     await s.ask(id, { text: "What does `removeItem` do?" });
-    await s.api("DELETE", `/api/attempts/${id}`); // ends the attempt and writes a version 2 report
+    await s.api("DELETE", `/api/attempts/${id}`); // ends the attempt and writes a current report
     const file = path.join(s.root, id, "meta", "report.json");
     const v2 = JSON.parse(fs.readFileSync(file, "utf8"));
-    expect(v2.rulesVersion).toBe(2);
+    expect(v2.rulesVersion).toBe(3); // a current report, rewritten below as version 1 saved it
     expect(v2.areas.find((a: any) => a.key === "prompts").score).toBe(4);
     // Turn it into what version 1 saved: both areas not scored, a band from the other areas.
     const reason = "the rules for this area come in a later version, so the assistant's use is recorded but not scored";

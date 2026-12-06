@@ -33,32 +33,37 @@ Competitors exist (`docs/findings/market.md`): NeetCode's AI Coding Interviews b
 
 A template fixes the rules of a round. A challenge supplies the code. Any template can be combined with any challenge of the matching mode.
 
+Templates are JSON files in `templates/`, checked by a strict schema when the server starts (a bad file stops it, naming the file and field). `docs/templates.md` lists every field and rule.
+
 ```json
 {
   "id": "bugfix-limited-assistant",
+  "name": "Bug-fix, limited assistant",
+  "summary": "Fix the bugs with an assistant that sees only the open file and has a small budget.",
   "mode": "bugfix",
   "timeLimitMin": 60,
-  "bugCount": 6,
   "assistant": {
+    "enabled": true,
+    "locked": true,
     "context": "current-file",
     "messageBudget": 15,
     "modelTier": "weak",
-    "fallibleRate": 0.2,
-    "maxPlantedFlaws": 2
-  },
-  "explainStep": true
+    "style": "guide"
+  }
 }
 ```
+
+`bugCount` and `explainStep` are not template fields: the challenge sets the bug count, and every finished round has the explain step. A locked template's values are enforced by the server (the tier cannot be switched, and the round cannot start without a usable provider); free practice leaves them to the candidate.
 
 Templates shipped in phase 1:
 
 | Template | Mode | Time | Assistant |
 |---|---|---|---|
-| Bug-fix, open assistant | bugfix | 60 min, 6 bugs | Full repo, no budget, strong model |
-| Bug-fix, limited assistant | bugfix | 60 min, 6 bugs | Current file only, 15 messages, weak model |
-| Bug-fix, untrusted assistant | bugfix | 60 min, 6 bugs | Full repo, 20 messages, fallible |
-| Staged build | staged | 45 min, 4–5 stages | Full repo, 20 messages |
-| Free practice | either | No timer | Anything, user-set |
+| Bug-fix, open assistant | bugfix | 60 min | Full repo, no budget, strong model, guide |
+| Bug-fix, limited assistant | bugfix | 60 min | Current file only, 15 messages, weak model, guide |
+| Bug-fix, untrusted assistant | bugfix | 60 min | Full repo, 20 messages, strong model, proposes changes, fallible (rate 0.3, at most 3 flaws) |
+| Staged build | staged | 45 min | Full repo, 20 messages, strong model; unavailable until a staged challenge exists |
+| Free practice | any | No timer | Off by default; anything, user-set |
 
 ## 4. Architecture
 
@@ -200,10 +205,13 @@ The assistant guides and the candidate fixes. This is interview practice, not pa
 
 ### Fallible mode
 
-- The round setup screen states that the assistant may be wrong in this round. It never says when.
-- On a turn where the assistant proposes a code change, the server decides with a seeded random draw (rate and cap from the template) whether to plant a flaw.
-- On a planted turn, a directive is added asking for one subtle flaw of the seeded-bug kinds (off-by-one, wrong status code, reversed comparison) and a hidden trailer describing it. The server strips the trailer from the stream and logs it as a `planted-flaw` event in `meta/`.
-- The report classifies each planted flaw as *not applied*, *applied then caught* (a later edit reverts it), or *shipped*.
+- The round setup screen and the chat state whether the assistant may be wrong in this round. They never say when, and no response during the attempt holds the rate, the cap or the draw.
+- The fallible template uses the *proposes* style: in every reply of that round the assistant may show a proposed change as a short code block (the guide templates keep "never write the fix").
+- For each prompt (not steering messages) the server draws from the attempt's bug seed and the prompt's position: a prompt is drawn while fewer flaws than the cap were planted and the seeded number is below the rate. The same seed and prompt order always draw the same prompts and kinds.
+- On a drawn prompt, that turn's system prompt gets a directive: if the reply proposes a change, make one part of it subtly wrong (off-by-one, wrong status code, reversed comparison, missing await, missing check or wrong response shape), say nothing about it, and end with a trailer `[[[FLAW]]]{json}[[[/FLAW]]]` giving the kind, file, summary, wrong lines and correct lines. It works the same for every provider, with no tool call and no extra request.
+- A filter on the stream of a drawn turn holds back anything that could start the marker and swallows the trailer, so it never reaches the browser, the reply event's text and blocks, the conversation after a reload or the next turn's history. A trailer on an undrawn turn is shown as text and plants nothing.
+- A readable trailer becomes a `planted-flaw` event before the reply event. It is *trackable* only when its wrong lines are in a code block of the reply and in no file of the starting repository; an untrackable flaw is listed but never scored.
+- After the end, each trackable flaw is classified from the log, the stored snapshots and the final files: *not applied*, *applied then caught* (removed by the end) or *shipped* (still there), with whether it was pasted or typed and whether tests were run after it. The report says the server cannot check that a planted change was really wrong.
 
 ## 8. Challenge content
 
@@ -260,7 +268,7 @@ Each stage has its own task text and test file. The next stage unlocks when the 
 
 Every event has an ID and a timestamp and is appended to `meta/events.jsonl`:
 
-`attempt-start`, `file-open`, `file-save` (with snapshot hash), `paste` (with matched AI code block, if any), `prompt`, `reply`, `planted-flaw`, `test-run` (with per-test results), `run-cmd`, `terminal-cmd`, `stage-unlock`, `finish`, `explain-submit`, `abandon`, `report`, `attempt-end`.
+`attempt-start` (with the template, never its rate or cap), `file-open`, `file-save` (with snapshot hash), `paste` (with matched AI code block, if any), `prompt`, `reply` (with `flawRequested` in a fallible round), `planted-flaw`, `test-run` (with per-test results), `run-cmd`, `terminal-cmd`, `stage-unlock`, `finish` (with `trigger`: the candidate, or `time-up`), `explain-submit`, `abandon`, `report`, `attempt-end`.
 
 Terminal commands are captured with a shell prompt hook that writes each command to a pipe the server reads; the raw terminal transcript is also kept.
 
@@ -270,22 +278,22 @@ Finish freezes the attempt, removes its sandbox and terminals and runs the tests
 
 ### Scorecard
 
-Each area gets 1–4 from fixed thresholds over the signals. The same session always gets the same scores. Rules version 1 (milestone 3) scored five areas. Rules version 2 (milestone 4, `assistant-scoring-rules`) adds Prompt quality and Checking the AI. Areas that are not scored are shown with the reason and never affect the band.
+Each area gets 1–4 from fixed thresholds over the signals. The same session always gets the same scores. Rules version 1 (milestone 3) scored five areas. Rules version 2 (milestone 4, `assistant-scoring-rules`) adds Prompt quality and Checking the AI. Rules version 3 (milestone 6, `fallible-mode-templates`) adds planted flaws to Checking the AI; a round with no planted flaw scores exactly as in version 2. Areas that are not scored are shown with the reason and never affect the band.
 
 | Area | Signals | Rules (version 1, and version 2 for the assistant areas) | Status |
 |---|---|---|---|
 | Reproduce before fixing | Tests or app run before the first edit; time to first test run | 4: tests run before any change. 3: first run after 1 or 2 changed files. 2: after 3 or more. 1: no run before Finish. A terminal command that runs the tests or calls the service counts as a run | Scored |
 | Task breakdown | Bugs tackled one at a time; time per bug | By the most bugs newly fixed in one run: 1 gives 4, 2 gives 3, 3 gives 2, 4 or more (or nothing fixed) gives 1. The run at Finish counts | Scored |
 | Prompt quality | Prompts naming a file, symbol, test or error text; broad "fix everything" prompts; budget used | Over prompts with a charged reply (steers excluded). A prompt is *specific* when it names a file or path, a test, a code identifier, an error or HTTP detail, or attaches a selection or test output; *broad* when it is not specific and asks to fix everything. 4: at least 3/4 specific and none broad. 3: at least 1/2 specific and at most 1 broad. 2: at least 1/4 specific. 1: fewer. Messages used are shown, not scored. Not scored when no prompt was sent | Scored (version 2) |
-| Checking the AI | Time from reply to paste; test run after each paste; planted flaws caught or shipped; pasted code later reverted | Over pastes matched to a reply's code block before Finish. A paste is *checked* when a test run (or a test command in the terminal) follows it before the next such paste or Finish. 4: every paste checked. 3: at least 2/3. 2: at least 1/3. 1: fewer. Time from reply to paste is shown, not scored. Not scored when no assistant code was pasted. Planted flaws join in a later version (milestone 6) | Scored (version 2) |
+| Checking the AI | Time from reply to paste; test run after each paste; planted flaws caught or shipped; pasted code later reverted | Over pastes matched to a reply's code block before Finish. A paste is *checked* when a test run (or a test command in the terminal) follows it before the next such paste or Finish. 4: every paste checked. 3: at least 2/3. 2: at least 1/3. 1: fewer. Time from reply to paste is shown, not scored. Version 3: in a round with planted flaws, the score over pastes (if any) is capped by the trackable flaws that were applied: a flaw still in the final files caps it at 2 when tests were run after it, at 1 when none was; caught flaws never lower it; with no pastes the flaw outcomes alone give the score (4 when every applied flaw was caught). Evidence: "c of k pastes checked; flaws: P planted, A applied, C caught, S shipped". Not scored when no assistant code was pasted and no planted flaw was applied | Scored (version 3) |
 | Testing discipline | Saves between test runs; regressions introduced and whether they were fixed | Median saves between runs: at most 2 gives 4, at most 4 gives 3, at most 8 gives 2, more (or fewer than 2 runs) gives 1. Capped at 2 while a regression remains at the end | Scored |
 | Code quality | Diff size against the minimal fix; unrelated edits; protected files touched | Changed lines against the patches of the bugs fixed: at most 2 times gives 4, 4 times gives 3, 8 times gives 2, more gives 1. Minus 1 for files no bug touches, minus 1 for protected files changed (floor 1) | Scored |
-| Time management | Bugs fixed by the thirds of the time limit; longest stall | With n bugs and the challenge's time limit: 4 needs n/3 fixed by one third and 2n/3 by two thirds; 3 needs n/6 and n/2; 2 needs n/6 by two thirds; otherwise 1 (counts rounded up). Minus 1 for a stall longer than a quarter of the limit | Scored |
+| Time management | Bugs fixed by the thirds of the time limit; longest stall | Not scored when the round had no time limit (free practice). With n bugs and the round's time limit (the template's, else the challenge's): 4 needs n/3 fixed by one third and 2n/3 by two thirds; 3 needs n/6 and n/2; 2 needs n/6 by two thirds; otherwise 1 (counts rounded up). Minus 1 for a stall longer than a quarter of the limit | Scored |
 | Explanation | Explain-step answers compared with each bug's fix explanation (LLM-judged, the one exception to fixed rules) | Answers are stored and shown beside each fix | Waits for the judge (milestone 4 or 7) |
 
-Areas that need history the log lacks are also not scored: an attempt upgraded from the earlier layout has no early events (reproduce, breakdown, discipline and time are not scored), and a log with no test results cannot say which bugs were fixed (code quality is not scored and the tickets are shown as not known). The challenge declares `timeLimitMin`; it only places the time-management marks and there is no countdown until milestone 6.
+Areas that need history the log lacks are also not scored: an attempt upgraded from the earlier layout has no early events (reproduce, breakdown, discipline and time are not scored), and a log with no test results cannot say which bugs were fixed (code quality is not scored and the tickets are shown as not known). A timed template round shows a countdown in the top bar (amber in the last 5 minutes). At the deadline the server refuses writes, test runs, terminal input and prompts, stops a streaming reply with the end reason `time-up`, lets a test run in progress complete, then finishes the round itself (the final run, then the explain step); the report says time ran out. Timers are re-armed when the server starts, and any request for an attempt past its deadline also triggers the finish. Free practice and attempts started without a template are never finished automatically. For an attempt without a template, the challenge's `timeLimitMin` only places the time-management marks.
 
-The report also has an Assistant section: provider, model, context mode, messages used of the budget, and tokens used (counted again from the log each time, so the report is repeatable). Prompt quality and Checking the AI are scored from rules version 2 and count towards the band like any other scored area. Reports saved under version 1 are served as saved and never recomputed.
+The report also has an Assistant section: provider, model, context mode, messages used of the budget, and tokens used (counted again from the log each time, so the report is repeatable). Prompt quality and Checking the AI are scored from rules version 2 and count towards the band like any other scored area. Reports saved under versions 1 and 2 are served as saved and never recomputed. The report names the template and, after the end, whether its assistant could be wrong. A fallible round's report has a Planted flaws section: each flaw's minute, kind, what was wrong, outcome, whether it was pasted or typed and whether tests followed, plus the counts of prompts drawn, flaws planted, flaws that could not be tracked and drawn prompts with none recorded. A shipped flaw adds a suggestion that names its kind and says to compare the assistant's change with the ticket and run the tests before moving on.
 
 The report shows the score, the scorecard with the rule and measured values behind each score, a readiness band, which bugs were found and missed with where they were and their fixes, and up to three suggestions. It makes no hire or no-hire claim. Band: *on track* when at least two thirds of the bugs are fixed and the scored areas average 3 or more; *needs work* when at most one third are fixed or the average is below 2; otherwise *borderline*. Suggestions are the lowest scored areas (ties in a fixed order), each filled from a fixed template with the measured value; an area scoring 4 gives none. The report is saved as `meta/report.json` and `meta/report.md` and is a pure function of the stored events, final files and results.
 
@@ -299,8 +307,8 @@ A timeline built from the events and snapshots. Scrubbing shows the editor state
 
 ## 10. UI
 
-- **Round setup:** pick a challenge and a template; the screen states the rules, including whether the assistant may be wrong.
-- **Top bar:** challenge name, countdown, live score, messages left, sandbox status, **Run Tests**, **Run**, **Changes** (diff against the baseline), **Finish**.
+- **Round setup:** pick a challenge and a template; each template card states the rules in words, including whether the assistant may be wrong. A locked template shows its values without controls (and only a provider choice when more than one key is set); free practice keeps the assistant switch and choices; an unavailable template says why.
+- **Top bar:** challenge name, countdown for a timed round (amber in the last 5 minutes, "Time is up" at zero), live score, messages left, sandbox status, **Run Tests**, **Run**, **Changes** (diff against the baseline), **Finish**.
 - **Left:** file tree, with new-file support.
 - **Centre:** Monaco tabs. Ctrl/Cmd+S saves; unsaved tabs are marked.
 - **Bottom:** **Tests** (streamed output and per-test results) and **Terminal**.
@@ -373,14 +381,15 @@ Resolved on 2026-11-11 (`docs/findings/DECISIONS.md`):
 - Asking it to read a file in the home folder, a sibling folder, `../`, and through a symlink inside the workspace returns an error each time and no file content (canary files, as in `docs/findings/evidence/confinement-probe.py`).
 - In current-file mode it cannot describe another file.
 - At budget zero the chat is disabled.
-- In a fallible round with rate 1.0, the reply contains a flaw, the trailer is not visible in the chat, and a `planted-flaw` event is logged.
+- In a fallible round with rate 1.0, the reply contains a flaw, the trailer is not visible in the chat or after a reload, and a `planted-flaw` event is logged. Covered by tests with the scripted fake (`fallible.api.test.ts`) and by the fallible check in `scripts/assistant-live-check.mjs`, run with the user's own key (milestone 6).
 
 **Grading**
 - Generating the report twice for the same stored attempt gives identical signals, scores, band and suggestions (only `generatedAt` differs). Covered by tests in milestone 3.
 - Fix two bugs with a test run after each and finish: the report shows 4 for reproduce, breakdown and discipline, lists the two tickets as fixed and the rest as missed, and `report.md` exists. A careless session (no run before Finish, a large unrelated edit, a regression left) scores low and the suggestions cite those facts. Covered by tests and a browser check in milestone 3.
 - Before the end, no response names a bug's file, kind or fix. Covered by tests in milestone 3.
 - With an assistant, a prompt that names a file and one that says "fix everything", one pasted reply block tested and one not: the report shows Prompt quality 3 ("1 of 2 prompts specific, 1 broad") and Checking the AI 2 ("1 of 2 pastes … checked"), rules version 2, and a suggestion for the lower area. Covered by tests and a browser check in milestone 4 (`assistant-scoring-rules`).
-- A session that pastes a planted flaw and never runs tests scores 1 on "Checking the AI". Waits for fallible mode (milestone 6).
+- A session that pastes a planted flaw and never runs tests scores 1 on "Checking the AI"; one that applies it, runs the tests and removes it is not lowered; generating the report twice gives the same result. Covered by tests in milestone 6 (`flaws.test.ts`).
+- A timed round left running with the page closed finishes by itself at the deadline, and its report says time ran out. Covered by tests in milestone 6 (`templates.api.test.ts`, `finish.integration.test.ts`).
 - Clicking a feedback item opens the replay at the right event. Waits for the replay (milestone 7).
 
 **Import**

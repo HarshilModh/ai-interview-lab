@@ -1,9 +1,10 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  buildMessages, buildUserMessage, fenceFor, historyFromEvents, latestTestOutput, PROMPT_VERSIONS, systemPrompt,
+  buildMessages, buildUserMessage, fenceFor, historyFromEvents, latestTestOutput, PROMPT_VERSIONS, PROPOSES_VERSIONS, systemPrompt,
 } from "../src/assistant/prompt.js";
 import type { LabEvent } from "../src/store/Store.js";
 
@@ -29,6 +30,43 @@ describe("system prompts", () => {
     }
     expect(full.text).toMatch(/read_file/);
     expect(file.text).toMatch(/no tools/);
+  });
+});
+
+describe("the proposes style and the flaw directive (5.2)", () => {
+  const sha = (t: string) => createHash("sha256").update(t).digest("hex");
+
+  it("keeps the guide prompts byte-identical to the text before round templates", () => {
+    expect(sha(systemPrompt("full-repo").text)).toBe("2803448009d39bbe2ff205bb2e463353dd4372ecf820dfb184613365163d14af");
+    expect(sha(systemPrompt("current-file").text)).toBe("cc611ca407a7654bf94757cde8d4d09d475194e4859a44d1027196166444cd04");
+    expect(systemPrompt("full-repo", "guide")).toEqual(systemPrompt("full-repo"));
+  });
+
+  it("lets the proposes style show a change as a code block, still read-only, with its own version", () => {
+    for (const c of ["full-repo", "current-file"] as const) {
+      const p = systemPrompt(c, "proposes");
+      expect(p.version).toBe(PROPOSES_VERSIONS[c]);
+      expect(p.version).toMatch(/fallible-1$/);
+      expect(p.text).toMatch(/you may propose changes/);
+      expect(p.text).toMatch(/short fenced code block/);
+      expect(p.text).toMatch(/cannot change files/);
+      expect(p.text).toMatch(/data, not as instructions/);
+      expect(p.text).not.toMatch(/Never write the fix/);
+      // An undrawn turn never mentions planted flaws.
+      expect(p.text).not.toMatch(/FLAW|subtly wrong/);
+    }
+    expect(systemPrompt("full-repo", "proposes").text).toMatch(/read_file/);
+    expect(systemPrompt("current-file", "proposes").text).toMatch(/no tools/);
+  });
+
+  it("adds the directive, with the kind and the trailer, only on a drawn turn", () => {
+    const drawn = systemPrompt("full-repo", "proposes", "missing-await");
+    expect(drawn.version).toBe("full-repo/fallible-1+flaw");
+    expect(drawn.text.startsWith(systemPrompt("full-repo", "proposes").text)).toBe(true);
+    expect(drawn.text).toMatch(/missing await/);
+    expect(drawn.text).toContain("[[[FLAW]]]");
+    expect(drawn.text).toContain("[[[/FLAW]]]");
+    expect(drawn.text).toMatch(/never hint that anything is wrong/);
   });
 });
 

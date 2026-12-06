@@ -1,6 +1,7 @@
 import { ASSISTANT_LIMITS, type AssistantConfig, type Tier } from "../config.js";
 import { HttpError } from "../errors.js";
-import type { AssistantContext, AssistantSettings, AssistantUsage, AttemptRecord } from "../store/Store.js";
+import type { AssistantContext, AssistantSettings, AssistantStyle, AssistantUsage, AttemptRecord } from "../store/Store.js";
+import type { Template } from "../templates.js";
 import { noProviderReason, type AssistantService, type ProviderId } from "./AIProvider.js";
 
 /**
@@ -137,6 +138,75 @@ export function resolveAssistantSettings(service: AssistantService, req: Assista
 }
 
 /**
+ * The settings for an attempt started with a round template.
+ *
+ *   locked template:   its on/off, context, budget and tier apply. The request may name the
+ *                      provider; any other field it sends must equal the template's value,
+ *                      or it is a 400. With an assistant and no usable provider: 409, because
+ *                      starting without one would silently change the round.
+ *   unlocked template: its values are defaults; the request's own choices win.
+ *
+ * Then the template's style, the tier lock and (only for a rate above 0) the hidden fallible
+ * settings are added. Nothing is created here, so a refusal leaves nothing behind.
+ */
+export function resolveTemplateSettings(service: AssistantService, t: Template, body: unknown): AssistantSettings {
+  const a = t.assistant;
+  if (body !== undefined && body !== null && typeof body !== "object") throw new HttpError(400, "assistant must be an object");
+  const raw = (body ?? {}) as Record<string, unknown>;
+  let req: AssistantRequest;
+  if (a.locked) {
+    // Check the shape first (a 400 for a malformed field), then that nothing differs.
+    if (body !== undefined && body !== null) parseAssistantRequest({ enabled: a.enabled, ...raw });
+    const fixed: Record<string, unknown> = { enabled: a.enabled, context: a.context, tier: a.modelTier, messageBudget: a.messageBudget };
+    for (const [field, value] of Object.entries(fixed)) {
+      if (raw[field] !== undefined && value !== undefined && raw[field] !== value) {
+        throw new HttpError(400, `the template "${t.name}" fixes assistant.${field}; it cannot be changed`);
+      }
+    }
+    if (!a.enabled) return { enabled: false };
+    req = {
+      enabled: true,
+      context: a.context ?? "full-repo",
+      tier: a.modelTier,
+      messageBudget: a.messageBudget,
+      ...(typeof raw.provider === "string" && raw.provider ? { provider: raw.provider as ProviderId } : {}),
+    };
+    if (req.provider === undefined && !service.defaultProvider()) {
+      throw new HttpError(409, `this round needs an assistant, and none is available: ${noProviderReason(service)}`);
+    }
+  } else {
+    // Unlocked: the template's values fill what the request leaves out.
+    const merged = {
+      enabled: a.enabled,
+      ...(a.context !== undefined ? { context: a.context } : {}),
+      ...(a.modelTier !== undefined ? { tier: a.modelTier } : {}),
+      ...(a.messageBudget !== undefined ? { messageBudget: a.messageBudget } : {}),
+      ...raw,
+    };
+    req = parseAssistantRequest(merged);
+  }
+  const settings = resolveAssistantSettings(service, req);
+  if (!settings.enabled) return settings;
+  const style: AssistantStyle = a.style;
+  return {
+    ...settings,
+    style,
+    tierLocked: a.locked,
+    ...(a.fallibleRate > 0 ? { fallible: { rate: a.fallibleRate, maxPlanted: a.maxPlantedFlaws ?? 1 } } : {}),
+  };
+}
+
+/** The settings as the session log may hold them: without the hidden fallible settings. */
+export function loggableSettings(s: AssistantSettings): AssistantSettings {
+  if (!s.enabled || !s.fallible) return s;
+  const { fallible: _hidden, ...rest } = s;
+  return rest;
+}
+
+/** True when this attempt's assistant may plant flaws. The only thing the browser learns. */
+export const mayBeWrong = (rec: AttemptRecord) => !!(rec.assistant?.enabled && rec.assistant.fallible && rec.assistant.fallible.rate > 0);
+
+/**
  * The context window of the provider's models, copied from its configuration block.
  * The scripted fake (id "fake") has no block of its own and borrows Gemini's.
  */
@@ -222,6 +292,12 @@ export type AssistantView =
       tokensUsed: number;
       capReached: boolean;
       turnInProgress: boolean;
+      /** guide or proposes (from the round template). */
+      style: AssistantStyle;
+      /** The template fixes the tier: the menu is hidden and other tiers are refused. */
+      tierLocked: boolean;
+      /** The assistant may give a plausible but wrong answer. Never how often. */
+      mayBeWrong: boolean;
     };
 
 function recordedProviders(s: EnabledSettings): RecordedProviders {
@@ -254,5 +330,8 @@ export function assistantView(rec: AttemptRecord): AssistantView {
     tokensUsed: used,
     capReached: used >= s.tokenCap,
     turnInProgress: turnInProgress(rec.id),
+    style: s.style ?? "guide",
+    tierLocked: s.tierLocked === true,
+    mayBeWrong: mayBeWrong(rec),
   };
 }

@@ -9,7 +9,10 @@ import { createApp } from "../src/app.js";
 import type { Deps } from "../src/attempts.js";
 import { loadBug, loadChallenge } from "../src/challenges.js";
 import { parsePatch } from "../src/grading/facts.js";
-import { regenerateReport } from "../src/finish.js";
+import { finishForTimeUp, regenerateReport } from "../src/finish.js";
+import { clock } from "../src/clock.js";
+import { isRunning } from "../src/runner.js";
+import type { Template } from "../src/templates.js";
 import { FsStore } from "../src/store/FsStore.js";
 import { dockerReady, noAssistant, ORIGINAL_SIX, testSandbox } from "./helpers.js";
 
@@ -99,7 +102,7 @@ describe.skipIf(!dockerReady)("finish, explain and report (needs Docker)", () =>
     }, 180_000);
 
     it("counts a fix that was not scored, and freezes the attempt", () => {
-      expect(finishingView).toMatchObject({ status: "finishing", sandbox: "missing", score: { passed: 3, total: 6 }, finalRunPending: false });
+      expect(finishingView).toMatchObject({ status: "finishing", sandbox: "missing", score: { passed: 3, total: 6 }, finalRunPending: false, timeRanOut: false });
       expect(finishingView.fixedTickets).toEqual(["T2", "T3", "T5"]);
     });
 
@@ -398,4 +401,64 @@ describe.skipIf(!dockerReady)("finish, explain and report (needs Docker)", () =>
     for (const b of bugs) expect(r.text).not.toContain(b.fix);
     await api("DELETE", `/api/attempts/${a.id}`);
   }, 60_000);
+});
+
+describe.skipIf(!dockerReady)("finishing when time runs out (needs Docker)", () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "lab-timeup-")));
+  const sandbox = testSandbox();
+  const store = new FsStore(root);
+  const timed: Template = {
+    id: "timed", name: "Timed round", summary: "For tests.", mode: "bugfix", timeLimitMin: 60,
+    assistant: { enabled: false, locked: false, style: "guide", fallibleRate: 0 },
+  };
+  const deps: Deps = { sandbox, store, assistant: noAssistant(), testTimeoutMs: 20_000, bugDraw: { bugIds: ORIGINAL_SIX }, templates: [timed] };
+  let server: http.Server;
+  let base: string;
+  const realNow = clock.now;
+
+  beforeAll(async () => {
+    server = createApp(deps).listen(0, "127.0.0.1");
+    await new Promise((r) => server.once("listening", r));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+  afterAll(async () => {
+    clock.now = realNow;
+    server.close();
+    await sandbox.cleanupOrphans();
+  }, 60_000);
+
+  it("lets a running test run complete, then finishes with the final run and the explain step", async () => {
+    const t0 = Date.now();
+    clock.now = () => t0;
+    const a = (await (await fetch(`${base}/api/attempts`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ challengeId: CHALLENGE, templateId: "timed" }),
+    })).json()) as any;
+    // Fix one bug so there is something to explain.
+    const ws = path.join(root, a.id, "workspace");
+    execFileSync("git", ["apply", "-R", "--whitespace=nowarn", path.join(challenge.dir, "bugs", ORIGINAL_SIX[0], "patch.diff")], {
+      cwd: ws, env: { ...process.env, GIT_CEILING_DIRECTORIES: path.dirname(ws) },
+    });
+    // A test run starts, and the deadline passes while it runs.
+    const run = fetch(`${base}/api/attempts/${a.id}/test-runs`, { method: "POST" }).then((r) => r.text());
+    while (!isRunning(a.id)) await new Promise((r) => setTimeout(r, 20));
+    clock.now = () => t0 + 61 * 60_000;
+    await finishForTimeUp(deps, a.id);
+    expect(await run).toMatch(/event: result/);
+    const events = await store.readEvents(a.id);
+    const types = events.map((e) => e.type);
+    const finishAt = types.indexOf("finish");
+    // The candidate's run is recorded before the finish, the final run after it.
+    expect(types.slice(0, finishAt)).toContain("test-run");
+    expect(types.slice(finishAt)).toContain("test-run");
+    expect(events[finishAt].data.trigger).toBe("time-up");
+    const view = (await (await fetch(`${base}/api/attempts/${a.id}`)).json()) as any;
+    expect(view).toMatchObject({ status: "finishing", finalRunPending: false, secondsLeft: null, fixedTickets: ["T1"], timeRanOut: true });
+    // The explain step is not timed: explanations are still accepted.
+    const ended = await fetch(`${base}/api/attempts/${a.id}/explanations`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ skip: true }),
+    });
+    expect(ended.status).toBe(200);
+    const report = (await (await fetch(`${base}/api/attempts/${a.id}/report`)).json()) as any;
+    expect(report.notes.join(" ")).toMatch(/time ran out/);
+  }, 120_000);
 });

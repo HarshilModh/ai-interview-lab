@@ -780,3 +780,58 @@ body:has(.picker) { background: var(--glow), var(--bg); background-attachment: f
   background: transparent; box-shadow: none; animation: none;
 }
 .task:has(.task-chat) { width: var(--w-task, 384px); }
+
+/* ---- Round templates (fallible-mode-templates) ---- */
+
+/* The countdown in the top bar: mono numbers, warn in the last five minutes, fail at zero. */
+.countdown { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid var(--line); border-radius: var(--rounded-pill); font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink); background: var(--fill-1); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.countdown svg { color: var(--muted); }
+.countdown.warn { color: var(--warn); background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 40%, var(--line)); }
+.countdown.warn svg, .countdown.up svg { color: currentColor; }
+.countdown.up { color: var(--fail); background: var(--fail-soft); border-color: color-mix(in srgb, var(--fail) 40%, var(--line)); font-family: var(--font-text); }
+
+/* The round cards on the setup screen. */
+.round-pick { display: grid; gap: var(--space-2); }
+.tpl-list { display: grid; gap: var(--space-2); }
+.tpl-card { display: grid; gap: 0; }
+.tpl-choice { display: grid; gap: 4px; width: 100%; padding: 12px 14px; text-align: left; border-radius: var(--rounded-lg); background: var(--surface); }
+.tpl-choice[aria-checked="true"] { background: var(--accent-soft); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.tpl-choice:disabled { opacity: 1; cursor: not-allowed; background: var(--fill-1); }
+.tpl-card.unavailable .tpl-name, .tpl-card.unavailable .tpl-summary, .tpl-card.unavailable .tpl-rules { color: var(--muted); }
+.tpl-name { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-weight: 600; color: var(--ink); }
+.tpl-summary { color: var(--text-2); font-size: var(--text-xs); font-weight: 400; line-height: 1.45; }
+.tpl-rules { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 0; padding: 0; list-style: none; }
+.tpl-rules li { padding: 1px 8px; border: 1px solid var(--hairline); border-radius: var(--rounded-sm); font-size: var(--text-xs); font-weight: 400; color: var(--text-2); background: var(--fill-1); }
+.tpl-wrong { display: block; margin: 4px 0 0; font-size: var(--text-xs); font-weight: 400; line-height: 1.45; color: var(--muted); }
+.tpl-wrong.fallible { color: var(--warn); }
+.tpl-why { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; margin: 4px 2px 0; font-size: var(--text-xs); color: var(--text-2); }
+.tpl-fixed { flex-shrink: 0; padding: 2px 8px; border: 1px solid var(--line); border-radius: var(--rounded-pill); font-size: var(--text-xs); color: var(--muted); white-space: nowrap; }
+.tpl-locked { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); margin: 0; }
+.tpl-locked div { display: grid; gap: 2px; padding: 8px 10px; border: 1px solid var(--hairline); border-radius: var(--rounded-md); background: var(--fill-1); }
+.tpl-locked dt { font-size: var(--text-xs); color: var(--muted); }
+.tpl-locked dd { margin: 0; font-weight: 600; display: flex; flex-wrap: wrap; gap: 4px; align-items: baseline; }
+.tpl-locked dd code { font-size: 11px; font-weight: 500; color: var(--muted); }
+p.tpl-wrong { margin: 0; }
+
+/* The standing note in the chat: whether the assistant may be wrong in this round. */
+.chat-wrong { display: flex; align-items: flex-start; gap: 6px; margin: 0; padding: 6px var(--space-3); font-size: var(--text-xs); line-height: 1.45; color: var(--muted); border-bottom: 1px solid var(--line-soft); }
+.chat-wrong svg { flex-shrink: 0; margin-top: 2px; }
+.chat-wrong.fallible { color: var(--warn); background: var(--warn-soft); }
+
+/* The report's planted-flaw section. */
+.flaw-count { font-family: var(--font-mono); }
+.flaw-list { display: grid; gap: var(--space-2); margin: var(--space-3) 0 0; padding: 0; list-style: none; }
+.flaw { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid var(--hairline); border-radius: var(--rounded-lg); background: var(--surface); }
+.flaw-head { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.flaw-min { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--muted); }
+.flaw-kind { font-weight: 600; }
+.flaw-outcome { margin-left: auto; padding: 1px 8px; border-radius: var(--rounded-pill); font-size: var(--text-xs); background: var(--fill-2); color: var(--text-2); }
+.flaw-outcome.shipped { background: var(--fail-soft); color: var(--fail); }
+.flaw-outcome.caught { background: var(--pass-soft); color: var(--pass); }
+.flaw-summary { margin: 0; line-height: 1.5; }
+.flaw-how { margin: 0; font-size: var(--text-xs); }
+.flaw-diff { display: grid; gap: 2px; }
+.flaw-diff pre { margin: 0; padding: 6px 10px; border-radius: var(--rounded-sm); font-family: var(--font-mono); font-size: var(--text-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
+.flaw-diff pre.del { background: var(--fail-soft); color: var(--ink); }
+.flaw-diff pre.add { background: var(--pass-soft); color: var(--ink); }
+.report .tpl-wrong { margin: var(--space-2) 0 0; }

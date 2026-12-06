@@ -8,6 +8,7 @@ import { LOCAL_HOSTS } from "./app.js";
 import { logEvent, metaDir, requireAttempt, specFor, type Deps } from "./attempts.js";
 import { config } from "./config.js";
 import { HttpError } from "./errors.js";
+import { pastDeadline } from "./clock.js";
 import { decodeCommand, MarkerParser } from "./markers.js";
 
 const ROUTE = /^\/api\/attempts\/([a-z0-9]{6,40})\/terminal(?:\?(.*))?$/;
@@ -83,9 +84,12 @@ export function attachTerminals(server: http.Server, deps: Deps): Terminals {
 
   async function open(ws: WebSocket, attemptId: string, cols: number, rows: number): Promise<void> {
     let spec;
+    let deadline: string | undefined;
     try {
       const { rec, challenge } = await requireAttempt(deps.store, attemptId);
       if (rec.status !== "active") return reject(ws, "This attempt has ended, so its terminal is closed.");
+      if (pastDeadline(rec.deadline)) return reject(ws, "Time is up for this round, so its terminal is closed.");
+      deadline = rec.deadline;
       if ((sessions.get(attemptId)?.size ?? 0) >= config.maxTerminalsPerAttempt) {
         return reject(ws, `At most ${config.maxTerminalsPerAttempt} terminals can be open for one attempt.`);
       }
@@ -192,7 +196,14 @@ export function attachTerminals(server: http.Server, deps: Deps): Terminals {
       } catch {
         return;
       }
-      if (msg?.type === "input" && typeof msg.data === "string" && msg.data.length <= 64 * 1024) proc.write(msg.data);
+      if (msg?.type === "input" && typeof msg.data === "string" && msg.data.length <= 64 * 1024) {
+        // Time ran out: no more input, even in the moment before the finish closes the terminal.
+        if (pastDeadline(deadline)) {
+          if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: "error", message: "Time is up for this round." }));
+          return;
+        }
+        proc.write(msg.data);
+      }
       else if (msg?.type === "resize") {
         try { proc.resize(clamp(msg.cols, 2, 500, 80), clamp(msg.rows, 2, 300, 24)); } catch { /* shell already gone */ }
       }

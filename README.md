@@ -30,6 +30,16 @@ npm run dev
 
 Then open http://127.0.0.1:5173/app for the app; http://127.0.0.1:5173 is the landing page (the static files in `site/`). Both start dark; the button in the top bar switches to light. The API server listens on 127.0.0.1:4310 only (override with `API_PORT`).
 
+## Round templates
+
+The setup screen offers five round formats, each a JSON file in `templates/` (see `docs/templates.md`):
+
+- **Bug-fix, open assistant**, **limited assistant** and **untrusted assistant**: 60 minutes, with the assistant's settings fixed by the round. These need a provider key. In the untrusted round the assistant may propose code, and some of its answers are subtly wrong on purpose; the report shows which ones and what you did with them.
+- **Staged build**: shown as unavailable until a staged challenge exists.
+- **Free practice**: no timer; the assistant is optional and every setting is yours.
+
+A timed round shows a countdown in the top bar. When it reaches zero the server stops the round and finishes it (a final test run, then the explain step), even with the page closed.
+
 ## The AI assistant (optional)
 
 The assistant answers questions about the repository and guides you with explanations and hints. It does not write the fixes: finding and writing them is the practice. It can read, search and list files in your attempt's workspace and cannot change anything. It is off until you give it a key.
@@ -40,7 +50,7 @@ The assistant answers questions about the repository and guides you with explana
 2. Give the app the key in one of two ways:
    - In the app: open the assistant card on the challenge picker (or the settings icon in an attempt) and choose "Assistant settings", then paste the key in that provider's section and Save. Keys are stored in `~/.config/rehearse/credentials.json`, outside the repository, readable only by you. Remove one from the same screen; the other provider's key is not touched.
    - In `.env`: copy `.env.example` to `.env` and set `GEMINI_API_KEY=` or `ANTHROPIC_API_KEY=`. A key set this way takes precedence for its provider and cannot be changed from the screen. Restart `npm run dev` after editing `.env`.
-3. Switch "AI assistant" on when you start an attempt and choose the starting provider (when both have a key; the default is `ASSISTANT_PROVIDER`), what it can see (full repository or current file only), the model (strong or weak) and the message budget (10, 20, 40 or no limit). With both keys saved you can switch provider, and model, for each prompt from the chat; the conversation carries over.
+3. Pick a round. In free practice, switch "AI assistant" on and choose the starting provider (when both have a key; the default is `ASSISTANT_PROVIDER`), what it can see (full repository or current file only), the model (strong or weak) and the message budget (10, 20, 40 or no limit); the other rounds fix these for you. With both keys saved you can switch provider, and model, for each prompt from the chat; the conversation carries over.
 
 During the attempt the chat shows what it can see, a model menu (you can switch model for the next prompt; the report lists which model gave each reply), the tokens used against the attempt's cap, and how full the model's context window was on the last reply.
 

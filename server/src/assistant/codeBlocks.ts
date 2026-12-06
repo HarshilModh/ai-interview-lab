@@ -94,7 +94,7 @@ export interface PasteMatch {
 }
 
 // True when `needle` appears as consecutive entries somewhere in `hay`.
-function containsRun(hay: string[], needle: string[]): boolean {
+export function containsRun(hay: string[], needle: string[]): boolean {
   if (needle.length === 0 || needle.length > hay.length) return false;
   for (let start = 0; start + needle.length <= hay.length; start++) {
     let ok = true;
@@ -132,4 +132,9 @@ export function matchPaste(pasted: string, replies: ReplyBlocks[]): PasteMatch |
     }
   }
   return partial;
+}
+
+/** True when `needle`'s lines appear, in order and together, in `hay` (both normalised). */
+export function containsLines(hay: string, needle: string): boolean {
+  return containsRun(normalizeLines(hay), normalizeLines(needle));
 }

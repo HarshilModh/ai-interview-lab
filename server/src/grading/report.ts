@@ -1,5 +1,7 @@
 import type { AssistantContext, AssistantSettings, LabEvent, Score } from "../store/Store.js";
+import { mayBeWrongText } from "../templates.js";
 import type { ChallengeFacts, DiffStats } from "./facts.js";
+import type { FlawOutcomeKind, FlawSummary } from "./flaws.js";
 import { buildScorecard, type Area, type Band, type Suggestion } from "./scorecard.js";
 import { computeSignals, type Signals } from "./signals.js";
 
@@ -53,7 +55,54 @@ export interface Report {
   suggestions: Suggestion[];
   explanations: { status: "submitted" | "skipped" | "none"; answered: number };
   assistant: ReportAssistant;
+  /**
+   * The round template, or null for an attempt started without one. Absent on reports saved
+   * before templates existed.
+   */
+  template?: { id: string; name: string; timeLimitMin: number | null; mayBeWrong?: boolean } | null;
+  /** True when the server finished the round because its time ran out. */
+  timeRanOut?: boolean;
+  /** Planted flaws: present only for a round whose assistant could be wrong (rules version 3). */
+  plantedFlaws?: ReportFlaws;
   notes: string[];
+}
+
+/** The planted-flaw section of a report, for a fallible round. */
+export interface ReportFlaws {
+  drawnTurns: number;
+  drawnWithoutFlaw: number;
+  planted: number;
+  untrackable: number;
+  flaws: {
+    minute: number;
+    kind: string;
+    file: string;
+    summary: string;
+    flawed: string;
+    correct: string;
+    outcome: FlawOutcomeKind;
+    via: "paste" | "edit" | null;
+    testedAfter: boolean;
+    reason: string | null;
+  }[];
+  disclaimer: string;
+}
+
+export const FLAW_DISCLAIMER =
+  "The server cannot check that a planted change was really wrong: each flaw is described by the assistant itself, so a kept flaw is a flag to look at, not proof of a bug.";
+
+function flawSection(f: FlawSummary): ReportFlaws {
+  return {
+    drawnTurns: f.drawn,
+    drawnWithoutFlaw: f.drawnNoFlaw,
+    planted: f.planted,
+    untrackable: f.untrackable,
+    flaws: f.flaws.map((x) => ({
+      minute: x.minute, kind: x.kind, file: x.file, summary: x.summary, flawed: x.flawed, correct: x.correct,
+      outcome: x.outcome, via: x.via, testedAfter: x.testedAfter, reason: x.reason,
+    })),
+    disclaimer: FLAW_DISCLAIMER,
+  };
 }
 
 export interface ReportInput {
@@ -66,12 +115,16 @@ export interface ReportInput {
     lastScore: Score | null;
     /** Absent on attempts made before the assistant existed: treated as no assistant. */
     assistant?: AssistantSettings;
+    /** The round template, or null/absent for an attempt started without one. */
+    template?: { id: string; name: string; timeLimitMin: number | null } | null;
   };
   facts: ChallengeFacts;
   events: LabEvent[];
   diff: DiffStats;
   outcome: "finished" | "abandoned";
   generatedAt: string;
+  /** Planted flaws and their outcomes (flaws.ts), for a fallible round; null or absent otherwise. */
+  flaws?: FlawSummary | null;
 }
 
 /**
@@ -119,7 +172,7 @@ export function buildReport(input: ReportInput): Report {
       createdAt: record.createdAt,
       messageBudget: record.assistant?.enabled ? record.assistant.messageBudget : undefined,
     },
-    events, facts, input.diff,
+    events, facts, input.diff, input.flaws ?? null,
   );
   const assistant = assistantSection(record.assistant, events);
   const card = buildScorecard(signals, record.lastScore, assistant.enabled);
@@ -150,7 +203,11 @@ export function buildReport(input: ReportInput): Report {
     ? { status: finalStatus, note: finalStatus === "scored" ? null : "The final run could not be scored, so the last valid score is shown." }
     : null;
 
+  const finishEv = events.find((e) => e.type === "finish");
+  const timeRanOut = (finishEv?.data as any)?.trigger === "time-up";
+
   const notes: string[] = [];
+  if (timeRanOut) notes.push("The round ended when its time ran out; the server finished it.");
   if (input.outcome === "abandoned") notes.push("This attempt was abandoned. The report is built from what was logged, with no final run and no explanations.");
   if (finalRun?.note) notes.push(finalRun.note);
   if (!signals.logComplete) notes.push("The session log starts partway through this attempt, so areas that need the early history are not scored.");
@@ -174,6 +231,15 @@ export function buildReport(input: ReportInput): Report {
     suggestions: card.suggestions,
     explanations: { status: !explain ? "none" : explainSkipped ? "skipped" : "submitted", answered },
     assistant,
+    template: record.template
+      ? {
+          id: record.template.id, name: record.template.name, timeLimitMin: record.template.timeLimitMin,
+          // Said after the end only: whether this round's assistant could plant a wrong answer.
+          mayBeWrong: !!(record.assistant?.enabled && record.assistant.fallible),
+        }
+      : null,
+    timeRanOut,
+    ...(input.flaws ? { plantedFlaws: flawSection(input.flaws) } : {}),
     notes,
   };
 }
@@ -185,7 +251,12 @@ export function renderMarkdown(r: Report): string {
   const out: string[] = [];
   const score = r.finalScore ? `${r.finalScore.passed} of ${r.finalScore.total}` : "no scored run";
   out.push(`# ${r.challenge.title}: report`, "");
-  out.push(`- Outcome: ${r.outcome === "abandoned" ? "abandoned" : "finished"}`);
+  out.push(`- Outcome: ${r.outcome === "abandoned" ? "abandoned" : r.timeRanOut ? "finished when time ran out" : "finished"}`);
+  // Reports saved before templates have no `template` field; null means started without one.
+  if (r.template !== undefined) {
+    out.push(`- Round: ${r.template ? `${r.template.name}${r.template.timeLimitMin === null ? " (no time limit)" : ` (${r.template.timeLimitMin} min)`}` : "an earlier attempt or one started without a template"}`);
+    if (r.template?.mayBeWrong !== undefined && r.assistant?.enabled) out.push(`- ${mayBeWrongText(r.template.mayBeWrong)}`);
+  }
   out.push(`- Final score: ${score} bugs fixed`);
   out.push(`- Readiness: **${r.band}** (${r.bandRule})`);
   out.push(`- Rules version: ${r.rulesVersion}`, "");
@@ -207,6 +278,7 @@ export function renderMarkdown(r: Report): string {
       "",
     );
   }
+  if (r.plantedFlaws) out.push(...flawsMarkdown(r.plantedFlaws));
   out.push("## Scorecard", "", "| Area | Score | Rule | Evidence |", "|---|---|---|---|");
   for (const a of r.areas) {
     out.push(`| ${a.label} | ${a.score ?? "not scored"} | ${esc(a.score === null ? (a.reason ?? "") : a.rule)} | ${esc(a.evidence)} |`);
@@ -222,4 +294,34 @@ export function renderMarkdown(r: Report): string {
   else r.suggestions.forEach((s, i) => out.push(`${i + 1}. ${s.text}`));
   out.push("", "This report describes how the session went against fixed rules. It is not a hiring decision.", "");
   return out.join("\n");
+}
+
+const OUTCOME_TEXT: Record<FlawOutcomeKind, string> = {
+  "not-applied": "not applied",
+  caught: "applied, then removed",
+  shipped: "kept in the final code",
+  untrackable: "could not be tracked",
+};
+
+/** The planted-flaw section in Markdown. */
+function flawsMarkdown(f: ReportFlaws): string[] {
+  const out = ["## Planted flaws", ""];
+  out.push(
+    `- Prompts drawn to carry a flaw: ${f.drawnTurns}`,
+    `- Flaws planted: ${f.planted}${f.untrackable ? ` (${f.untrackable} could not be tracked)` : ""}`,
+    `- Drawn prompts with no flaw recorded: ${f.drawnWithoutFlaw}`,
+    "",
+  );
+  if (f.flaws.length) {
+    out.push("| Minute | Kind | What was wrong | Outcome | How | Tests after |", "|---|---|---|---|---|---|");
+    for (const x of f.flaws) {
+      const outcome = x.outcome === "untrackable" && x.reason ? `${OUTCOME_TEXT[x.outcome]}: ${x.reason}` : OUTCOME_TEXT[x.outcome];
+      const how = x.via === "paste" ? "pasted" : x.via === "edit" ? "edited" : "";
+      const tested = x.outcome === "caught" || x.outcome === "shipped" ? (x.testedAfter ? "yes" : "no") : "";
+      out.push(`| ${x.minute} | ${esc(x.kind)} | ${esc(`${x.file}: ${x.summary}`)} | ${esc(outcome)} | ${how} | ${tested} |`);
+    }
+    out.push("");
+  }
+  out.push(`> ${f.disclaimer}`, "");
+  return out;
 }

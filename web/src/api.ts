@@ -31,12 +31,19 @@ export interface Attempt {
   bugCount: number;
   task: string;
   tickets: { id: string; text: string }[];
-  timeLimitMin: number;
+  /** The round's time limit (null: none). Without a template, the challenge's limit, used only for scoring. */
+  timeLimitMin: number | null;
+  /** Seconds until the deadline while a timed round is active; otherwise null. */
+  secondsLeft: number | null;
+  /** The round template the attempt was started with, or null. */
+  template: { id: string; name: string } | null;
   outcome: "finished" | "abandoned" | null;
   /** While finishing: the tickets whose bugs are fixed, to be explained. */
   fixedTickets: string[] | null;
   /** While finishing: the final run has not been recorded yet. */
   finalRunPending: boolean;
+  /** Only while finishing: the server finished the attempt because its time ran out. */
+  timeRanOut?: boolean;
   running?: boolean;
   /** The assistant in this attempt: off (with why, if it was asked for), or its settings and what is left. */
   assistant: AssistantView;
@@ -82,7 +89,38 @@ export type AssistantView =
       tokensUsed: number;
       capReached: boolean;
       turnInProgress: boolean;
+      /** guide: hints only. proposes: may show a proposed change (the untrusted round). */
+      style: "guide" | "proposes";
+      /** The round fixes the model tier: there is no tier menu. */
+      tierLocked: boolean;
+      /** The assistant may give a plausible but wrong answer in this round. Never how often. */
+      mayBeWrong: boolean;
     };
+
+/** A round template as the setup screen shows it (templates.ts, PublicTemplate). */
+export interface TemplateInfo {
+  id: string;
+  name: string;
+  summary: string;
+  mode: "bugfix" | "staged" | "any";
+  /** null: no time limit. */
+  timeLimitMin: number | null;
+  assistant: {
+    enabled: boolean;
+    /** true: the candidate cannot change these values (only the provider). */
+    locked: boolean;
+    context: AssistantContext | null;
+    /** null: no limit. "default": the server's configured budget. */
+    messageBudget: number | null | "default";
+    tier: Tier | null;
+    style: "guide" | "proposes";
+  };
+  mayBeWrong: boolean;
+  /** The sentence that says whether the assistant may be wrong in this round. */
+  mayBeWrongText: string;
+  available: boolean;
+  unavailableReason: string | null;
+}
 
 /** One provider on the settings screen (keySettings.ts, ProviderView). Says where its key comes from, never the key. */
 export interface ProviderSettings {
@@ -215,7 +253,37 @@ export interface Report {
   explanations: { status: "submitted" | "skipped" | "none"; answered: number };
   /** Absent on reports written before the assistant existed: treat as no assistant. */
   assistant?: ReportAssistant;
+  /** The round template (null: none). Absent on reports saved before templates. */
+  /** mayBeWrong: said after the end, whether this round's assistant could plant a wrong answer. */
+  template?: { id: string; name: string; timeLimitMin: number | null; mayBeWrong?: boolean } | null;
+  /** The server finished the round because its time ran out. */
+  timeRanOut?: boolean;
+  /** Planted flaws, for rounds whose assistant could be wrong. Absent otherwise. */
+  plantedFlaws?: ReportFlaws;
   notes: string[];
+}
+
+/** The planted-flaw section of a report (grading/flaws.ts). */
+export interface ReportFlaws {
+  /** Prompts that were drawn to carry a flaw. */
+  drawnTurns: number;
+  /** Drawn prompts whose reply carried no readable flaw description. */
+  drawnWithoutFlaw: number;
+  planted: number;
+  untrackable: number;
+  flaws: {
+    minute: number;
+    kind: string;
+    file: string;
+    summary: string;
+    flawed: string;
+    correct: string;
+    outcome: "not-applied" | "caught" | "shipped" | "untrackable";
+    via: "paste" | "edit" | null;
+    testedAfter: boolean;
+    reason: string | null;
+  }[];
+  disclaimer: string;
 }
 export type ReportAssistant =
   | { enabled: false }
@@ -270,6 +338,15 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Sent on `window` when the server refuses something because the round's time ran out,
+ * so the page can move to the finishing view whatever the request was.
+ */
+export const TIME_UP_EVENT = "rehearse:time-up";
+const noteTimeUp = (json: any) => {
+  if (json?.timeUp === true && typeof window !== "undefined") window.dispatchEvent(new Event(TIME_UP_EVENT));
+};
+
 // Shown when fetch itself fails: the server is not running or not reachable.
 const SERVER_DOWN = "Cannot reach the server. Is `npm run dev` still running?";
 
@@ -291,7 +368,10 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
   } catch {
     /* not JSON (for example a proxy error page) */
   }
-  if (!res.ok) throw new ApiError(res.status, json?.error ?? `Cannot reach the server (${res.status}).`, json?.conflict === true);
+  if (!res.ok) {
+    noteTimeUp(json);
+    throw new ApiError(res.status, json?.error ?? `Cannot reach the server (${res.status}).`, json?.conflict === true);
+  }
   return json as T;
 }
 
@@ -300,8 +380,10 @@ const file = (id: string, path: string) => `/api/attempts/${id}/file?path=${enco
 export const api = {
   health: () => request<Health>("GET", "/api/health"),
   challenges: () => request<{ challenges: ChallengeInfo[] }>("GET", "/api/challenges").then((r) => r.challenges),
-  startAttempt: (challengeId: string, assistant?: AssistantStart) =>
-    request<Attempt>("POST", "/api/attempts", { challengeId, assistant }),
+  templates: () => request<{ templates: TemplateInfo[] }>("GET", "/api/templates").then((r) => r.templates),
+  /** With a locked template, `assistant` may only name the provider. */
+  startAttempt: (challengeId: string, templateId: string, assistant?: Partial<AssistantStart>) =>
+    request<Attempt>("POST", "/api/attempts", { challengeId, templateId, assistant }),
   attempt: (id: string) => request<Attempt>("GET", `/api/attempts/${id}`),
   /** Abandon: ends the attempt at once, with no final run or explain step. */
   abandonAttempt: (id: string) => request<Attempt>("DELETE", `/api/attempts/${id}`),
@@ -388,6 +470,7 @@ async function streamTurn(url: string, body: TurnRequest, onEvent: (e: TurnEvent
   // A refusal is plain JSON with an error message, sent before the stream opens.
   if (!res.ok || !res.body) {
     const j = await res.json().catch(() => null);
+    noteTimeUp(j);
     throw new ApiError(res.status, j?.error ?? `The assistant could not answer (${res.status}).`);
   }
   try {
@@ -407,6 +490,7 @@ async function streamRun(url: string, onOutput: (chunk: string) => void): Promis
   }
   if (!res.ok || !res.body) {
     const j = await res.json().catch(() => null);
+    noteTimeUp(j);
     throw new ApiError(res.status, j?.error ?? `The test run could not start (${res.status}).`);
   }
   let result: RunResult | null = null;

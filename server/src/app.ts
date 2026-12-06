@@ -1,7 +1,10 @@
 import express, { type NextFunction, type Request, type Response } from "express";
 import {
-  logEvent, requireActive, requireAttempt, startAttempt, viewAttempt, workspaceDir, type Deps,
+  logEvent, requireActive, requireAttempt, startAttempt, templatesOf, viewAttempt, workspaceDir, type Deps,
 } from "./attempts.js";
+import { noProviderReason } from "./assistant/AIProvider.js";
+import { pastDeadline, TIME_UP } from "./clock.js";
+import { sortTemplates, toPublicTemplate } from "./templates.js";
 import { assistantView } from "./assistant/attemptSettings.js";
 import { matchPaste, type CodeBlock } from "./assistant/codeBlocks.js";
 import { conversationFromEvents } from "./assistant/conversation.js";
@@ -10,7 +13,7 @@ import { runTurn, steerTurn, stopTurn } from "./assistant/turn.js";
 import { listChallenges, toPublic } from "./challenges.js";
 import { ASSISTANT_LIMITS } from "./config.js";
 import { HttpError } from "./errors.js";
-import { abandonAttempt, finishAttempt, reportFor, resumeFinalRun, submitExplanations } from "./finish.js";
+import { abandonAttempt, armDeadline, finishAttempt, finishForTimeUp, reportFor, resumeFinalRun, submitExplanations } from "./finish.js";
 import { getHealth } from "./health.js";
 import { isRunning, runTests, type RunEvent } from "./runner.js";
 import { readTree, readWorkspaceFile, resolveInside, writeWorkspaceFile } from "./workspace.js";
@@ -88,18 +91,49 @@ export function createApp(deps: Deps) {
     res.json(await getHealth(deps.sandbox));
   }));
 
+  /**
+   * Load an attempt for a request. The backstop for time running out: an active attempt
+   * past its deadline starts being finished now (once; see finishForTimeUp), in case its
+   * timer was missed. Writes are refused by requireActive in the same moment.
+   */
+  const attemptFor = async (id: string) => {
+    const found = await requireAttempt(deps.store, id);
+    if (found.rec.status === "active" && pastDeadline(found.rec.deadline)) void finishForTimeUp(deps, found.rec.id);
+    return found;
+  };
+
   app.get("/api/challenges", wrap(async (_req, res) => {
     res.json({ challenges: listChallenges().map(toPublic) });
   }));
 
+  // The round templates, as the setup screen shows them: the rules and whether the assistant
+  // may be wrong, never the fallible rate or the cap. A template that cannot be started now
+  // says why.
+  app.get("/api/templates", wrap(async (_req, res) => {
+    const modes = new Set(listChallenges().map((c) => c.mode as string));
+    const usable = !!deps.assistant.defaultProvider();
+    res.json({
+      templates: sortTemplates(templatesOf(deps)).map((t) => {
+        let reason: string | null = null;
+        if (t.mode !== "any" && !modes.has(t.mode)) {
+          reason = t.mode === "staged" ? "This round needs a staged challenge, which is not built yet." : `No ${t.mode} challenge is installed.`;
+        } else if (t.assistant.enabled && t.assistant.locked && !usable) {
+          reason = `This round needs an assistant. ${noProviderReason(deps.assistant)}`;
+        }
+        return { ...toPublicTemplate(t), available: reason === null, unavailableReason: reason };
+      }),
+    });
+  }));
+
   app.post("/api/attempts", wrap(async (req, res) => {
-    const rec = await startAttempt(deps, req.body?.challengeId, req.body?.assistant);
+    const rec = await startAttempt(deps, req.body?.challengeId, req.body?.assistant, req.body?.templateId);
+    armDeadline(deps, rec);
     const { challenge } = await requireAttempt(deps.store, rec.id);
     res.status(201).json(await viewAttempt(deps, rec, challenge));
   }));
 
   app.get("/api/attempts/:id", wrap(async (req, res) => {
-    const { rec, challenge } = await requireAttempt(deps.store, req.params.id);
+    const { rec, challenge } = await attemptFor(req.params.id);
     // A final run interrupted by a restart is completed here, in the background.
     if (rec.status === "finishing") resumeFinalRun(deps, rec, challenge, await deps.store.readEvents(rec.id));
     res.json({ ...(await viewAttempt(deps, rec, challenge)), running: isRunning(rec.id) });
@@ -107,41 +141,43 @@ export function createApp(deps: Deps) {
 
   // Abandon: end without a final run or explanations.
   app.delete("/api/attempts/:id", wrap(async (req, res) => {
-    const { rec, challenge } = await requireAttempt(deps.store, req.params.id);
+    const { rec, challenge } = await attemptFor(req.params.id);
     const ended = await abandonAttempt(deps, rec, challenge);
     res.json(await viewAttempt(deps, ended, challenge));
   }));
 
   // Finish: server-sent events for the final run, like test-runs.
   app.post("/api/attempts/:id/finish", wrap(async (req, res) => {
-    const { rec, challenge } = await requireAttempt(deps.store, req.params.id);
+    const { rec, challenge } = await attemptFor(req.params.id);
+    // Past the deadline the server is finishing it already (started by attemptFor).
+    if (rec.status === "active" && pastDeadline(rec.deadline)) throw new HttpError(409, TIME_UP, { timeUp: true });
     await streamRun(res, "the final test run failed unexpectedly", (emit) => finishAttempt(deps, rec, challenge, emit));
   }));
 
   app.post("/api/attempts/:id/explanations", wrap(async (req, res) => {
-    const { rec, challenge } = await requireAttempt(deps.store, req.params.id);
+    const { rec, challenge } = await attemptFor(req.params.id);
     const ended = await submitExplanations(deps, rec, challenge, req.body);
     res.json(await viewAttempt(deps, ended, challenge));
   }));
 
   app.get("/api/attempts/:id/report", wrap(async (req, res) => {
-    const { rec, challenge } = await requireAttempt(deps.store, req.params.id);
+    const { rec, challenge } = await attemptFor(req.params.id);
     res.json(await reportFor(deps, rec, challenge));
   }));
 
   app.get("/api/attempts/:id/tree", wrap(async (req, res) => {
-    const { rec } = await requireAttempt(deps.store, req.params.id);
+    const { rec } = await attemptFor(req.params.id);
     res.json({ tree: readTree(workspaceDir(deps.store, rec.id)) });
   }));
 
   app.get("/api/attempts/:id/file", wrap(async (req, res) => {
-    const { rec } = await requireAttempt(deps.store, req.params.id);
+    const { rec } = await attemptFor(req.params.id);
     const p = req.query.path;
     res.json({ path: p, ...readWorkspaceFile(workspaceDir(deps.store, rec.id), p) });
   }));
 
   app.put("/api/attempts/:id/file", wrap(async (req, res) => {
-    const { rec } = await requireAttempt(deps.store, req.params.id);
+    const { rec } = await attemptFor(req.params.id);
     requireActive(rec);
     const content = req.body?.content;
     const baseVersion = req.body?.baseVersion;
@@ -167,7 +203,7 @@ export function createApp(deps: Deps) {
   // Events the browser reports. Only these two types are accepted from it;
   // everything else in the log is written by the server itself.
   app.post("/api/attempts/:id/events", wrap(async (req, res) => {
-    const { rec } = await requireAttempt(deps.store, req.params.id);
+    const { rec } = await attemptFor(req.params.id);
     requireActive(rec);
     const type = req.body?.type;
     if (type !== "file-open" && type !== "paste") throw new HttpError(400, "this event type cannot be reported");
@@ -200,7 +236,7 @@ export function createApp(deps: Deps) {
 
   // Server-sent events: `output` chunks while the tests run, then one `result`.
   app.post("/api/attempts/:id/test-runs", wrap(async (req, res) => {
-    const { rec, challenge } = await requireAttempt(deps.store, req.params.id);
+    const { rec, challenge } = await attemptFor(req.params.id);
     requireActive(rec);
     if (isRunning(rec.id)) throw new HttpError(409, "a test run is already in progress");
     await streamRun(res, "the test run failed unexpectedly", (emit) => runTests(deps, rec, challenge, emit));
@@ -211,7 +247,7 @@ export function createApp(deps: Deps) {
   // One turn: the candidate's prompt in, the reply out as server-sent events
   // (`start`, `text`, `tool`, `steer`, then `done` or `error`). Checks fail as plain JSON.
   app.post("/api/attempts/:id/assistant/turns", wrap(async (req, res) => {
-    const { rec } = await requireAttempt(deps.store, req.params.id);
+    const { rec } = await attemptFor(req.params.id);
     const { send, opened } = sseWriter(res);
     // Fires if the browser goes away before the reply is finished, which stops the model.
     const gone = new AbortController();
@@ -234,18 +270,18 @@ export function createApp(deps: Deps) {
   // While a reply streams: add a steering message to it (its outcome arrives on the
   // turn's own stream as a `steer` event), or stop it. 202: accepted, not yet done.
   app.post("/api/attempts/:id/assistant/turns/current/steer", wrap(async (req, res) => {
-    const { rec } = await requireAttempt(deps.store, req.params.id);
+    const { rec } = await attemptFor(req.params.id);
     res.status(202).json(steerTurn(rec, req.body));
   }));
   app.post("/api/attempts/:id/assistant/turns/current/stop", wrap(async (req, res) => {
-    const { rec } = await requireAttempt(deps.store, req.params.id);
+    const { rec } = await attemptFor(req.params.id);
     stopTurn(rec);
     res.status(202).json({ stopping: true });
   }));
 
   // The conversation so far, rebuilt from the session log (after a reload or a restart).
   app.get("/api/attempts/:id/assistant/conversation", wrap(async (req, res) => {
-    const { rec } = await requireAttempt(deps.store, req.params.id);
+    const { rec } = await attemptFor(req.params.id);
     res.json({ turns: conversationFromEvents(await deps.store.readEvents(rec.id)), assistant: assistantView(rec) });
   }));
 

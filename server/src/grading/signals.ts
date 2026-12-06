@@ -1,5 +1,6 @@
 import type { LabEvent } from "../store/Store.js";
 import type { ChallengeFacts, DiffStats } from "./facts.js";
+import type { FlawSummary } from "./flaws.js";
 
 export interface SignalRecord {
   bugIds: string[];
@@ -39,7 +40,8 @@ export interface Signals {
   fixedKnown: boolean;
   bugCount: number;
   totalMinutes: number;
-  timeLimitMin: number;
+  /** null: the round had no time limit, so the time marks are all 0 and not used. */
+  timeLimitMin: number | null;
   overTime: boolean;
 
   // reproduce before fixing
@@ -87,6 +89,8 @@ export interface Signals {
   aiPastes: PasteSignal[];
   checkedPastes: number;
   medianMinutesReplyToPaste: number | null;
+  /** Planted flaws and their outcomes (flaws.ts); null when the round was not fallible. */
+  flaws: FlawSummary | null;
 
   // information only
   pastes: number;
@@ -95,7 +99,7 @@ export interface Signals {
 }
 
 /** Terminal commands that run the tests or call the service count as a run for the first-run signal. */
-const RUN_LIKE = /\b(jest|vitest)\b|\bnpm\s+(run\s+)?(test|start|dev)\b|\bnpx\s+(jest|vitest|tsx|ts-node)\b|\b(curl|wget|http|httpie|node|tsx|ts-node)\b/;
+export const RUN_LIKE = /\b(jest|vitest)\b|\bnpm\s+(run\s+)?(test|start|dev)\b|\bnpx\s+(jest|vitest|tsx|ts-node)\b|\b(curl|wget|http|httpie|node|tsx|ts-node)\b/;
 
 interface TestRunData {
   status?: string;
@@ -157,7 +161,13 @@ function median(xs: number[]): number | null {
  * Measurements from an attempt's session log, final diff and challenge facts.
  * Pure: the same inputs always give the same result.
  */
-export function computeSignals(record: SignalRecord, events: LabEvent[], facts: ChallengeFacts, diff: DiffStats): Signals {
+export function computeSignals(
+  record: SignalRecord,
+  events: LabEvent[],
+  facts: ChallengeFacts,
+  diff: DiffStats,
+  flaws: FlawSummary | null = null,
+): Signals {
   const evs = [...events].sort((a, b) => a.seq - b.seq);
   const logComplete = evs.length > 0 && evs[0].type === "attempt-start";
   const startTs = evs.find((e) => e.type === "attempt-start")?.ts ?? record.createdAt;
@@ -234,8 +244,8 @@ export function computeSignals(record: SignalRecord, events: LabEvent[], facts: 
 
   // --- time
   const limit = facts.timeLimitMin;
-  const marks: [number, number, number] = [round1(limit / 3), round1((2 * limit) / 3), limit];
-  const fixedByMark = marks.map((m) => Object.values(fixMinutes).filter((t) => t <= m).length) as [number, number, number];
+  const marks: [number, number, number] = limit === null ? [0, 0, 0] : [round1(limit / 3), round1((2 * limit) / 3), limit];
+  const fixedByMark = (limit === null ? [0, 0, 0] : marks.map((m) => Object.values(fixMinutes).filter((t) => t <= m).length)) as [number, number, number];
   const stamps = [startTs, ...evs.filter((e) => Date.parse(e.ts) <= Date.parse(endTs)).map((e) => e.ts), endTs];
   let stall = 0;
   for (let i = 1; i < stamps.length; i++) stall = Math.max(stall, minutesBetween(stamps[i - 1], stamps[i]));
@@ -286,7 +296,7 @@ export function computeSignals(record: SignalRecord, events: LabEvent[], facts: 
     bugCount: record.bugIds.length,
     totalMinutes,
     timeLimitMin: limit,
-    overTime: totalMinutes > limit,
+    overTime: limit !== null && totalMinutes > limit,
     runs: candidateRuns.length,
     firstRun: firstRunEv ? { kind: firstKind, minutes: round1(minutesBetween(startTs, firstRunEv.ts)) } : null,
     changesBeforeFirstRun,
@@ -314,6 +324,7 @@ export function computeSignals(record: SignalRecord, events: LabEvent[], facts: 
     aiPastes,
     checkedPastes: aiPastes.filter((p) => p.checked).length,
     medianMinutesReplyToPaste: replyToPaste === null ? null : round1(replyToPaste),
+    flaws,
     pastes: pastes.length,
     pastedChars: pastes.reduce((n, e) => n + Number((e.data as any).chars ?? 0), 0),
     terminalCommands: terminalEvents.length,

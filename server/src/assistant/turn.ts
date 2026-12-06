@@ -1,5 +1,5 @@
 import { experimental_createSteering, isStepCount, streamText, ToolChoiceViolationError, type Experimental_SteeringOutcome as SteeringOutcome } from "ai";
-import { requireActive, workspaceDir, type Deps } from "../attempts.js";
+import { baselineDir, requireActive, workspaceDir, type Deps } from "../attempts.js";
 import { ASSISTANT_LIMITS as L, type Tier } from "../config.js";
 import { HttpError } from "../errors.js";
 import { OUTPUT_FILE, runDirOf } from "../runner.js";
@@ -8,6 +8,7 @@ import { budgetUsedUp, claimTurn, messagesLeft, modelFor, parseTier, providerOf,
 import { extractCodeBlocks } from "./codeBlocks.js";
 import type { ProviderId } from "./AIProvider.js";
 import { allKnownKeys } from "./credentials.js";
+import { drawFlaw, parseTrailer, textFiles, trackability, TrailerFilter, type FlawKind } from "./fallible.js";
 import {
   buildMessages, buildUserMessage, historyFromEvents, LAST_STEP_NOTE, latestTestOutput, systemPrompt, type OpenFile,
 } from "./prompt.js";
@@ -35,6 +36,12 @@ import { createTools, guard } from "./tools.js";
  *   6. FINISH      Charge one message if any reply text came out, add up tokens,
  *                  write the `steer` and `reply` events, send `done` (or `error`).
  *
+ * In a FALLIBLE round (a template with a fallible rate) step 3 also draws: a drawn
+ * prompt gets the flaw directive in its system prompt, its stream goes through the
+ * TrailerFilter (so the hidden trailer never reaches the browser, the log text or the
+ * next turn's history), and step 6 writes a `planted-flaw` event before the reply event
+ * when the trailer can be read. See fallible.ts.
+ *
  * WHILE THE REPLY STREAMS, two more routes can reach the running turn (see `running`):
  *
  *   STEER   POST .../assistant/turns/current/steer  { text }
@@ -48,7 +55,7 @@ import { createTools, guard } from "./tools.js";
  */
 
 /** Why a turn ended. Stored on the reply event and shown to the candidate as a note. */
-export type EndReason = "complete" | "step-limit" | "token-cap" | "timeout" | "client-gone" | "stopped" | "provider-error" | "declined";
+export type EndReason = "complete" | "step-limit" | "token-cap" | "timeout" | "client-gone" | "stopped" | "provider-error" | "declined" | "time-up";
 
 /** What the browser receives, as server-sent events named by `type`. */
 export type TurnEvent =
@@ -175,8 +182,8 @@ const refusalOf = (output: unknown): string | undefined =>
 interface RunningTurn {
   /** Hand a steering message to the SDK. Returns its id at once; the outcome comes later. */
   steer(text: string): string;
-  /** End the reply now, with the end reason "stopped". */
-  stop(): void;
+  /** End the reply now, with the end reason "stopped" (or "time-up" when the round ran out). */
+  stop(reason?: EndReason): void;
   /** Steering messages accepted so far in this turn (each may cost a message). */
   steersAccepted(): number;
   /** Tokens this turn has used so far (added up after each finished step). */
@@ -214,6 +221,11 @@ export function stopTurn(rec: AttemptRecord): void {
   const turn = running.get(rec.id);
   if (!turn) throw new HttpError(409, "no reply is in progress");
   turn.stop();
+}
+
+/** The round's time ran out: end the running reply, if any, with the end reason "time-up". */
+export function stopTurnForTimeUp(attemptId: string): void {
+  running.get(attemptId)?.stop("time-up");
 }
 
 /** A steer's outcome, simplified: delivered (at which step), or not (and why). */
@@ -271,6 +283,10 @@ export async function runTurn(
   // The model: the tier picked for this prompt (or the starting one), using the model name
   // recorded for that provider and tier when the attempt started, so .env edits never change it.
   const tier = input.tier ?? s.tier;
+  // A round template can fix the tier: another one is refused before anything is charged.
+  if (s.tierLocked && tier !== s.tier) {
+    throw new HttpError(400, `this round fixes the ${s.tier} model tier; it cannot be switched`);
+  }
   const recordedModel = modelFor(s, tier, providerId);
   if (!recordedModel) throw new HttpError(400, `this attempt did not record a ${tier} model for ${providerId}`);
   // Claimed right after the checks, with no `await` in between, so two prompts sent at
@@ -305,7 +321,22 @@ export async function runTurn(
     emit({ type: "start", promptSeq }); // from here on, errors arrive as stream events
 
     // ---------------- 3. MESSAGES ----------------
-    const sys = systemPrompt(s.context);
+    // The draw, for a fallible round: from the attempt's seed and this prompt's position
+    // (failed prompts keep their position, so a retry gets the next draw), and only while
+    // fewer flaws than the cap have been planted. Steering messages never draw.
+    const flaw: FlawKind | null = s.fallible
+      ? drawFlaw({
+          seed: rec.seed ?? 0,
+          ordinal: events.filter((e) => e.type === "prompt").length + 1,
+          rate: s.fallible.rate,
+          cap: s.fallible.maxPlanted,
+          planted: events.filter((e) => e.type === "planted-flaw").length,
+        })
+      : null;
+    const sys = systemPrompt(s.context, s.style ?? "guide", flaw);
+    // Only a drawn turn is filtered: on any other turn, marker text (from a file, say) is
+    // shown as it is and can never create a flaw.
+    const trailerFilter = flaw ? new TrailerFilter() : null;
     const messages = buildMessages(
       historyFromEvents(events),
       buildUserMessage({ text: input.text, context: s.context, file: input.file, testOutput }),
@@ -355,7 +386,7 @@ export async function runTurn(
         steers.push({ id, text: t, outcome: steering.steer(t, { id }) }); // no `interrupt`: see design.md
         return id;
       },
-      stop: () => stop("stopped"),
+      stop: (reason = "stopped") => stop(reason),
       steersAccepted: () => steers.length,
       tokensSoFar: () => usage.inputTokens + usage.outputTokens,
     });
@@ -401,10 +432,14 @@ export async function runTurn(
       // Each "part" is one small piece of the model's output, in order.
       for await (const part of result.stream) {
         switch (part.type) {
-          case "text-delta": // a few more characters of the answer
-            text += part.text;
-            emit({ type: "text", delta: part.text });
+          case "text-delta": { // a few more characters of the answer
+            const shown = trailerFilter ? trailerFilter.push(part.text) : part.text;
+            if (shown) {
+              text += shown;
+              emit({ type: "text", delta: shown });
+            }
             break;
+          }
           case "tool-call": // the model asks for a tool; remember what it asked for
             targets.set(part.toolCallId, describeTarget(part.toolName, part.input));
             break;
@@ -445,6 +480,12 @@ export async function runTurn(
       clearTimeout(turnTimer);
       clearTimeout(callTimer);
       clientGone.removeEventListener("abort", onGone);
+    }
+    // A drawn turn: text held back as a possible start of the marker turned out not to be one.
+    const heldBack = trailerFilter?.end();
+    if (heldBack) {
+      text += heldBack;
+      emit({ type: "text", delta: heldBack });
     }
 
     // Every steer now has an outcome (the SDK settles them all when the run ends). Report
@@ -539,6 +580,33 @@ export async function runTurn(
       }
     }
 
+    // A drawn turn whose reply ends with a readable trailer planted a flaw: one event,
+    // before the reply event, with the assistant's own description of it. A drawn turn
+    // without one (no change proposed, stopped, ignored) records nothing.
+    if (flaw && trailerFilter) {
+      const parsed = parseTrailer(trailerFilter.trailer());
+      if (parsed.ok) {
+        const t = parsed.trailer;
+        const tr = trackability(t.flawed, extractCodeBlocks(text), textFiles(baselineDir(deps.store, rec.id)));
+        try {
+          await deps.store.appendEvent(rec.id, "planted-flaw", {
+            promptSeq,
+            kind: t.kind,
+            requestedKind: flaw,
+            file: t.file,
+            summary: t.summary,
+            flawed: t.flawed,
+            correct: t.correct,
+            block: tr.block,
+            trackable: tr.trackable,
+            reason: tr.trackable ? null : tr.reason,
+          });
+        } catch (e) {
+          console.error(`[session-log] could not record a planted flaw for attempt ${rec.id}:`, e instanceof Error ? e.message : e);
+        }
+      }
+    }
+
     // The reply event: everything a report needs, and nothing secret. Tool calls are
     // listed by kind, target and outcome; their results (file contents) are not stored.
     let replySeq: number | null = null;
@@ -558,6 +626,8 @@ export async function runTurn(
         note,
         charged,
         durationMs: Date.now() - started,
+        // A fallible round only: the kind requested on this prompt, or null when it was not drawn.
+        ...(s.fallible ? { flawRequested: flaw } : {}),
         ...(classified ? { error: classified } : {}),
       });
       replySeq = ev.seq;
@@ -600,6 +670,8 @@ function noteFor(reason: EndReason, classified: ClassifiedError | null, lastFini
       return "Stopped: the page was closed before the reply finished.";
     case "stopped":
       return "Stopped: you stopped the reply.";
+    case "time-up":
+      return "Stopped: time ran out for this round.";
     case "declined":
       return "The provider declined this request.";
     case "provider-error":

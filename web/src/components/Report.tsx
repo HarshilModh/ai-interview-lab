@@ -1,6 +1,7 @@
-import type { Report as ReportData, ReportArea } from "../api";
+import type { Report as ReportData, ReportArea, ReportFlaws } from "../api";
 import { CountUp } from "./CountUp";
 import { CheckIcon, HelpIcon, MinusIcon } from "./Icons";
+import { mayBeWrongNote } from "./rounds";
 
 interface Props {
   report: ReportData;
@@ -52,6 +53,60 @@ function AreaRow({ area, index }: { area: ReportArea; index: number }) {
   );
 }
 
+const OUTCOME_TEXT: Record<ReportFlaws["flaws"][number]["outcome"], string> = {
+  "not-applied": "Not applied",
+  caught: "Applied, then removed",
+  shipped: "Kept in the final code",
+  untrackable: "Could not be tracked",
+};
+
+/** The planted-flaw section of a fallible round: each flaw, what became of it, and the counts. */
+function PlantedFlaws({ flaws }: { flaws: ReportFlaws }) {
+  return (
+    <section aria-labelledby="flaws-h">
+      <h3 id="flaws-h">Planted flaws</h3>
+      <dl className="assist-facts">
+        <dt>Prompts drawn</dt>
+        <dd className="flaw-count">{flaws.drawnTurns}</dd>
+        <dt>Flaws planted</dt>
+        <dd className="flaw-count">
+          {flaws.planted}
+          {flaws.untrackable > 0 && <span className="muted"> ({flaws.untrackable} could not be tracked)</span>}
+        </dd>
+        <dt>Drawn, none recorded</dt>
+        <dd className="flaw-count">{flaws.drawnWithoutFlaw}</dd>
+      </dl>
+      {flaws.flaws.length > 0 && (
+        <ol className="flaw-list">
+          {flaws.flaws.map((f, i) => (
+            <li key={i} className={`flaw ${f.outcome}`}>
+              <div className="flaw-head">
+                <span className="mono flaw-min">{f.minute} min</span>
+                <span className="flaw-kind">{f.kind.replace(/-/g, " ")}</span>
+                <span className={`flaw-outcome ${f.outcome}`}>{OUTCOME_TEXT[f.outcome]}</span>
+              </div>
+              <p className="flaw-summary">
+                <code>{f.file}</code> {f.summary}
+              </p>
+              {(f.outcome === "caught" || f.outcome === "shipped") && (
+                <p className="muted flaw-how">
+                  {f.via === "paste" ? "Pasted from the reply" : "Typed or edited in"}; {f.testedAfter ? "tests were run after it" : "no test run after it"}.
+                </p>
+              )}
+              {f.outcome === "untrackable" && f.reason && <p className="muted flaw-how">{f.reason}.</p>}
+              <div className="flaw-diff">
+                <pre className="del" aria-label="What the assistant wrote">{f.flawed}</pre>
+                <pre className="add" aria-label="What it should be">{f.correct}</pre>
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+      <p className="muted small-print">{flaws.disclaimer}</p>
+    </section>
+  );
+}
+
 /** The report of an ended attempt: score, band, areas with their rule and evidence, tickets and suggestions. */
 export function Report({ report, onFiles, onBack }: Props) {
   return (
@@ -61,7 +116,16 @@ export function Report({ report, onFiles, onBack }: Props) {
           <div>
             <span className="report-eyebrow">Report · rules v{report.rulesVersion}</span>
             <h2>{report.challenge.title}</h2>
-            <p className="muted report-sub">{report.outcome === "abandoned" ? "Abandoned" : "Finished"} attempt</p>
+            <p className="muted report-sub">
+              {report.outcome === "abandoned" ? "Abandoned" : report.timeRanOut ? "Finished when time ran out" : "Finished"} attempt
+              {report.template && (
+                <>
+                  {" · "}
+                  {report.template.name}
+                  {report.template.timeLimitMin === null ? " (no time limit)" : ` (${report.template.timeLimitMin} min)`}
+                </>
+              )}
+            </p>
           </div>
           <div className="report-actions">
             <button onClick={onFiles}>Browse files</button>
@@ -150,7 +214,12 @@ export function Report({ report, onFiles, onBack }: Props) {
           ) : (
             <p className="muted">No assistant in this round.</p>
           )}
+          {report.assistant?.enabled && report.template?.mayBeWrong !== undefined && (
+            <p className={`tpl-wrong${report.template.mayBeWrong ? " fallible" : ""}`}>{mayBeWrongNote(report.template.mayBeWrong)}</p>
+          )}
         </section>
+
+        {report.plantedFlaws && <PlantedFlaws flaws={report.plantedFlaws} />}
 
         <section aria-labelledby="tickets-h">
           <h3 id="tickets-h">Tickets</h3>

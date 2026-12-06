@@ -1,0 +1,16 @@
+{
+  "id": "bugfix-open-assistant",
+  "name": "Bug-fix, open assistant",
+  "summary": "Fix the tickets in 60 minutes with a strong assistant that can read the whole repository and has no message limit.",
+  "mode": "bugfix",
+  "timeLimitMin": 60,
+  "assistant": {
+    "enabled": true,
+    "locked": true,
+    "context": "full-repo",
+    "messageBudget": null,
+    "modelTier": "strong",
+    "style": "guide",
+    "fallibleRate": 0
+  }
+}

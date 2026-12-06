@@ -39,6 +39,8 @@ export const config = {
   host: "127.0.0.1",
   port: Number(process.env.API_PORT ?? 4310),
   challengesDir: process.env.CHALLENGES_DIR ?? path.join(ROOT, "challenges"),
+  /** Round templates (templates/*.json); overridable for tests and live checks. */
+  templatesDir: process.env.TEMPLATES_DIR ?? path.join(ROOT, "templates"),
   attemptsDir: process.env.ATTEMPTS_DIR ?? path.join(ROOT, "attempts"),
   image: process.env.SANDBOX_IMAGE ?? "interview-sandbox",
   /** Label on every container we create; orphan cleanup removes by this label only. */

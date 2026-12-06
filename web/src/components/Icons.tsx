@@ -94,6 +94,18 @@ export const ListIcon = (p: SVGProps<SVGSVGElement>) => (
     <path d="M5.5 4h7.5M5.5 8h7.5M5.5 12h7.5M3 4v.01M3 8v.01M3 12v.01" />
   </svg>
 );
+export const ClockIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <circle cx="8" cy="8" r="5.75" />
+    <path d="M8 4.75V8l2.25 1.5" />
+  </svg>
+);
+export const InfoIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <circle cx="8" cy="8" r="5.75" />
+    <path d="M8 7.25v3.5M8 5.25v.01" />
+  </svg>
+);
 export const SlidersIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}>
     <path d="M2.5 5h6M11.5 5h2M2.5 11h2M7.5 11h6" />

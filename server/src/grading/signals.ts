@@ -157,6 +157,82 @@ function median(xs: number[]): number | null {
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 }
 
+// ---- which events decided a measurement. computeSignals and the replay's feedback links
+// (replay/links.ts) both use these, so a link always points at the event the score used.
+// `evs` is the whole log in sequence order.
+
+const isRunCommand = (e: LabEvent) => e.type === "terminal-cmd" && RUN_LIKE.test(String((e.data as any).command ?? ""));
+
+/** The test runs the candidate chose to make: runs after Finish are the system's final run. */
+export function candidateRunsOf(evs: LabEvent[]): LabEvent[] {
+  const finishIdx = evs.findIndex((e) => e.type === "finish");
+  return evs.filter((e, i) => e.type === "test-run" && (finishIdx === -1 || i < finishIdx));
+}
+
+/** The first run before Finish: a test run, or a terminal command that runs the tests or calls the service. */
+export function firstRunOf(evs: LabEvent[]): { event: LabEvent; kind: "test" | "terminal" } | null {
+  const finishIdx = evs.findIndex((e) => e.type === "finish");
+  const test = candidateRunsOf(evs)[0];
+  const command = evs.find((e, i) => isRunCommand(e) && (finishIdx === -1 || i < finishIdx));
+  if (command && (!test || command.seq < test.seq)) return { event: command, kind: "terminal" };
+  return test ? { event: test, kind: "test" } : null;
+}
+
+/** The event that ended the candidate's work: Finish, else abandoning, else the attempt's end. */
+export function closingEvent(evs: LabEvent[]): LabEvent | undefined {
+  return evs.find((e) => e.type === "finish") ?? evs.find((e) => e.type === "abandon") ?? evs.find((e) => e.type === "attempt-end");
+}
+
+/** When the attempt started and when its work ended (a final run after Finish counts). */
+export function timeBounds(evs: LabEvent[], createdAt: string): { startTs: string; endTs: string } {
+  const startTs = evs.find((e) => e.type === "attempt-start")?.ts ?? createdAt;
+  const testRuns = evs.filter((e) => e.type === "test-run");
+  const lastTestRunTs = testRuns.length ? testRuns[testRuns.length - 1].ts : null;
+  const closeTs = closingEvent(evs)?.ts ?? evs[evs.length - 1]?.ts ?? startTs;
+  const endTs = lastTestRunTs && Date.parse(lastTestRunTs) > Date.parse(closeTs) ? lastTestRunTs : closeTs;
+  return { startTs, endTs };
+}
+
+/** Each scored run with the bugs fixed at it, and those no earlier run had fixed. */
+export function fixProgress(evs: LabEvent[], bugIds: string[], bugTests: Record<string, string[]>): { run: LabEvent; nowFixed: string[]; fresh: string[] }[] {
+  const everFixed = new Set<string>();
+  return evs
+    .filter((e) => e.type === "test-run" && (e.data as TestRunData).status === "scored")
+    .map((run) => {
+      const passed = new Set(((run.data as TestRunData).tests ?? []).filter((t) => t.status === "passed").map((t) => t.name));
+      const nowFixed = bugIds.filter((id) => (bugTests[id]?.length ?? 0) > 0 && bugTests[id].every((t) => passed.has(t)));
+      const fresh = nowFixed.filter((id) => !everFixed.has(id));
+      for (const id of fresh) everFixed.add(id);
+      return { run, nowFixed, fresh };
+    });
+}
+
+/** How many saves came before each of the candidate's runs, since the run before it. */
+export function savesBeforeRuns(evs: LabEvent[]): { run: LabEvent; saves: number }[] {
+  const saveEvents = evs.filter((e) => e.type === "file-save");
+  let prevSeq = 0;
+  return candidateRunsOf(evs).map((run) => {
+    const saves = saveEvents.filter((e) => e.seq > prevSeq && e.seq < run.seq).length;
+    prevSeq = run.seq;
+    return { run, saves };
+  });
+}
+
+/** The longest gap without a logged event, and the event that ended it (null: the end of the attempt). */
+export function longestStall(evs: LabEvent[], startTs: string, endTs: string): { minutes: number; endedBy: LabEvent | null } {
+  let minutes = 0;
+  let endedBy: LabEvent | null = null;
+  let prev = startTs;
+  for (const e of evs.filter((x) => Date.parse(x.ts) <= Date.parse(endTs))) {
+    const gap = minutesBetween(prev, e.ts);
+    if (gap > minutes) [minutes, endedBy] = [gap, e];
+    prev = e.ts;
+  }
+  const tail = minutesBetween(prev, endTs);
+  if (tail > minutes) [minutes, endedBy] = [tail, null];
+  return { minutes, endedBy };
+}
+
 /**
  * Measurements from an attempt's session log, final diff and challenge facts.
  * Pure: the same inputs always give the same result.
@@ -170,23 +246,16 @@ export function computeSignals(
 ): Signals {
   const evs = [...events].sort((a, b) => a.seq - b.seq);
   const logComplete = evs.length > 0 && evs[0].type === "attempt-start";
-  const startTs = evs.find((e) => e.type === "attempt-start")?.ts ?? record.createdAt;
+  const { startTs, endTs } = timeBounds(evs, record.createdAt);
+  const totalMinutes = round1(minutesBetween(startTs, endTs));
 
   const finishIdx = evs.findIndex((e) => e.type === "finish");
   const testRuns = evs.filter((e) => e.type === "test-run");
-  const lastTestRunTs = testRuns.length ? testRuns[testRuns.length - 1].ts : null;
-  const closing = evs.find((e) => e.type === "finish") ?? evs.find((e) => e.type === "abandon") ?? evs.find((e) => e.type === "attempt-end");
-  const closeTs = closing?.ts ?? evs[evs.length - 1]?.ts ?? startTs;
-  const endTs = lastTestRunTs && Date.parse(lastTestRunTs) > Date.parse(closeTs) ? lastTestRunTs : closeTs;
-  const totalMinutes = round1(minutesBetween(startTs, endTs));
-
-  // Runs after Finish are the system's final run, not the candidate's choice.
-  const candidateRuns = testRuns.filter((e) => finishIdx === -1 || evs.indexOf(e) < finishIdx);
+  const candidateRuns = candidateRunsOf(evs);
 
   // --- per-bug state at each scored run
   const bugTests = record.bugTests;
   const perBugAvailable = !!bugTests && record.bugIds.every((id) => facts.bugs.some((b) => b.id === id) && bugTests[id]);
-  const everFixed = new Set<string>();
   const fixMinutes: Record<string, number> = {};
   const fixedPerRun: number[] = [];
   let lastFixed: string[] = [];
@@ -198,14 +267,9 @@ export function computeSignals(
     const regs = d.score?.regressions ?? [];
     for (const r of regs) regressionNames.add(r);
     lastScoredRegressions = regs;
-    if (!perBugAvailable) continue;
-    const passed = new Set((d.tests ?? []).filter((t) => t.status === "passed").map((t) => t.name));
-    const nowFixed = record.bugIds.filter((id) => bugTests![id].length > 0 && bugTests![id].every((t) => passed.has(t)));
-    const fresh = nowFixed.filter((id) => !everFixed.has(id));
-    for (const id of fresh) {
-      everFixed.add(id);
-      fixMinutes[id] = Math.min(totalMinutes, round1(minutesBetween(startTs, run.ts)));
-    }
+  }
+  for (const { run, nowFixed, fresh } of perBugAvailable ? fixProgress(evs, record.bugIds, bugTests!) : []) {
+    for (const id of fresh) fixMinutes[id] = Math.min(totalMinutes, round1(minutesBetween(startTs, run.ts)));
     fixedPerRun.push(fresh.length);
     lastFixed = nowFixed;
   }
@@ -213,28 +277,18 @@ export function computeSignals(
   // --- first run versus first change
   const saveEvents = evs.filter((e) => e.type === "file-save");
   const terminalEvents = evs.filter((e) => e.type === "terminal-cmd");
-  const firstTestRun = candidateRuns[0];
-  const firstRunLike = terminalEvents.find((e) => RUN_LIKE.test(String((e.data as any).command ?? "")) && (finishIdx === -1 || evs.indexOf(e) < finishIdx));
-  let firstRunEv: LabEvent | undefined = firstTestRun;
-  let firstKind: "test" | "terminal" = "test";
-  if (firstRunLike && (!firstTestRun || firstRunLike.seq < firstTestRun.seq)) {
-    firstRunEv = firstRunLike;
-    firstKind = "terminal";
-  }
+  const first = firstRunOf(evs);
+  const firstRunEv = first?.event;
+  const firstKind = first?.kind ?? "test";
   let changesBeforeFirstRun = 0;
   if (firstRunEv) {
-    const changed = new Set(saveEvents.filter((e) => e.seq < firstRunEv!.seq).map((e) => String((e.data as any).path)));
+    const changed = new Set(saveEvents.filter((e) => e.seq < firstRunEv.seq).map((e) => String((e.data as any).path)));
     if (firstKind === "test") for (const f of (firstRunEv.data as TestRunData).changedFiles ?? []) changed.add(f.path);
     changesBeforeFirstRun = changed.size;
   }
 
   // --- saves between runs
-  const savesPerRun: number[] = [];
-  let prevSeq = 0;
-  for (const run of candidateRuns) {
-    savesPerRun.push(saveEvents.filter((e) => e.seq > prevSeq && e.seq < run.seq).length);
-    prevSeq = run.seq;
-  }
+  const savesPerRun = savesBeforeRuns(evs).map((r) => r.saves);
 
   // --- diff against the minimal fix
   const bugFiles = new Set(facts.bugs.flatMap((b) => b.files));
@@ -246,9 +300,7 @@ export function computeSignals(
   const limit = facts.timeLimitMin;
   const marks: [number, number, number] = limit === null ? [0, 0, 0] : [round1(limit / 3), round1((2 * limit) / 3), limit];
   const fixedByMark = (limit === null ? [0, 0, 0] : marks.map((m) => Object.values(fixMinutes).filter((t) => t <= m).length)) as [number, number, number];
-  const stamps = [startTs, ...evs.filter((e) => Date.parse(e.ts) <= Date.parse(endTs)).map((e) => e.ts), endTs];
-  let stall = 0;
-  for (let i = 1; i < stamps.length; i++) stall = Math.max(stall, minutesBetween(stamps[i - 1], stamps[i]));
+  const stall = longestStall(evs, startTs, endTs).minutes;
 
   // --- prompts (counted when their reply was charged; steers are not prompts)
   const chargedPromptSeqs = new Set(

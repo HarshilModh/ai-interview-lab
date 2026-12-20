@@ -1403,6 +1403,9 @@ describe("reports saved under rules version 1", () => {
       areas: v2.areas.map((a: any) => (["prompts", "checking"].includes(a.key) ? { key: a.key, label: a.label, score: null, rule: "Not scored", evidence: "", reason } : a)),
     };
     fs.writeFileSync(file, JSON.stringify(v1, null, 2));
-    expect((await s.api("GET", `/api/attempts/${id}/report`)).json).toEqual(v1);
+    // Feedback links are added as the report is read; everything saved comes back as it was.
+    const { links, ...served } = (await s.api("GET", `/api/attempts/${id}/report`)).json;
+    expect(served).toEqual(v1);
+    expect(links.areas).not.toHaveProperty("checking"); // not scored in the saved report
   });
 });

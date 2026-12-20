@@ -6,6 +6,8 @@ import "./monaco";
 import "./theme/tokens.css";
 import "./theme/components.css";
 import "./theme/motion.css";
+import "./theme/replay.css";
+import "./theme/narrative.css";
 import { App } from "./App";
 
 createRoot(document.getElementById("root")!).render(

@@ -92,6 +92,23 @@ Only a template with a fallible rate above 0 (and the proposes style) plants fla
 4. A readable trailer becomes a `planted-flaw` event, written before the reply event. The reply event records `flawRequested`. The rate, cap and draw are never logged or sent to the browser.
 5. After the end, `grading/flaws.ts` classifies each flaw from the log, the snapshots and the final files, and the scorecard (rules version 3) and the report use the result.
 
+## The report's narrative (`../narrative/`)
+
+The one other place a provider is called. After an attempt has ended, the candidate can ask for
+a narrative of their report (`GET` / `POST /api/attempts/:id/narrative`). Nothing else calls it.
+
+- **What is sent:** the report's scorecard, band, ticket outcomes, suggestions and signals, and a
+  numbered one-line summary of each logged event. That includes the candidate's prompts and
+  terminal commands (cut short, with anything shaped like a key masked). No file content, no
+  snapshot, no key, no fallible round's rate or cap, no planted flaw's code.
+- **Which provider:** the round's, if it is still usable; otherwise the default usable one, also
+  for a round that had no assistant. The strong model.
+- **Cost:** one paid call on the candidate's own key each time they write or rewrite. Input grows
+  with the length of the session; the reply is capped at 8,000 tokens and is usually far shorter.
+  It does not count against the attempt's message budget or token cap, which belong to the round.
+- **Files:** `input.ts` (what is sent), `write.ts` (the prompt, the call and the checks),
+  `service.ts` (the two routes, one request per attempt at a time).
+
 ## Rules to keep in mind
 
 1. **Confinement is enforced in code**, in `tools.ts`, never by asking the model nicely.

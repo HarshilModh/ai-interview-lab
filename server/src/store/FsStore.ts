@@ -140,19 +140,36 @@ export class FsStore implements Store {
   }
 
   async putReport(id: string, report: unknown, markdown: string): Promise<void> {
-    const dir = this.meta(id);
-    fs.mkdirSync(dir, { recursive: true });
-    for (const [name, text] of [["report.json", JSON.stringify(report, null, 2)], ["report.md", markdown]] as const) {
-      const file = path.join(dir, name);
-      const tmp = `${file}.tmp`;
-      fs.writeFileSync(tmp, text);
-      fs.renameSync(tmp, file);
-    }
+    this.putDocument(id, "report", report, markdown);
   }
 
   async getReport(id: string): Promise<unknown | null> {
+    return this.getDocument(id, "report");
+  }
+
+  async putNarrative(id: string, narrative: unknown, markdown: string): Promise<void> {
+    this.putDocument(id, "narrative", narrative, markdown);
+  }
+
+  async getNarrative(id: string): Promise<unknown | null> {
+    return this.getDocument(id, "narrative");
+  }
+
+  /** meta/<name>.json and meta/<name>.md, each written whole (write, then rename). */
+  private putDocument(id: string, name: string, value: unknown, markdown: string): void {
+    const dir = this.meta(id);
+    fs.mkdirSync(dir, { recursive: true });
+    for (const [file, text] of [[`${name}.json`, JSON.stringify(value, null, 2)], [`${name}.md`, markdown]] as const) {
+      const target = path.join(dir, file);
+      const tmp = `${target}.tmp`;
+      fs.writeFileSync(tmp, text);
+      fs.renameSync(tmp, target);
+    }
+  }
+
+  private getDocument(id: string, name: string): unknown | null {
     try {
-      return JSON.parse(fs.readFileSync(path.join(this.meta(id), "report.json"), "utf8"));
+      return JSON.parse(fs.readFileSync(path.join(this.meta(id), `${name}.json`), "utf8"));
     } catch {
       return null;
     }

@@ -308,9 +308,44 @@ The report shows the score, the scorecard with the rule and measured values behi
 
 The LLM receives the scorecard, the signals and the event log, and writes the explanation for each area, quoting events by ID. It cannot change a score.
 
+It is written only when the candidate asks, for an ended attempt; finishing and reading the report call no provider.
+
+| Route | Does |
+|---|---|
+| `GET /api/attempts/:id/narrative` | The saved narrative or `null`, and whether one can be written now (provider and model, or the reason) |
+| `POST /api/attempts/:id/narrative` | Writes one. One at a time per attempt; a failed rewrite keeps the saved one |
+
+- **Who writes it:** the round's provider when usable, else the default one; the strong model, as recorded on the attempt where it was. One call, no tools, a fixed output limit and timeout.
+- **What it is sent:** the scorecard, band, ticket outcomes, suggestions and signals, and one line per event (`#seq minute kind summary`; prompts cut to 300 characters, replies to 200; above 600 lines, runs of saves of one file are merged). No file content, snapshot or key, and never a fallible round's rate or cap or a planted flaw's code.
+- **What is kept:** the reply is JSON (overview and a paragraph per scored area), checked before anything is saved. Paragraphs for unscored areas are dropped and each cited event is checked against the log. It is saved in `meta/narrative.json` and `.md` with the provider, model, time, prompt version and tokens. The report files, the session log and the attempt record are not touched.
+
 ### Replay
 
 A timeline built from the events and snapshots. Scrubbing shows the editor state, the chat and the test results at that moment. Each feedback item links to its events.
+
+It is computed when read and exists only for an ended attempt: an active or finishing one is refused (409). Nothing is added to the log or to the report files for it.
+
+| Route | Gives |
+|---|---|
+| `GET /api/attempts/:id/replay` | One step per logged event: `seq`, minute, kind, a label, and the chat, test or terminal data for that kind, taken from a per-kind allow-list (never a fallible round's rate or cap). A log that begins with `migrated` is flagged |
+| `GET /api/attempts/:id/replay/files?at=N` | The files added, modified or deleted at step N |
+| `GET /api/attempts/:id/replay/file?at=N&path=P` | One file's content at step N. The path is checked as on the file API; a step past the last is the last |
+
+**File state at a step.** For each path, the latest `file-save` or `test-run` at or before the step decides: a save gives its snapshot; a run's changed-file list gives a snapshot or `deleted`, and a path it omits is back to its starting content. So edits made in the terminal appear at the next test run. A file whose content was not kept (over 1 MiB) is shown as changed without content. Snapshots are read only by hashes found in the attempt's own events.
+
+**Feedback links.** The report response adds `links`: the events behind each scored area, each suggestion (its area's) and each ticket (the first run where its tests pass, or none). They are worked out from the log on every read with the same helpers as the signals, never saved, and change no score, so reports from older rules versions have them too. An area opens at its first link:
+
+| Area | Links to |
+|---|---|
+| Reproduce before fixing | The first test run or test command; with none, `finish` |
+| Task breakdown | The run that newly fixed the most bugs |
+| Testing discipline | A run left with a regression at the end, else the run after the most saves |
+| Code quality | The first save of each file no fix needed and each protected file changed, else the final run |
+| Time management | The run that fixed each bug, then the event ending the longest stall |
+| Prompt quality | Broad prompts, then other non-specific ones |
+| Checking the AI | Shipped planted flaws, then unchecked pastes |
+
+A scored area with nothing to point at links to where the work ended.
 
 ## 10. UI
 
@@ -320,7 +355,8 @@ A timeline built from the events and snapshots. Scrubbing shows the editor state
 - **Centre:** Monaco tabs. Ctrl/Cmd+S saves; unsaved tabs are marked.
 - **Bottom:** **Tests** (streamed output and per-test results) and **Terminal**.
 - **Right:** the task and tickets pinned and collapsible at the top, the chat below. Each message carries the open file, the selection and optionally the last test output.
-- **After Finish:** explain step, then the report with the replay.
+- **After Finish:** explain step, then the report. **Replay** in its header opens the replay screen, and area rows, suggestions and tickets that have a linked event offer **Show in replay**, which opens it there.
+- **Replay** (`#/attempt/<id>/replay/<seq>`, ended attempts only, read-only): a scrubber across the top with one row of markers per kind of event (round, editor, tests, assistant, terminal), Previous and Next, the arrow keys, Home and End; changed files on the left; the file at that step in the centre with the terminal commands below; the chat so far and the latest test results on the right. The step stays in the address, so a reload returns to it and Back returns to the report; an unknown step opens at the nearest earlier one and says so. A save, paste or opened file shows that file. The screen notes that typing between saves is not replayed.
 - **History:** past attempts with scores and scorecards, to show progress over time.
 
 ## 11. Build order
@@ -397,7 +433,7 @@ Resolved on 2026-11-11 (`docs/findings/DECISIONS.md`):
 - With an assistant, a prompt that names a file and one that says "fix everything", one pasted reply block tested and one not: the report shows Prompt quality 3 ("1 of 2 prompts specific, 1 broad") and Checking the AI 2 ("1 of 2 pastes … checked"), rules version 2, and a suggestion for the lower area. Covered by tests and a browser check in milestone 4 (`assistant-scoring-rules`).
 - A session that pastes a planted flaw and never runs tests scores 1 on "Checking the AI"; one that applies it, runs the tests and removes it is not lowered; generating the report twice gives the same result. Covered by tests in milestone 6 (`flaws.test.ts`).
 - A timed round left running with the page closed finishes by itself at the deadline, and its report says time ran out. Covered by tests in milestone 6 (`templates.api.test.ts`, `finish.integration.test.ts`).
-- Clicking a feedback item opens the replay at the right event. Waits for the replay (milestone 7).
+- Clicking a feedback item opens the replay at the right event. Covered by tests (`links.test.ts`) and a browser check in milestone 7 (`narrative-and-replay`): every area, ticket and suggestion link on a finished attempt with an assistant.
 
 **Import**
 - Import a small open-source backend, inject 4 bugs, and confirm exactly the targeted tests fail.

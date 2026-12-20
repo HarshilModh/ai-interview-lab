@@ -1,6 +1,8 @@
-import type { Report as ReportData, ReportArea, ReportFlaws } from "../api";
+import type { NarrativeParagraph, Report as ReportData, ReportArea, ReportFlaws } from "../api";
 import { CountUp } from "./CountUp";
 import { CheckIcon, HelpIcon, MinusIcon } from "./Icons";
+import { AreaNote, NarrativeSection, useNarrative } from "./Narrative";
+import { replayHash } from "./replayModel";
 import { mayBeWrongNote } from "./rounds";
 
 interface Props {
@@ -25,7 +27,24 @@ function Pips({ score }: { score: number }) {
   );
 }
 
-function AreaRow({ area, index }: { area: ReportArea; index: number }) {
+/** A link into the replay at the event behind a piece of feedback; nothing when there is none. */
+function ReplayLink({ attemptId, seq, about }: { attemptId: string; seq: number | null | undefined; about: string }) {
+  if (seq === null || seq === undefined) return null;
+  return (
+    <a className="replay-link" href={replayHash(attemptId, seq)} aria-label={`Show ${about} in the replay`}>
+      Show in replay
+    </a>
+  );
+}
+
+function AreaRow({ area, index, attemptId, seq, note }: {
+  area: ReportArea;
+  index: number;
+  attemptId: string;
+  seq?: number;
+  /** The narrative's paragraph; null when a narrative exists but skipped this area, undefined with none. */
+  note?: NarrativeParagraph | null;
+}) {
   return (
     <tr className={area.score === null ? "not-scored" : ""} style={{ "--i": index } as React.CSSProperties}>
       <th scope="row">{area.label}</th>
@@ -46,6 +65,8 @@ function AreaRow({ area, index }: { area: ReportArea; index: number }) {
           <>
             <div className="area-rule">{area.rule}</div>
             <div className="area-evidence">{area.evidence}</div>
+            <ReplayLink attemptId={attemptId} seq={seq} about={area.label} />
+            {note !== undefined && <AreaNote attemptId={attemptId} paragraph={note} />}
           </>
         )}
       </td>
@@ -109,6 +130,8 @@ function PlantedFlaws({ flaws }: { flaws: ReportFlaws }) {
 
 /** The report of an ended attempt: score, band, areas with their rule and evidence, tickets and suggestions. */
 export function Report({ report, onFiles, onBack }: Props) {
+  const narrative = useNarrative(report.attemptId);
+  const written = narrative.state?.narrative;
   return (
     <main className="report" aria-label="Report">
       <div className="report-inner">
@@ -128,6 +151,7 @@ export function Report({ report, onFiles, onBack }: Props) {
             </p>
           </div>
           <div className="report-actions">
+            <button onClick={() => (window.location.hash = replayHash(report.attemptId))}>Replay</button>
             <button onClick={onFiles}>Browse files</button>
             <button className="primary" onClick={onBack}>
               Back to challenges
@@ -157,6 +181,8 @@ export function Report({ report, onFiles, onBack }: Props) {
           </div>
         ))}
 
+        <NarrativeSection attemptId={report.attemptId} {...narrative} />
+
         <section aria-labelledby="areas-h">
           <h3 id="areas-h">Scorecard</h3>
           <table className="areas">
@@ -169,7 +195,14 @@ export function Report({ report, onFiles, onBack }: Props) {
             </thead>
             <tbody>
               {report.areas.map((a, i) => (
-                <AreaRow key={a.key} area={a} index={i} />
+                <AreaRow
+                  key={a.key}
+                  area={a}
+                  index={i}
+                  attemptId={report.attemptId}
+                  seq={report.links?.areas[a.key]?.[0]}
+                  note={written ? (written.areas.find((p) => p.key === a.key) ?? null) : undefined}
+                />
               ))}
             </tbody>
           </table>
@@ -233,6 +266,7 @@ export function Report({ report, onFiles, onBack }: Props) {
                   <span className="ticket-id">{t.id}</span>
                   <span className={`badge ${t.status === "fixed" ? "ok" : t.status === "missed" ? "bad" : "warn"}`}>{t.status === "fixed" ? "Fixed" : t.status === "missed" ? "Missed" : "Not known"}</span>
                   <span className="muted">{t.category}</span>
+                  <ReplayLink attemptId={report.attemptId} seq={report.links?.tickets[t.id]} about={`ticket ${t.id}`} />
                 </div>
                 <p>{t.ticket}</p>
                 <dl>
@@ -260,8 +294,11 @@ export function Report({ report, onFiles, onBack }: Props) {
             <p className="muted">No suggestions: every scored area is at the top score.</p>
           ) : (
             <ol className="suggestions">
-              {report.suggestions.map((s) => (
-                <li key={s.area}>{s.text}</li>
+              {report.suggestions.map((s, i) => (
+                <li key={s.area}>
+                  {s.text}
+                  <ReplayLink attemptId={report.attemptId} seq={report.links?.suggestions[i]?.[0]} about={`suggestion ${i + 1}`} />
+                </li>
               ))}
             </ol>
           )}

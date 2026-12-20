@@ -1,0 +1,72 @@
+/* ---------- the replay of an ended attempt (components/Replay.tsx) ---------- */
+.replay { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 0 var(--space-2) var(--space-2); }
+.replay-panel {
+  background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--rounded-lg);
+  box-shadow: var(--panel-shadow); overflow: hidden; min-height: 0;
+}
+
+/* The scrubber: the step in words, then one row of markers per kind of event. */
+.replay-bar { flex-shrink: 0; padding: var(--space-2) var(--space-3); }
+.replay-top { display: flex; align-items: center; gap: var(--space-3); min-height: 32px; }
+.replay-step { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--space-3); }
+.replay-step strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.replay-count { flex-shrink: 0; font-size: var(--text-xs); color: var(--muted); }
+.replay-buttons { display: flex; gap: var(--space-2); }
+.replay-note { margin: var(--space-1) 0 0; font-size: var(--text-xs); color: var(--muted); }
+.replay-note.warn { color: var(--warn); }
+.replay-answers { list-style: none; margin: var(--space-2) 0 0; padding: 0; font-size: var(--text-sm); }
+.replay-lanes { margin-top: var(--space-2); }
+.replay-lane { display: flex; align-items: center; gap: var(--space-2); min-height: 16px; }
+.replay-lane-label { width: 72px; flex-shrink: 0; font: 500 11px/1 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.replay-track { flex: 1; position: relative; height: 16px; margin: 0 8px; border-bottom: 1px solid var(--line-soft); }
+.replay-range { flex: 1; margin: 0; accent-color: var(--ink); }
+.replay button.replay-mark {
+  position: absolute; top: 50%; width: 8px; height: 10px; min-height: 0; padding: 0;
+  transform: translate(-50%, -50%); border: 0; border-radius: 2px; background: var(--muted); box-shadow: none;
+}
+.replay button.replay-mark:hover:not(:disabled) { background: var(--ink); }
+.replay button.replay-mark.k-prompt, .replay button.replay-mark.k-steer { background: var(--ink); border-radius: var(--rounded-pill); height: 8px; }
+.replay button.replay-mark.k-reply { background: var(--assist); }
+.replay button.replay-mark.pass { background: var(--pass); }
+.replay button.replay-mark.fail { background: var(--fail); }
+.replay button.replay-mark.k-flaw { background: var(--warn); transform: translate(-50%, -50%) rotate(45deg); width: 8px; height: 8px; }
+.replay button.replay-mark.on { outline: 2px solid var(--ink); outline-offset: 1px; z-index: 1; }
+.replay-head { position: absolute; top: -1px; bottom: -1px; width: 1px; background: var(--ink); pointer-events: none; }
+
+/* Files left, editor over terminal in the middle, chat over tests on the right. */
+.replay-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(180px, 230px) minmax(0, 1fr) minmax(260px, 360px); grid-template-rows: minmax(0, 1fr); gap: 6px; }
+.replay-files { display: flex; flex-direction: column; overflow: auto; }
+.replay-files ul { list-style: none; margin: 0; padding: var(--space-1); }
+.replay-files .tree-row { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; }
+.replay-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.replay-path.deleted { text-decoration: line-through; }
+.replay-change { flex-shrink: 0; font: 500 10px/1 var(--font-mono); text-transform: uppercase; color: var(--muted); }
+.replay-found { display: block; padding-left: 26px; font-size: var(--text-xs); }
+.replay-files > .replay-note { margin-top: auto; padding: var(--space-3); }
+.replay-center { display: flex; flex-direction: column; gap: 6px; min-height: 0; min-width: 0; }
+.replay-center .tab-close { display: none; }
+.replay-center .tab-name { padding-right: 10px; }
+.replay-empty { display: grid; place-items: center; padding: var(--space-4); }
+.replay-terminal { height: 140px; flex-shrink: 0; display: flex; flex-direction: column; }
+.replay-scroll { flex: 1; min-height: 0; overflow: auto; }
+.replay-terminal ol { list-style: none; margin: 0; padding: var(--space-2) var(--space-3); display: grid; gap: 4px; font-size: var(--text-xs); }
+.replay-terminal code { margin-right: var(--space-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.replay-side { display: flex; flex-direction: column; gap: 6px; min-height: 0; min-width: 0; }
+.replay-chat { flex: 3; display: flex; flex-direction: column; }
+.replay-tests { flex: 2; display: flex; flex-direction: column; }
+.replay-tests .panel-head { gap: var(--space-2); }
+
+/* "Show in replay" beside a piece of feedback in the report. */
+.replay-link { display: inline-block; font-size: var(--text-xs); white-space: nowrap; }
+.area-evidence + .replay-link { margin-top: 4px; }
+.rt-head .replay-link { margin-left: auto; }
+.suggestions .replay-link { display: block; margin-top: 4px; }
+
+@media (max-width: 980px) {
+  .replay { overflow: auto; }
+  .replay-body { display: flex; flex-direction: column; flex: none; }
+  .replay-files { max-height: 220px; }
+  .replay-center { height: 560px; }
+  .replay-side { height: 640px; }
+  .replay-top { flex-wrap: wrap; }
+}

@@ -9,7 +9,7 @@ export function Disclosure({ provider = "Google Gemini" }: { provider?: string |
   return (
     <p className="disclosure">
       With the assistant on, your prompts, any file content or test output you attach, and the files the assistant reads are sent to {to}.
-      Nothing else leaves this machine.
+      Asking for a written narrative of a report also sends its scores and a summary of that session's log. Nothing else leaves this machine.
     </p>
   );
 }

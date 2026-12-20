@@ -555,12 +555,17 @@ export function ChatPanel({ attemptId, active, assistant, openPath, selectionLin
   );
 }
 
-/** One prompt with what the assistant did and said, in reading order. */
-function TurnView({ turn: t, onOpenSettings }: { turn: Shown; onOpenSettings: () => void }) {
+/** One prompt with what the assistant did and said, in reading order. Also used by the replay. */
+export function TurnView({ turn: t, onOpenSettings, awaiting = false }: {
+  turn: Shown;
+  onOpenSettings: () => void;
+  /** The replay, at a step before the reply arrived: the prompt and its steers, no reply block. */
+  awaiting?: boolean;
+}) {
   const parts = layoutTurn(t);
   const open = (i: number) => t.live && i === parts.length - 1; // only the last stretch is still growing
   const waiting = t.live && t.reply.trim() === "";
-  const unplaced = t.steers.filter((s) => s.state !== "delivered");
+  const unplaced = t.steers.filter((s) => awaiting || s.state !== "delivered");
   return (
     <article className="turn">
       <div className="msg msg-user">
@@ -584,7 +589,7 @@ function TurnView({ turn: t, onOpenSettings }: { turn: Shown; onOpenSettings: ()
         </ul>
       )}
 
-      <div className="msg msg-reply">
+      {!awaiting && <div className="msg msg-reply">
         <span className="msg-label">
           <span className="msg-avatar" aria-hidden="true">
             <ChatIcon width={11} height={11} />
@@ -606,11 +611,11 @@ function TurnView({ turn: t, onOpenSettings }: { turn: Shown; onOpenSettings: ()
             </div>
           ),
         )}
-      </div>
+      </div>}
 
       {unplaced.map((s) => (
         <div key={s.id} className={`msg msg-steer ${s.state}`}>
-          <span className="msg-label">{s.state === "pending" ? "You, steering…" : "You, not delivered"}</span>
+          <span className="msg-label">{s.state === "delivered" ? "You, steering" : s.state === "pending" ? "You, steering…" : "You, not delivered"}</span>
           <p className="msg-text">{s.text}</p>
           {s.state === "missed" && <p className="steer-why">{missedWhy(s.reason)} It is in your queue.</p>}
         </div>

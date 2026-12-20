@@ -72,13 +72,23 @@ During the attempt the chat shows what it can see, a model menu (you can switch 
 
 Before Claude was added, the Gemini model settings were called `ASSISTANT_MODEL_STRONG`, `ASSISTANT_MODEL_WEAK` and `ASSISTANT_CONTEXT_WINDOW`. Those names still work for Gemini, and the server prints a warning naming the new one.
 
-What leaves your machine: with the assistant on, your prompts, the open file or selection and the files the assistant reads are sent to the provider you chose (Google or Anthropic) through your key. The key stays on the server; it is not sent to the browser or written to the attempt folder, the session log or error messages. With the assistant off, nothing is sent anywhere.
+What leaves your machine: with the assistant on, your prompts, the open file or selection and the files the assistant reads are sent to the provider you chose (Google or Anthropic) through your key. The key stays on the server; it is not sent to the browser or written to the attempt folder, the session log or error messages. Asking for a written narrative of a report also sends its scores and a summary of that session's log, including your prompts and terminal commands, but no files. With the assistant off and no narrative asked for, nothing is sent anywhere.
 
 ## How scoring stays honest
 
 - Run Tests does not run in your terminal's sandbox. It copies your workspace, replaces the tests and test configuration with the originals, and runs that copy in a fresh sandbox.
 - So editing, deleting or adding test files never changes the score, and your own edits to tests are left alone. Use the terminal to run your edited tests.
 - The session log (`meta/events.jsonl`) records saves, pastes, test runs and terminal commands, and with the assistant on, your prompts, its replies and whether a paste matched a code block from a reply (the pasted text is not stored). The report reads it.
+
+## Replay
+
+Once an attempt has ended, the server can rebuild it step by step from its session log: a timeline (`GET /api/attempts/:id/replay`), the files changed at a step (`/replay/files?at=N`) and one file's content then (`/replay/file?at=N&path=P`). A file's content at a step comes from the latest save or test run before it, so edits made in the terminal appear at the next test run. The report response (`/report`) also carries `links` from each scored area, suggestion and ticket to the events behind them; they are not stored in the saved report. See `PLAN.md` section 9.
+
+In the app, open a finished attempt's report and choose **Replay**, or **Show in replay** beside a piece of feedback. Step with the arrow keys (Home and End jump to the ends); the step stays in the address, so a reload or a shared link on the same machine opens it again.
+
+## Narrative
+
+On a finished report, **Write the narrative** asks a model to describe the session: an overview and a paragraph per scored area, with citations that open the replay at that moment. It needs a saved API key, costs one call each time, and does not change any score. It is saved as `meta/narrative.md` in the attempt's folder.
 
 ## Checks
 

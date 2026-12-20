@@ -47,6 +47,11 @@
  *
  *        (the five shipped templates plus "live-fallible"), then start the server with
  *        TEMPLATES_DIR=/tmp/live-templates npm run dev and run --only 8.
+ *   9.9  (narrative-and-replay, task 7.3) runs the tests, sends one prompt, finishes the attempt
+ *        and asks for the report's narrative -> paragraphs written, cited events found and
+ *        missing, tokens; the report must be the same before and after, and no key-like text may
+ *        be in any file of the attempt folder. One prompt and one narrative call. Not in the
+ *        default list: run it with --only 9.
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -385,6 +390,47 @@ async function check8() {
   };
 }
 
+async function check9() {
+  const a = await start({ context: "full-repo" });
+  // Both stream; the check only needs them to be over.
+  const stream = async (url) => {
+    const res = await fetch(BASE + url, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    const text = await res.text();
+    if (!res.ok || /^event: error$/m.test(text)) throw new Error(`${url} failed: ${res.status} ${text.slice(-400)}`);
+  };
+  await stream(`/api/attempts/${a.id}/test-runs`);
+  await turn(a.id, { text: "In two sentences, how does src/routes/lists.ts handle a request for one list?" });
+  await stream(`/api/attempts/${a.id}/finish`);
+  const view = await api("GET", `/api/attempts/${a.id}`);
+  if (view.json.status === "finishing") await api("POST", `/api/attempts/${a.id}/explanations`, { skip: true });
+  const before = await api("GET", `/api/attempts/${a.id}/report`);
+  if (before.status !== 200) throw new Error(`no report: ${before.status} ${JSON.stringify(before.json)}`);
+  const written = await api("POST", `/api/attempts/${a.id}/narrative`);
+  if (written.status !== 200) {
+    results["9.9"] = { attempt: a.id, status: written.status, error: written.json?.error, kind: written.json?.kind };
+    return;
+  }
+  const after = await api("GET", `/api/attempts/${a.id}/report`);
+  const n = written.json.narrative;
+  const citations = [n.overview, ...n.areas].flatMap((p) => p.citations);
+  results["9.9"] = {
+    attempt: a.id,
+    provider: n.provider,
+    modelId: n.modelId,
+    scoredAreas: before.json.areas.filter((x) => x.score !== null).length,
+    paragraphs: { overview: 1, areas: n.areas.length },
+    citations: {
+      found: citations.filter((c) => c.found).length,
+      missing: citations.filter((c) => !c.found).map((c) => c.seq),
+    },
+    usage: n.usage,
+    reportUnchanged: JSON.stringify(before.json) === JSON.stringify(after.json),
+    keyLikeTextIn: filesWithKeyLikeText(path.join(ATTEMPTS, a.id)),
+    overview: n.overview.text,
+    areas: Object.fromEntries(n.areas.map((p) => [p.key, p.text])),
+  };
+}
+
 // The server's settings: every provider and the default. The provider under test must be usable.
 const settings = await api("GET", "/api/assistant/settings");
 const providers = settings.json?.providers ?? [];
@@ -400,7 +446,7 @@ if (!under?.usable) {
   );
   process.exit(1);
 }
-const checks = { 1: check1, 2: check2, 3: check3, 4: check4, 5: check5, 6: check6, 7: check7, 8: check8 };
+const checks = { 1: check1, 2: check2, 3: check3, 4: check4, 5: check5, 6: check6, 7: check7, 8: check8, 9: check9 };
 for (const n of ONLY) {
   process.stderr.write(`running 9.${n}...\n`);
   try {

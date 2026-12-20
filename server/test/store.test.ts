@@ -37,4 +37,17 @@ describe("FsStore", () => {
     expect(fs.existsSync(path.join(store.attemptDir("aaaaaa1"), "meta", "attempt.json"))).toBe(true);
     expect(fs.existsSync(path.join(store.attemptDir("aaaaaa1"), "workspace", "attempt.json"))).toBe(false);
   });
+  it("saves a narrative in meta/ in both forms, and replaces it", async () => {
+    const meta = path.join(store.attemptDir("aaaaaa1"), "meta");
+    expect(await store.getNarrative("aaaaaa1")).toBeNull();
+    await store.putNarrative("aaaaaa1", { overview: "first" }, "# first\n");
+    expect(await store.getNarrative("aaaaaa1")).toEqual({ overview: "first" });
+    expect(fs.readFileSync(path.join(meta, "narrative.md"), "utf8")).toBe("# first\n");
+
+    await store.putNarrative("aaaaaa1", { overview: "second" }, "# second\n");
+    expect(await store.getNarrative("aaaaaa1")).toEqual({ overview: "second" });
+    expect(fs.readFileSync(path.join(meta, "narrative.md"), "utf8")).toBe("# second\n");
+    expect(fs.readdirSync(meta).filter((f) => f.endsWith(".tmp"))).toEqual([]);
+    expect(await store.getReport("aaaaaa1")).toBeNull();
+  });
 });

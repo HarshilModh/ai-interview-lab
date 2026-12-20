@@ -1,0 +1,12 @@
+/* ---------- the report's narrative (components/Narrative.tsx) ---------- */
+.narrative-text { margin: 0; max-width: 68ch; white-space: pre-line; overflow-wrap: anywhere; line-height: 1.6; color: var(--text-2); }
+.narrative .narrative-text { color: var(--ink); border-left: 2px solid var(--assist); padding-left: var(--space-3); }
+.narrative .small-print { margin-top: var(--space-2); }
+.narrative-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-top: var(--space-3); }
+.narrative-actions .small-print { flex: 1; min-width: 240px; margin: 0; }
+.narrative .error-banner { margin-top: var(--space-3); }
+.narrative-warn { margin: var(--space-2) 0 0; font-size: var(--text-xs); color: var(--warn); }
+/* Teal marks the model's text, as everywhere else. */
+.area-note { margin-top: var(--space-2); padding-left: var(--space-3); border-left: 2px solid var(--assist); }
+.cite { font: 500 0.85em var(--font-mono); white-space: nowrap; }
+.cite-missing { font: 0.85em var(--font-mono); color: var(--muted); white-space: nowrap; }

@@ -325,3 +325,51 @@ describe("paste signals", () => {
     expect(s.medianMinutesReplyToPaste).toBeNull();
   });
 });
+
+describe("which terminal commands count as a run", () => {
+  const firstRun = (command: string, runtime?: "node" | "python") => {
+    reset();
+    const events = [start(), ev(1, "terminal-cmd", { command }), save(3), run(5, ["ta"])];
+    return computeSignals(record, events, { ...facts, runtime }, noDiff);
+  };
+
+  it.each([
+    "pytest", "pytest tests/test_waitlist.py -k first", "/opt/venv/bin/pytest -x", "python -m pytest", "python3 -u -m pytest -q",
+    "cd /workspace && pytest", "DEBUG=1 time pytest", "timeout 20 pytest", "python manage.py serve", "python manage.py runserver 8080 &",
+    "./manage.py test", "python manage.py shell -c 'print(1)'", "python -c 'import bookings'", "python scratch/repro.py", "python - <<EOF",
+    "curl -s localhost:8080/events", "python manage.py serve & sleep 2; curl localhost:8080/events", "for i in 1 2; do curl localhost:8080/events; done",
+  ])("on a Python challenge, counts: %s", (command) => {
+    const s = firstRun(command, "python");
+    expect(s.firstRun).toEqual({ kind: "terminal", minutes: 1 });
+    expect(s.firstRunBeforeFirstChange).toBe(true);
+  });
+
+  it.each([
+    "ls", "cat pytest.ini", "vim tests/test_events.py", "grep -rn pytest .", "pip show pytest", "which pytest", "python --version",
+    "python manage.py check", "python manage.py makemigrations --check", "python -m compileall .", "python -m py_compile bookings/clock.py", "npm test",
+  ])("on a Python challenge, does not count: %s", (command) => {
+    const s = firstRun(command, "python");
+    expect(s.firstRun).toEqual({ kind: "test", minutes: 5 });
+    expect(s.firstRunBeforeFirstChange).toBe(false);
+  });
+
+  it("on a Node challenge the commands are the same as before, and Python's do not count", () => {
+    for (const runtime of ["node", undefined] as const) {
+      for (const c of ["npm test", "npx jest tests/a.test.ts", "npm run dev", "curl localhost:3000", "node x.js"]) {
+        expect(firstRun(c, runtime).firstRun?.kind, c).toBe("terminal");
+      }
+      for (const c of ["pytest", "python manage.py serve", "ls node_modules"]) expect(firstRun(c, runtime).firstRun?.kind, c).toBe("test");
+    }
+  });
+
+  it("a Python command after a paste of assistant code counts as checking it", () => {
+    const pasted = (runtime: "node" | "python") => {
+      reset();
+      const reply = ev(1, "reply", { promptSeq: 1, text: "ok", charged: true });
+      const events = [start(), reply, ev(2, "paste", { path: "a.py", chars: 9, match: { replySeq: reply.seq, block: 0, kind: "exact" } }), ev(3, "terminal-cmd", { command: "pytest -q" })];
+      return computeSignals(record, events, { ...facts, runtime }, noDiff).checkedPastes;
+    };
+    expect(pasted("python")).toBe(1);
+    expect(pasted("node")).toBe(0);
+  });
+});

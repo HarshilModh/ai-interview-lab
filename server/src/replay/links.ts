@@ -4,6 +4,7 @@ import {
   closingEvent, firstRunOf, fixProgress, longestStall, savesBeforeRuns, timeBounds,
 } from "../grading/signals.js";
 import type { LabEvent } from "../store/Store.js";
+import type { Runtime } from "../runtimes.js";
 import { normalizePath } from "./files.js";
 
 /**
@@ -30,6 +31,8 @@ export interface LinkRecord {
   bugIds: string[];
   bugTests: Record<string, string[]> | null;
   createdAt: string;
+  /** The challenge's runtime, so the first run is the one the score used. */
+  runtime?: Runtime;
 }
 
 const seqs = (events: (LabEvent | undefined)[]) => [...new Set(events.filter((e) => e !== undefined).map((e) => e!.seq))];
@@ -45,7 +48,7 @@ export function feedbackLinks(events: LabEvent[], report: Report, record: LinkRe
   const bySeq = (seq: number) => evs.find((e) => e.seq === seq);
 
   const rules: Record<AreaKey, () => (LabEvent | undefined)[]> = {
-    reproduce: () => [firstRunOf(evs)?.event],
+    reproduce: () => [firstRunOf(evs, record.runtime)?.event],
 
     breakdown: () => {
       const most = Math.max(0, ...progress.map((p) => p.fresh.length));

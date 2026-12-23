@@ -8,8 +8,14 @@ import { fileURLToPath } from "node:url";
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const IMAGE = process.env.SANDBOX_IMAGE ?? "interview-sandbox";
 /** Must match imageVersion in server/src/config.ts and the label in sandbox/Dockerfile. */
-export const IMAGE_VERSION = 2;
+export const IMAGE_VERSION = 3;
 export const CHALLENGES_DIR = path.join(ROOT, "challenges");
+
+/** Folders never copied out of a solution. Must match HIDDEN in server/src/protected.ts. */
+export const HIDDEN = new Set(["node_modules", ".git", ".lab", "__pycache__", ".pytest_cache"]);
+
+/** fs.cpSync filter that leaves hidden folders out. */
+export const notHidden = (src) => !HIDDEN.has(path.basename(src));
 
 export function docker(args, opts = {}) {
   return spawnSync("docker", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, ...opts });
@@ -18,6 +24,42 @@ export function docker(args, opts = {}) {
 export function engineRunning() {
   const r = docker(["info", "--format", "{{.ServerVersion}}"]);
   return r.status === 0 && r.stdout.trim() !== "";
+}
+
+/**
+ * Per-language dependency handling. depsFiles, hashTag and depsTarget mirror
+ * RUNTIMES in server/src/runtimes.ts (the lock hashes must agree).
+ * `install` is the shell command setup runs as root, with network, in a
+ * container where each depsFile is at /deps/<file> and the volume is mounted
+ * at depsTarget.
+ */
+export const RUNTIMES = {
+  node: {
+    depsFiles: ["package.json", "package-lock.json"],
+    depsTarget: "/workspace/node_modules",
+    // Installs into /deps/node_modules, where the volume is mounted for setup.
+    installTarget: "/deps/node_modules",
+    install: "cd /deps && npm ci --no-audit --no-fund && chmod -R a+rX node_modules",
+  },
+  python: {
+    depsFiles: ["requirements.txt"],
+    hashTag: "python-venv-1",
+    depsTarget: "/opt/venv",
+    installTarget: "/opt/venv",
+    // Every package pinned with its hash; the venv lives where attempts mount it,
+    // so the scripts' #! lines are right.
+    install:
+      "python3 -m venv /opt/venv" +
+      " && /opt/venv/bin/pip install --no-cache-dir --disable-pip-version-check --no-input --require-hashes -r /deps/requirements.txt" +
+      " && chmod -R a+rX /opt/venv",
+  },
+};
+
+/** A challenge's runtime entry: node when it declares none. */
+export function runtimeOf(challenge) {
+  const name = challenge.runtime ?? "node";
+  if (!Object.hasOwn(RUNTIMES, name)) throw new Error(`challenge ${challenge.id}: unknown runtime ${JSON.stringify(name)}`);
+  return RUNTIMES[name];
 }
 
 export function listChallenges() {
@@ -36,10 +78,12 @@ export function depsVolume(challengeId) {
   return `lab-deps-${challengeId}`;
 }
 
-/** Hash of the dependency manifest; the volume is rebuilt when it changes. */
-export function lockHash(challengeDir) {
+/** Hash of the dependency manifest; the volume is rebuilt when it changes. Must match server/src/challenges.ts. */
+export function lockHash(challengeDir, runtime = "node") {
+  const rt = RUNTIMES[runtime];
   const h = createHash("sha256");
-  for (const f of ["package.json", "package-lock.json"]) {
+  if (rt.hashTag) h.update(rt.hashTag);
+  for (const f of rt.depsFiles) {
     h.update(fs.readFileSync(path.join(challengeDir, "solution", f)));
   }
   return h.digest("hex").slice(0, 16);

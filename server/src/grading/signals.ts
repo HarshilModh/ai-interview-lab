@@ -1,3 +1,4 @@
+import { isRunCommand, type Runtime } from "../runtimes.js";
 import type { LabEvent } from "../store/Store.js";
 import type { ChallengeFacts, DiffStats } from "./facts.js";
 import type { FlawSummary } from "./flaws.js";
@@ -98,9 +99,6 @@ export interface Signals {
   terminalCommands: number;
 }
 
-/** Terminal commands that run the tests or call the service count as a run for the first-run signal. */
-export const RUN_LIKE = /\b(jest|vitest)\b|\bnpm\s+(run\s+)?(test|start|dev)\b|\bnpx\s+(jest|vitest|tsx|ts-node)\b|\b(curl|wget|http|httpie|node|tsx|ts-node)\b/;
-
 interface TestRunData {
   status?: string;
   score?: { regressions?: string[] } | null;
@@ -161,8 +159,6 @@ function median(xs: number[]): number | null {
 // (replay/links.ts) both use these, so a link always points at the event the score used.
 // `evs` is the whole log in sequence order.
 
-const isRunCommand = (e: LabEvent) => e.type === "terminal-cmd" && RUN_LIKE.test(String((e.data as any).command ?? ""));
-
 /** The test runs the candidate chose to make: runs after Finish are the system's final run. */
 export function candidateRunsOf(evs: LabEvent[]): LabEvent[] {
   const finishIdx = evs.findIndex((e) => e.type === "finish");
@@ -170,10 +166,10 @@ export function candidateRunsOf(evs: LabEvent[]): LabEvent[] {
 }
 
 /** The first run before Finish: a test run, or a terminal command that runs the tests or calls the service. */
-export function firstRunOf(evs: LabEvent[]): { event: LabEvent; kind: "test" | "terminal" } | null {
+export function firstRunOf(evs: LabEvent[], runtime?: Runtime): { event: LabEvent; kind: "test" | "terminal" } | null {
   const finishIdx = evs.findIndex((e) => e.type === "finish");
   const test = candidateRunsOf(evs)[0];
-  const command = evs.find((e, i) => isRunCommand(e) && (finishIdx === -1 || i < finishIdx));
+  const command = evs.find((e, i) => isRunCommand(e, runtime) && (finishIdx === -1 || i < finishIdx));
   if (command && (!test || command.seq < test.seq)) return { event: command, kind: "terminal" };
   return test ? { event: test, kind: "test" } : null;
 }
@@ -277,7 +273,7 @@ export function computeSignals(
   // --- first run versus first change
   const saveEvents = evs.filter((e) => e.type === "file-save");
   const terminalEvents = evs.filter((e) => e.type === "terminal-cmd");
-  const first = firstRunOf(evs);
+  const first = firstRunOf(evs, facts.runtime);
   const firstRunEv = first?.event;
   const firstKind = first?.kind ?? "test";
   let changesBeforeFirstRun = 0;
@@ -324,7 +320,7 @@ export function computeSignals(
   const beforeFinish = (e: LabEvent) => finishIdx === -1 || evs.indexOf(e) < finishIdx;
   const matched = evs.filter((e) => e.type === "paste" && beforeFinish(e) && (e.data as any).match && typeof (e.data as any).match.replySeq === "number");
   const checks = evs.filter(
-    (e) => beforeFinish(e) && (e.type === "test-run" || (e.type === "terminal-cmd" && RUN_LIKE.test(String((e.data as any).command ?? "")))),
+    (e) => beforeFinish(e) && (e.type === "test-run" || isRunCommand(e, facts.runtime)),
   );
   const aiPastes: PasteSignal[] = matched.map((p, i) => {
     const until = matched[i + 1]?.seq ?? Infinity;

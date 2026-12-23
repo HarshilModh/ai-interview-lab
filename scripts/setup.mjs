@@ -3,7 +3,7 @@
 // dependencies into a named volume, so attempts never need the network.
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { ROOT, IMAGE, docker, engineRunning, listChallenges, depsVolume, lockHash, volumeHash } from "./lib.mjs";
+import { ROOT, IMAGE, docker, engineRunning, listChallenges, depsVolume, lockHash, runtimeOf, volumeHash } from "./lib.mjs";
 
 function run(args) {
   const r = spawnSync("docker", args, { stdio: "inherit" });
@@ -22,8 +22,9 @@ console.log(`==> Building image ${IMAGE}`);
 run(["build", "-q", "-t", IMAGE, path.join(ROOT, "sandbox")]);
 
 for (const c of listChallenges()) {
+  const rt = runtimeOf(c);
   const volume = depsVolume(c.id);
-  const want = lockHash(c.dir);
+  const want = lockHash(c.dir, c.runtime);
   if (volumeHash(volume) === want) {
     console.log(`==> ${c.id}: dependencies up to date (${volume})`);
     continue;
@@ -35,11 +36,10 @@ for (const c of listChallenges()) {
   // Temporary container WITH network; installs inside Linux so native modules match.
   run([
     "run", "--rm",
-    "-v", `${path.join(sol, "package.json")}:/deps/package.json:ro`,
-    "-v", `${path.join(sol, "package-lock.json")}:/deps/package-lock.json:ro`,
-    "-v", `${volume}:/deps/node_modules`,
+    ...rt.depsFiles.flatMap((f) => ["-v", `${path.join(sol, f)}:/deps/${f}:ro`]),
+    "-v", `${volume}:${rt.installTarget}`,
     "-w", "/deps", "--user", "root",
-    IMAGE, "sh", "-c", "npm ci --no-audit --no-fund && chmod -R a+rX node_modules",
+    IMAGE, "sh", "-c", rt.install,
   ]);
 }
 console.log("==> Setup complete");

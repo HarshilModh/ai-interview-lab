@@ -13,6 +13,7 @@
     "@ai-sdk/google": "4.0.130",
     "ai": "7.0.188",
     "express": "^4.21.2",
+    "fast-xml-parser": "^5.12.1",
     "node-pty": "^1.1.0",
     "picomatch": "^4.0.7",
     "ws": "^8.23.0",

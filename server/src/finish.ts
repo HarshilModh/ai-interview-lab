@@ -34,7 +34,7 @@ export async function writeReport(
   // Planted flaws (a fallible round only): read the snapshots and the final files once here,
   // so the scoring itself stays pure.
   const flaws = isFallibleLog(events)
-    ? classifyFlaws(events, await gatherFlawInputs(store, rec.id, events, textFiles(workspaceDir(store, rec.id))))
+    ? classifyFlaws(events, await gatherFlawInputs(store, rec.id, events, textFiles(workspaceDir(store, rec.id))), c.runtime)
     : null;
   const report = buildReport({
     attemptId: rec.id,
@@ -272,7 +272,7 @@ export type ShownReport = Report & { links: FeedbackLinks };
 
 /** Links are worked out from the log on every read and never written into the report files. */
 async function withLinks(deps: Deps, rec: AttemptRecord, c: Challenge, report: Report): Promise<ShownReport> {
-  const record = { bugIds: rec.bugIds, bugTests: resolveBugTests(rec, c), createdAt: rec.createdAt };
+  const record = { bugIds: rec.bugIds, bugTests: resolveBugTests(rec, c), createdAt: rec.createdAt, runtime: c.runtime };
   return { ...report, links: feedbackLinks(await deps.store.readEvents(rec.id), report, record) };
 }
 

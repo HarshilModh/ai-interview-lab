@@ -1,0 +1,14 @@
+diff --git a/bookings/services/booking_service.py b/bookings/services/booking_service.py
+index 6935903..5e3f415 100644
+--- a/bookings/services/booking_service.py
++++ b/bookings/services/booking_service.py
+@@ -21,8 +21,7 @@ def book(user: User, event_id: int, seats: int) -> Booking:
+         raise Conflict("the event does not have that many seats")
+     if bookings.seats_held_by(event, user) + seats > MAX_SEATS_PER_PERSON:
+         raise Conflict(f"a person can have at most {MAX_SEATS_PER_PERSON} seats at an event")
+-    # New bookings go behind anyone already waiting, even when they would fit.
+-    fits = seats <= waitlist.free_seats(event) and not bookings.waitlist(event).exists()
++    fits = seats <= waitlist.free_seats(event)
+     return bookings.create(
+         event,
+         user,

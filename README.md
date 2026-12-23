@@ -2,7 +2,7 @@
 
 Rehearse is a local practice environment for AI-assisted coding interviews. You get a realistic multi-file repository with seeded bugs, a browser editor, and a sandboxed test runner that scores how many bugs you have fixed.
 
-This is an early version: four bug-fix challenges on Express + TypeScript services (a movie watchlist, an issue tracker, a loan service and a community board, each drawing six bugs from its pool), a terminal, a recorded session log and an optional read-only AI assistant that you power with your own Gemini or Claude API key. See `PLAN.md` for where it is going.
+This is an early version: five bug-fix challenges, each drawing six bugs from its pool: four Express + TypeScript services (a movie watchlist, an issue tracker, a loan service and a community board) and a Django service (event booking), a terminal, a recorded session log and an optional read-only AI assistant that you power with your own Gemini or Claude API key. See `PLAN.md` for where it is going.
 
 ## Prerequisites
 
@@ -20,7 +20,7 @@ npm install
 npm run setup
 ```
 
-`npm run setup` runs once. It builds the `interview-sandbox` image (about 600 MB, from `node:22-bookworm-slim`) and installs each challenge's npm packages into a Docker volume (`lab-deps-<challenge>`). This is the only step that uses the network; attempts run with networking disabled. Run it again after a challenge's dependencies change or after updating this project; the app tells you when the sandbox image is out of date. It does nothing when everything is current.
+`npm run setup` runs once. It builds the `interview-sandbox` image (about 630 MB, from `node:22-bookworm-slim`, with Node and Python) and installs each challenge's packages into a Docker volume (`lab-deps-<challenge>`): npm packages for a Node challenge, a Python virtual environment for a Python one. This is the only step that uses the network; attempts run with networking disabled. Run it again after a challenge's dependencies change or after updating this project; the app tells you when the sandbox image is out of date. It does nothing when everything is current.
 
 ## Run
 

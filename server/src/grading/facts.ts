@@ -5,6 +5,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { loadBug, type Challenge } from "../challenges.js";
 import { diffTrees, protectedMatcher } from "../protected.js";
+import type { Runtime } from "../runtimes.js";
 
 const execFileP = promisify(execFile);
 
@@ -24,6 +25,8 @@ export interface BugFact {
 export interface ChallengeFacts {
   /** The round's time limit; null for a round with none (free practice). */
   timeLimitMin: number | null;
+  /** Decides which terminal commands count as a run. */
+  runtime?: Runtime;
   bugs: BugFact[];
 }
 
@@ -51,7 +54,7 @@ export function challengeFacts(c: Challenge, bugIds: string[], timeLimitMin: num
       /* the bug was removed from the challenge: its per-bug signals are unavailable */
     }
   }
-  return { timeLimitMin, bugs };
+  return { timeLimitMin, runtime: c.runtime, bugs };
 }
 
 export interface DiffFile {

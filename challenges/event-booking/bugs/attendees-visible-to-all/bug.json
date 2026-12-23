@@ -1,0 +1,8 @@
+{
+  "ticket": "Anyone signed in can see the names of everybody who booked an event, not only its organizer.",
+  "category": "missing permission check",
+  "fix": "list_bookings() in services/event_service.py loads the event with get_event(); it must use _organized_by(), which refuses everyone but the organizer.",
+  "tests": [
+    "tests.test_events.TestAttendees test_others_cannot_see_them"
+  ]
+}

@@ -7,7 +7,8 @@ A bug-fix challenge is a correct repository (`solution/`) plus a **pool** of see
 ```
 challenges/<challenge>/
   challenge.json          "bugs": the pool (every bug id), "bugCount": bugs per attempt,
-                          "summary": one line for the picker, "typecheckCmd": optional type check
+                          "summary": one line for the picker, "typecheckCmd": optional type check,
+                          "runtime": "node" (the default) or "python"
   solution/               the correct repository; its whole test suite passes
   bugs/<bugId>/
     bug.json              ticket, category, fix, tests, conflictsWith (optional)
@@ -93,7 +94,33 @@ Options: `--challenge <id>` checks one challenge (while you write a new challeng
 
 ## Writing a new challenge
 
-Start from an existing challenge's toolchain files (`package.json` with only the name changed, `package-lock.json`, `tsconfig.json`, `jest.config.js`) and the same layers: routes → services → repositories → models. Set `"typecheckCmd": "node_modules/.bin/tsc --noEmit -p ."` and a `summary`, add `challenges/<id>/README.md` (the task text shown above the tickets; copy an existing one), then write the solution and its tests before any bug, and check them with `npm run verify-challenges -- --challenge <id>` (run `npm run setup` first so the challenge has its dependency volume).
+Start from an existing challenge's toolchain files (`package.json` with only the name changed, `package-lock.json`, `tsconfig.json`, `jest.config.js`) and the same layers: routes → services → repositories → models. Set `"typecheckCmd": "node_modules/.bin/tsc --noEmit -p ."` and a `summary`, add `challenges/<id>/README.md` (the task text shown above the tickets; copy an existing one), then write the solution and its tests before any bug, and check them with `npm run verify-challenges -- --challenge <id>` (run `npm run setup` first so the challenge has its dependency volume). While the pool is empty the app does not offer the challenge, and that command checks the solution only.
+
+### Runtime
+
+`runtime` says which language the challenge is written in, and so how `npm run setup` installs its packages and where attempts find them. Leave it out for Node. It also decides which terminal commands count as running the code when an attempt is scored: `npm test` or `node` for Node, `pytest` or `python manage.py serve` for Python, `curl` for both (`runLike` in `server/src/runtimes.ts`).
+
+| `runtime` | Dependency files in `solution/` | Installed with | Mounted read-only at |
+| --- | --- | --- | --- |
+| `node` | `package.json`, `package-lock.json` | `npm ci` | `/workspace/node_modules` |
+| `python` | `requirements.txt` | `pip install --require-hashes` into a virtual environment | `/opt/venv` |
+
+A Python challenge's `requirements.txt` pins every package, including the ones its packages need, each with its hash, so setup installs the same files every time. One way to write it, from a list of the top-level packages in `requirements.in`, is `pip-compile --generate-hashes` from `pip-tools`. The terminal has `/opt/venv/bin` on its `PATH`, so `python` and `pytest` are the challenge's own. The scored test command runs in a login shell, which resets `PATH`, so write it with full paths (`/opt/venv/bin/python`, `/opt/venv/bin/pytest`). The sandbox never writes `.pyc` files. `__pycache__` and `.pytest_cache` folders are hidden like `node_modules`: they are never listed, never shown to the assistant and never copied into a scored run, a starting repository or a `make-bug` draft.
+
+When the dependency files change, run `npm run setup` again; it rebuilds only that challenge's volume.
+
+### Test report
+
+`testCmd` writes a report to `/out/<reportFile>`, and `reportParser` says how to read it. The app and the verifier use the same readers (`server/src/reportParsers.ts`), so a test has the same name in both.
+
+| `reportParser` | Written by | A test's full name, as `bug.json` declares it |
+| --- | --- | --- |
+| `jest-json` | `jest --json --outputFile=/out/jest.json` | the `describe` titles and the test title: `lists creating a list responds with 201 Created` |
+| `junit-xml` | `pytest -o junit_family=xunit1 --junitxml=/out/junit.xml` | the dotted module (and class), then the function: `tests.test_lists.TestCreate test_returns_201` |
+
+For a Django challenge, start from `challenges/event-booking`. Its test command runs `manage.py check` before pytest: Django otherwise loads the views on the first request, so a syntax error would look like many failing tests instead of an errored run. Protect every configuration file pytest reads, including those the solution does not have (`**/conftest.py`, `pytest.toml`, `pyproject.toml`, `setup.cfg`, `tox.ini`), or a candidate could add one that skips tests.
+
+pytest needs `-o junit_family=xunit1`: without it the report does not say which file a test is in, and the verifier cannot check that every test file is protected. A test whose fixture fails, before or after it, counts as failed. A test file that cannot be imported makes the whole run errored, so it changes no score. The verifier treats a skipped test as failing.
 
 Patterns the existing challenges use, so behaviour that depends on who is asking or on the time stays easy to test:
 

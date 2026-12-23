@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { dockerReady, testSandbox, tmpSpec } from "./helpers.js";
+import { IMAGE, dockerReady, rid, testSandbox, tmpSpec } from "./helpers.js";
 
 describe.skipIf(!dockerReady)("DockerSandbox (needs Docker)", () => {
   const sandbox = testSandbox();
@@ -138,4 +138,55 @@ describe.skipIf(!dockerReady)("orphan cleanup (needs Docker)", () => {
       await b.cleanupOrphans();
     }
   }, 60_000);
+});
+
+describe.skipIf(!dockerReady)("Python in the sandbox (needs Docker)", () => {
+  const sandbox = testSandbox();
+  // A dependency volume holding a virtual environment, as setup makes for a Python
+  // challenge (built here without pip, so the test needs no network).
+  const volume = `labtest-venv-${rid(4)}`;
+  const spec = tmpSpec([{ volume, target: "/opt/venv" }]);
+  const run = (cmd: string[]) => sandbox.exec(spec.attemptId, cmd, { timeoutMs: 30_000 });
+  /** A command in the candidate's terminal shell, with the session-log markers removed. */
+  const terminal = async (script: string) =>
+    (await run(["bash", "--rcfile", "/etc/lab/bashrc", "-ic", script])).output.replace(/\x1b\]697;[^\x07]*\x07/g, "");
+
+  beforeAll(async () => {
+    execFileSync("docker", ["volume", "create", "--label", "ai-interview-lab-test=1", volume]);
+    execFileSync("docker", ["run", "--rm", "--user", "root", "-v", `${volume}:/opt/venv`, IMAGE, "python3", "-m", "venv", "--without-pip", "/opt/venv"]);
+    fs.writeFileSync(path.join(spec.workspaceDir, "greet.py"), "def hello():\n    return 'hi'\n");
+    await sandbox.start(spec);
+  }, 120_000);
+  afterAll(async () => {
+    await sandbox.cleanupOrphans();
+    execFileSync("docker", ["volume", "rm", "-f", volume]);
+  }, 60_000);
+
+  it("the terminal runs the challenge's virtual environment", async () => {
+    const out = await terminal("command -v python; python -c 'import sys; print(sys.prefix)'");
+    expect(out).toContain("/opt/venv/bin/python");
+    expect(out).toContain("\n/opt/venv");
+  });
+
+  it("a scored run's login shell reaches it by its full path", async () => {
+    const r = await run(["sh", "-lc", "/opt/venv/bin/python -c 'import greet; print(greet.hello())'"]);
+    expect(r.exitCode).toBe(0);
+    expect(r.output.trim()).toBe("hi");
+  });
+
+  it("writes no compiled files into the workspace", async () => {
+    await run(["sh", "-c", "cd /workspace && python3 -c 'import greet'"]);
+    expect(fs.existsSync(path.join(spec.workspaceDir, "__pycache__"))).toBe(false);
+  });
+
+  it("the installed packages are read-only", async () => {
+    const r = await run(["sh", "-c", "touch /opt/venv/lib/planted.py"]);
+    expect(r.exitCode).not.toBe(0);
+    expect(r.output).toMatch(/Read-only file system/);
+  });
+
+  it("has no network from Python either", async () => {
+    const r = await run(["python3", "-c", "import urllib.request; urllib.request.urlopen('https://example.com', timeout=5)"]);
+    expect(r.exitCode).not.toBe(0);
+  });
 });

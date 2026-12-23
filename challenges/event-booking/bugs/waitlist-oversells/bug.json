@@ -1,0 +1,8 @@
+{
+  "ticket": "After one couple cancelled, two couples from the waitlist were confirmed for the same two seats.",
+  "category": "missing update",
+  "fix": "promote() in services/waitlist.py never lowers `free` after confirming a booking, so every waiting booking is compared with the same number of seats.",
+  "tests": [
+    "tests.test_waitlist.TestFillingFreeSeats test_the_longest_waiting_goes_first"
+  ]
+}

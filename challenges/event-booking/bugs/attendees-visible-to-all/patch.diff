@@ -1,0 +1,13 @@
+diff --git a/bookings/services/event_service.py b/bookings/services/event_service.py
+index ebe5377..fe6e73e 100644
+--- a/bookings/services/event_service.py
++++ b/bookings/services/event_service.py
+@@ -29,7 +29,7 @@ def create_event(organizer: User, title: str, starts_at: datetime, capacity: int
+ 
+ 
+ def list_bookings(user: User, event_id: int) -> QuerySet[Booking]:
+-    return bookings.for_event(_organized_by(user, event_id))
++    return bookings.for_event(get_event(event_id))
+ 
+ 
+ @transaction.atomic

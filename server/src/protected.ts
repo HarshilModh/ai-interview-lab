@@ -3,8 +3,14 @@ import fs from "node:fs";
 import path from "node:path";
 import picomatch from "picomatch";
 
-/** Folders that are never part of the candidate's repository. */
-export const HIDDEN = new Set(["node_modules", ".git", ".lab"]);
+/**
+ * Folders that are never part of the candidate's repository: installed packages,
+ * version control, the lab's own files, and what Python and pytest write while
+ * running. Hidden folders are not listed, not readable by the assistant, not
+ * counted as changes and never copied into a scored run. Mirrored by HIDDEN in
+ * scripts/lib.mjs.
+ */
+export const HIDDEN = new Set(["node_modules", ".git", ".lab", "__pycache__", ".pytest_cache"]);
 
 export type Change = "modified" | "deleted" | "added";
 export interface FileChange {

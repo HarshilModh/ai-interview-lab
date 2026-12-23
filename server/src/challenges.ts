@@ -5,6 +5,9 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { config } from "./config.js";
 import { conflicts, type Conflicts, type PoolBug } from "./pool.js";
+import { HIDDEN } from "./protected.js";
+import type { ReportParser } from "./reportParsers.js";
+import { parseRuntime, RUNTIMES, type Runtime } from "./runtimes.js";
 
 const execFileP = promisify(execFile);
 
@@ -27,12 +30,16 @@ export interface Challenge {
   /** One line on what the service does, shown in the picker. */
   summary: string;
   stack: string;
+  /** Language the challenge is written in; decides how its dependencies are installed. */
+  runtime: Runtime;
   mode: "bugfix";
   /** Nominal time limit in minutes. Only used to place the time-management marks. */
   timeLimitMin: number;
   testCmd: string;
-  reportParser: "jest-json";
+  /** How the report the test command writes is read. */
+  reportParser: ReportParser;
   reportFile: string;
+  /** Where the dependency volume is mounted: the challenge's own value, else its runtime's. */
   depsTarget: string;
   /** Hidden: a type-check command the verifier runs on the solution and on each bug alone. */
   typecheckCmd?: string;
@@ -60,13 +67,14 @@ export interface PublicChallenge {
 
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,60}$/;
 
+/** The challenges on offer. One whose pool is still empty is being written, and has nothing to fix yet. */
 export function listChallenges(): Challenge[] {
   if (!fs.existsSync(config.challengesDir)) return [];
   return fs
     .readdirSync(config.challengesDir)
     .filter((d) => ID_RE.test(d) && fs.existsSync(path.join(config.challengesDir, d, "challenge.json")))
     .map((d) => loadChallenge(d)!)
-    .filter(Boolean);
+    .filter((c) => c && c.bugs.length > 0);
 }
 
 export function loadChallenge(id: string): Challenge | null {
@@ -80,7 +88,12 @@ export function loadChallenge(id: string): Challenge | null {
   // Without a draw size an attempt gets the whole pool, as before pools existed.
   const bugCount = Number.isInteger(raw.bugCount) && raw.bugCount > 0 ? Math.min(raw.bugCount, bugs.length) : bugs.length;
   const summary = typeof raw.summary === "string" ? raw.summary : "";
-  return { ...raw, summary, bugs, bugCount, timeLimitMin, protected: Array.isArray(raw.protected) ? raw.protected : [], id, dir };
+  const runtime = parseRuntime(raw.runtime, id);
+  const depsTarget = typeof raw.depsTarget === "string" && raw.depsTarget ? raw.depsTarget : RUNTIMES[runtime].depsTarget;
+  return {
+    ...raw, summary, runtime, depsTarget, bugs, bugCount, timeLimitMin,
+    protected: Array.isArray(raw.protected) ? raw.protected : [], id, dir,
+  };
 }
 
 export function toPublic(c: Challenge): PublicChallenge {
@@ -118,9 +131,11 @@ export function depsVolume(challengeId: string): string {
 }
 
 /** Must match scripts/lib.mjs: the dependency volume is labelled with this hash. */
-export function lockHash(c: Challenge): string {
+export function lockHash(c: Pick<Challenge, "dir" | "runtime">): string {
+  const rt = RUNTIMES[c.runtime];
   const h = createHash("sha256");
-  for (const f of ["package.json", "package-lock.json"]) {
+  if (rt.hashTag) h.update(rt.hashTag);
+  for (const f of rt.depsFiles) {
     h.update(fs.readFileSync(path.join(c.dir, "solution", f)));
   }
   return h.digest("hex").slice(0, 16);
@@ -138,7 +153,8 @@ export function taskText(c: Challenge): string {
 export async function buildStartingRepo(c: Challenge, bugIds: string[], dest: string): Promise<void> {
   fs.cpSync(path.join(c.dir, "solution"), dest, {
     recursive: true,
-    filter: (src) => path.basename(src) !== "node_modules",
+    // Installed packages and caches an author's local runs left in solution/ stay out.
+    filter: (src) => !HIDDEN.has(path.basename(src)),
   });
   // The workspace may sit inside another git repository (this project's own
   // checkout). There, `git apply` resolves patch paths against that repository

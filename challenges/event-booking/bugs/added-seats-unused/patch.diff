@@ -1,0 +1,12 @@
+diff --git a/bookings/services/event_service.py b/bookings/services/event_service.py
+index ebe5377..6b5b159 100644
+--- a/bookings/services/event_service.py
++++ b/bookings/services/event_service.py
+@@ -39,7 +39,6 @@ def change_capacity(user: User, event_id: int, capacity: int) -> Event:
+     if capacity < bookings.confirmed_seats(event):
+         raise Conflict("more seats than that are already confirmed")
+     events.set_capacity(event, capacity)
+-    waitlist.promote(event)
+     return get_event(event_id)
+ 
+ 

@@ -1,0 +1,8 @@
+{
+  "ticket": "The app says I am number 0 on the waitlist, and my friend right behind me is number 1.",
+  "category": "off-by-one",
+  "fix": "position() in services/waitlist.py returns the zero-based list index; positions start at 1.",
+  "tests": [
+    "tests.test_waitlist.TestJoining test_position_counts_from_one"
+  ]
+}

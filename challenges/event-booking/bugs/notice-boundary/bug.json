@@ -1,0 +1,8 @@
+{
+  "ticket": "I cancelled exactly 24 hours before the start and was told it was too late, though the rules say that is still in time.",
+  "category": "off-by-one",
+  "fix": "cancel() in services/booking_service.py refuses when the time left is <= 24 hours; exactly 24 hours is in time, so it must be <.",
+  "tests": [
+    "tests.test_cancellations.TestNotice test_in_time_exactly_a_day_before"
+  ]
+}

@@ -18,7 +18,7 @@ export const IMAGE = "interview-sandbox";
  */
 export const ORIGINAL_SIX = ["missing-list-500", "duplicate-item", "remove-noop", "recs-include-listed", "create-status", "page-off-by-one"];
 
-export const IMAGE_VERSION = 2;
+export const IMAGE_VERSION = 3;
 
 function probe(args: string[]): boolean {
   try {

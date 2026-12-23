@@ -80,7 +80,7 @@ Templates shipped in phase 1:
 
 - **`web/`**: Vite + React + TypeScript, Monaco via `@monaco-editor/react`, xterm.js.
 - **`server/`**: Node + Express + TypeScript, run with `tsx`.
-- **`sandbox/`**: the Dockerfile for the image that runs all challenge code (Java 21 + Maven, Node 22, Python 3.13).
+- **`sandbox/`**: the Dockerfile for the image that runs all challenge code (Node 22 and Python 3.11; Java 21 + Maven is added with its challenge).
 - One `npm run dev` starts web and server together.
 
 ### Repo layout
@@ -98,7 +98,7 @@ rehearse/                      # (repository folder is still ai-interview-lab/)
     doctor.mjs                 # checks Docker, CLI versions, AI confinement (section 7)
     verify-challenges.ts       # bug pool checks (section 8)
     make-bug.mjs               # authoring helper for bug patches (section 8)
-  challenges/<id>/             # movie-watchlist, issue-tracker, loan-service, community-board (all Express)
+  challenges/<id>/             # movie-watchlist, issue-tracker, loan-service, community-board (Express), event-booking (Django)
     challenge.json             # mode, title, summary, stack, testCmd, typecheckCmd, runCmd, reportParser, protected globs, bug pool, bugCount
     solution/                  # the correct repo, full test suite green
     bugs/<bugId>/
@@ -149,7 +149,7 @@ docker run -d --name attempt-<id> --network none --cpus 2 --memory 2g --pids-lim
 ```
 
 - **User:** the container runs as the host user's UID and GID, not a fixed named user. This avoids file-ownership problems on Linux, which Docker Desktop on Mac hides.
-- **Dependencies:** each challenge gets its own read-only dependency volume. Node challenges mount it at `/workspace/node_modules`. Python challenges use a virtualenv baked into the image at `/opt/venvs/<challenge>`. Maven uses the shared `lab-m2` volume, including the wrapper's Maven distribution, so `./mvnw -o` works offline.
+- **Dependencies:** each challenge gets its own read-only dependency volume. Node challenges mount it at `/workspace/node_modules`. Python challenges mount theirs, a virtual environment, at `/opt/venv`. Maven will use the shared `lab-m2` volume, including the wrapper's Maven distribution, so `./mvnw -o` works offline.
 - **Setup:** `npm run setup` builds the image and fills the volumes. After that, no test run needs the internet.
 - **Run Tests:** `Sandbox.runOnce` runs the challenge's test command in a fresh one-off container (same limits, no network) against a staging copy of the workspace, streams output over SSE, and has a 120-second timeout. The attempt's own container is used only for the terminal. See section 6.
 - **Terminal:** xterm.js over a WebSocket to `node-pty` running `docker exec -it attempt-<id> bash`.
@@ -241,7 +241,7 @@ For every challenge (test runs in parallel containers, `--jobs`, default 4):
 5. Every bug can appear in some draw; prints how often each is drawn and how many distinct draws exist.
 6. 20 draws from fixed seeds each apply cleanly and fail exactly the union of their declared tests, and reverting any one bug in a draw turns exactly its tests green.
 
-The 19-bug `movie-watchlist` pool takes about 330 test runs, around 3 minutes; all four challenges together take about 840 runs, around 13 minutes with 4 at once. `--challenge <id>` checks one.
+The 19-bug `movie-watchlist` pool takes about 330 test runs, around 3 minutes; all five challenges together take about 1,170 runs, around 15 minutes with 4 at once. `--challenge <id>` checks one.
 
 ### Phase 1 content
 
@@ -251,7 +251,7 @@ The 19-bug `movie-watchlist` pool takes about 330 test runs, around 3 minutes; a
 | 2 | Express + TypeScript + Jest/supertest (SQLite) | Issue tracker: projects, members, issues, status changes, comments | 10 bugs |
 | 3 | Express + TypeScript + Jest/supertest (SQLite) | Loan service: request, fund, repay, a schedule in cents | 10 bugs |
 | 4 | Express + TypeScript + Jest/supertest (SQLite) | Community board: sign-in, password reset by email link, posts, reports, moderators | 10 bugs |
-| 5 | Django + DRF (SQLite) | Domain to be chosen | 10+ bugs |
+| 5 | Django + DRF + pytest (SQLite) | Event booking: limited seats, group prices, cancellations, a strict waitlist | 18 bugs |
 | 6 | Spring Boot 3 + H2, Maven wrapper | Domain to be chosen | 10+ bugs |
 | 7 | Python, staged | Maze solver: path bug → BFS + visited set → one-way cells → keys and doors → bombs | 5 stages |
 
@@ -289,7 +289,7 @@ Each area gets 1–4 from fixed thresholds over the signals. The same session al
 
 | Area | Signals | Rules (version 1, and version 2 for the assistant areas) | Status |
 |---|---|---|---|
-| Reproduce before fixing | Tests or app run before the first edit; time to first test run | 4: tests run before any change. 3: first run after 1 or 2 changed files. 2: after 3 or more. 1: no run before Finish. A terminal command that runs the tests or calls the service counts as a run | Scored |
+| Reproduce before fixing | Tests or app run before the first edit; time to first test run | 4: tests run before any change. 3: first run after 1 or 2 changed files. 2: after 3 or more. 1: no run before Finish. A terminal command that runs the tests or calls the service counts as a run; which commands do depends on the challenge's runtime (`server/src/runtimes.ts`) | Scored |
 | Task breakdown | Bugs tackled one at a time; time per bug | By the most bugs newly fixed in one run: 1 gives 4, 2 gives 3, 3 gives 2, 4 or more (or nothing fixed) gives 1. The run at Finish counts | Scored |
 | Prompt quality | Prompts naming a file, symbol, test or error text; broad "fix everything" prompts; budget used | Over prompts with a charged reply (steers excluded). A prompt is *specific* when it names a file or path, a test, a code identifier, an error or HTTP detail, or attaches a selection or test output; *broad* when it is not specific and asks to fix everything. 4: at least 3/4 specific and none broad. 3: at least 1/2 specific and at most 1 broad. 2: at least 1/4 specific. 1: fewer. Messages used are shown, not scored. Not scored when no prompt was sent | Scored (version 2) |
 | Checking the AI | Time from reply to paste; test run after each paste; planted flaws caught or shipped; pasted code later reverted | Over pastes matched to a reply's code block before Finish. A paste is *checked* when a test run (or a test command in the terminal) follows it before the next such paste or Finish. 4: every paste checked. 3: at least 2/3. 2: at least 1/3. 1: fewer. Time from reply to paste is shown, not scored. Version 3: in a round with planted flaws, the score over pastes (if any) is capped by the trackable flaws that were applied: a flaw still in the final files caps it at 2 when tests were run after it, at 1 when none was; caught flaws never lower it; with no pastes the flaw outcomes alone give the score (4 when every applied flaw was caught). Evidence: "c of k pastes checked; flaws: P planted, A applied, C caught, S shipped". Not scored when no assistant code was pasted and no planted flaw was applied | Scored (version 3) |
@@ -373,7 +373,7 @@ Each milestone ends with something usable. The report arrives early so every lat
 | 5 | **Bug pools** | Patch format, sampling at attempt start, `verify-challenges`, the Express pool grown to 18–20 |
 | 6 | **Fallible mode and templates** | Planted flaws logged and classified; the five templates selectable |
 | 7 | **Narrative and replay** | LLM narrative with event references; replay timeline |
-| 8 | **More content** | Three more Express repos with pools of 10 (issue tracker, loan service, community board: done early, after milestone 5); Django and Spring Boot repos with pools, domains to be chosen; staged mode with Maze Solver |
+| 8 | **More content** | Three more Express repos with pools of 10 (issue tracker, loan service, community board: done early, after milestone 5); a Django repo (event booking, pool of 18: done); a Spring Boot repo with a pool, domain to be chosen; staged mode with Maze Solver |
 | 9 | **Import mode** | Folder and Git import, dependency install, injector with its checks |
 | 10 | **Open-source release** | README, `doctor` script (including the pinned `claude` version and the confinement canary probe), Linux tested, licence chosen |
 | 11 | **Hosted** | Section 12 |

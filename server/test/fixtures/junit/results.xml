@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="3" failures="3" skipped="2" tests="11" time="0.021" timestamp="2026-12-23T05:50:22.694140+00:00" hostname="1c076192b383"><testcase classname="tests.test_shop" name="test_empty_basket_costs_nothing" file="tests/test_shop.py" line="4" time="0.000" /><testcase classname="tests.test_shop" name="test_total_adds_prices" file="tests/test_shop.py" line="8" time="0.000"><failure message="AssertionError: a &lt;b&gt; &amp; &quot;c&quot;&#10;assert 6 == 5&#10; +  where 6 = total([2, 3])">def test_total_adds_prices():
+&gt;       assert total([2, 3]) == 5, 'a &lt;b&gt; &amp; "c"'
+E       AssertionError: a &lt;b&gt; &amp; "c"
+E       assert 6 == 5
+E        +  where 6 = total([2, 3])
+
+tests/test_shop.py:10: AssertionError</failure></testcase><testcase classname="tests.test_shop" name="test_each_price[1]" file="tests/test_shop.py" line="12" time="0.000" /><testcase classname="tests.test_shop" name="test_each_price[2]" file="tests/test_shop.py" line="12" time="0.000" /><testcase classname="tests.test_shop" name="test_later" file="tests/test_shop.py" line="17" time="0.000"><skipped type="pytest.skip" message="not yet">/workspace/tests/test_shop.py:18: not yet</skipped></testcase><testcase classname="tests.test_shop" name="test_known_problem" file="tests/test_shop.py" line="22" time="0.000"><skipped type="pytest.xfail" message="" /></testcase><testcase classname="tests.test_shop.TestRefunds" name="test_needs_fixture" file="tests/test_shop.py" line="37" time="0.000"><error message="failed on setup with &quot;RuntimeError: no database&quot;">self = &lt;tests.test_shop.TestRefunds object at 0xffffac1b05d0&gt;
+
+    @pytest.fixture
+    def broken(self):
+&gt;       raise RuntimeError("no database")
+E       RuntimeError: no database
+
+tests/test_shop.py:31: RuntimeError</error></testcase><testcase classname="tests.test_shop.TestRefunds" name="test_teardown" file="tests/test_shop.py" line="40" time="0.000"><error message="failed on teardown with &quot;RuntimeError: cleanup failed&quot;">self = &lt;tests.test_shop.TestRefunds object at 0xffffac1b0c50&gt;
+
+    @pytest.fixture
+    def leaky(self):
+        yield 1
+&gt;       raise RuntimeError("cleanup failed")
+E       RuntimeError: cleanup failed
+
+tests/test_shop.py:36: RuntimeError</error></testcase><testcase classname="tests.test_shop.TestRefunds" name="test_fails_and_teardown" file="tests/test_shop.py" line="43" time="0.000"><failure message="assert 1 == 2">self = &lt;tests.test_shop.TestRefunds object at 0xffffac18e590&gt;, leaky = 1
+
+    def test_fails_and_teardown(self, leaky):
+&gt;       assert leaky == 2
+E       assert 1 == 2
+
+tests/test_shop.py:45: AssertionError</failure></testcase><testcase classname="tests.test_shop.TestRefunds" name="test_fails_and_teardown" file="tests/test_shop.py" line="43" time="0.000"><error message="failed on teardown with &quot;RuntimeError: cleanup failed&quot;">self = &lt;tests.test_shop.TestRefunds object at 0xffffac18e590&gt;
+
+    @pytest.fixture
+    def leaky(self):
+        yield 1
+&gt;       raise RuntimeError("cleanup failed")
+E       RuntimeError: cleanup failed
+
+tests/test_shop.py:36: RuntimeError</error></testcase><testcase classname="tests.test_shop.TestRefunds" name="test_colour" file="tests/test_shop.py" line="46" time="0.000"><failure message="ValueError: #x1B[31mred#x1B[0m">self = &lt;tests.test_shop.TestRefunds object at 0xffffac18fd90&gt;
+
+    def test_colour(self):
+&gt;       raise ValueError("\x1b[31mred\x1b[0m")
+E       ValueError: #x1B[31mred#x1B[0m
+
+tests/test_shop.py:48: ValueError</failure></testcase></testsuite></testsuites>

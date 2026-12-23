@@ -1,0 +1,8 @@
+{
+  "ticket": "The list of upcoming events still shows events that took place days ago.",
+  "category": "missing filter",
+  "fix": "upcoming() in repositories/events.py no longer filters on starts_at; it must keep only events with starts_at after now.",
+  "tests": [
+    "tests.test_events.TestListing test_leaves_out_events_that_have_started"
+  ]
+}

@@ -22,6 +22,8 @@ function workspace(): string {
   write(ws, "node_modules/pkg/index.js", "module.exports = 'Watchlist in node_modules';\n");
   write(ws, ".git/config", "[core] Watchlist\n");
   write(ws, ".lab/state.json", '{"Watchlist": true}\n');
+  write(ws, "src/__pycache__/app.cpython-311.pyc", "Watchlist compiled\n");
+  write(ws, ".pytest_cache/v/cache/lastfailed", '{"Watchlist": true}\n');
   write(ws, ".env", "PORT=3000\n");
   return ws;
 }
@@ -74,7 +76,8 @@ describe("read_file", () => {
 
   it("never reads hidden folders, in any letter case", () => {
     const ws = workspace();
-    for (const p of ["node_modules/pkg/index.js", ".git/config", ".lab/state.json", "NODE_MODULES/pkg/index.js", ".GIT/config", "src/../.lab/state.json"]) {
+    for (const p of ["node_modules/pkg/index.js", ".git/config", ".lab/state.json", "NODE_MODULES/pkg/index.js", ".GIT/config", "src/../.lab/state.json",
+      "src/__pycache__/app.cpython-311.pyc", ".pytest_cache/v/cache/lastfailed", "src/__PYCACHE__/app.cpython-311.pyc"]) {
       expect(readFileTool(ws, { path: p })).toEqual({ error: "that path is not part of the repository" });
     }
   });
@@ -181,7 +184,7 @@ describe("list_files", () => {
     const r = listFilesTool(ws, { pattern: "**/*" });
     expect(r).toEqual({ paths: [".env", "README.md", "src/app.ts", "src/routes/lists.ts", "tests/lists.test.ts"] });
     const all = JSON.stringify([listFilesTool(ws, { pattern: "**" }), listFilesTool(ws, { pattern: "**/.*/**" }), listFilesTool(ws, { pattern: "node_modules/**" })]);
-    for (const hidden of ["node_modules", ".git", ".lab"]) expect(all).not.toContain(hidden);
+    for (const hidden of ["node_modules", ".git", ".lab", "__pycache__", ".pytest_cache"]) expect(all).not.toContain(hidden);
   });
 
   it("matches a narrower pattern", () => {

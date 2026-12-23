@@ -15,6 +15,10 @@ beforeAll(() => {
   fs.mkdirSync(outside);
   fs.writeFileSync(path.join(ws, "src", "a.ts"), "inside");
   fs.writeFileSync(path.join(ws, "node_modules", "x", "i.js"), "dep");
+  fs.mkdirSync(path.join(ws, "src", "__pycache__"));
+  fs.writeFileSync(path.join(ws, "src", "__pycache__", "a.cpython-311.pyc"), "compiled");
+  fs.mkdirSync(path.join(ws, ".pytest_cache"));
+  fs.writeFileSync(path.join(ws, ".pytest_cache", "README.md"), "cache");
   fs.writeFileSync(path.join(outside, "secret.txt"), "SECRET");
   fs.symlinkSync(path.join(outside, "secret.txt"), path.join(ws, "link.txt"));
   fs.symlinkSync(outside, path.join(ws, "linkdir"));
@@ -69,6 +73,8 @@ describe("path guard", () => {
   it("rejects dependency and tool folders", () => {
     rejected("node_modules/x/i.js");
     rejected(".git/config");
+    rejected("src/__pycache__/a.cpython-311.pyc");
+    rejected(".pytest_cache/README.md");
   });
   it("never returns outside content or writes outside", () => {
     for (const p of ["../outside/secret.txt", "link.txt", "linkdir/secret.txt"]) {
@@ -145,6 +151,8 @@ describe("tree", () => {
     const tree = readTree(ws);
     const names = tree.map((n) => n.name);
     expect(names).not.toContain("node_modules");
+    expect(names).not.toContain(".pytest_cache");
+    expect(JSON.stringify(tree)).not.toContain("__pycache__");
     expect(names[0]).toBe("src");
     const src = tree.find((n) => n.name === "src")!;
     expect(src.children!.map((c) => c.path)).toContain("src/util");

@@ -20,11 +20,13 @@ import os from "node:os";
 import path from "node:path";
 import picomatch from "picomatch";
 // Plain JavaScript helpers shared with setup and doctor.
-import { CHALLENGES_DIR, IMAGE, depsVolume, engineRunning, imageCurrent, lockHash, volumeHash } from "./lib.mjs";
+import { CHALLENGES_DIR, IMAGE, depsVolume, engineRunning, imageCurrent, lockHash, notHidden, runtimeOf, volumeHash } from "./lib.mjs";
 // The same pool rules the server uses to draw an attempt's bugs.
 import {
   canBeDrawn, conflicts, countDraws, draw, patchFiles, patchProblems, unknownConflicts, type Conflicts, type PoolBug,
 } from "../server/src/pool.js";
+// The same report readers the server scores with, so the two cannot disagree on a test's name or result.
+import { reportParsers, type ReportParser } from "../server/src/reportParsers.js";
 
 const DRAWS = 20;
 const FREQUENCY_SEEDS = 1000;
@@ -69,7 +71,9 @@ interface ChallengeDef {
   id: string;
   dir: string;
   testCmd: string;
+  reportParser: ReportParser;
   reportFile: string;
+  runtime?: string;
   depsTarget: string;
   summary?: unknown;
   typecheckCmd?: string;
@@ -96,6 +100,7 @@ function readChallenges(): ChallengeDef[] {
         ...raw,
         id,
         dir: path.join(challengesDir, id),
+        depsTarget: raw.depsTarget || runtimeOf({ ...raw, id }).depsTarget,
         bugs: Array.isArray(raw.bugs) ? raw.bugs : [],
         protected: Array.isArray(raw.protected) ? raw.protected : [],
       };
@@ -144,7 +149,7 @@ async function typecheckWith(c: ChallengeDef, ids: string[]): Promise<string | n
     const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "lab-tsc-")));
     try {
       const ws = path.join(base, "workspace");
-      fs.cpSync(path.join(c.dir, "solution"), ws, { recursive: true, filter: (s) => path.basename(s) !== "node_modules" });
+      fs.cpSync(path.join(c.dir, "solution"), ws, { recursive: true, filter: notHidden });
       for (const b of ids) {
         const r = await exec("git", ["apply", "--whitespace=nowarn", path.join(c.dir, "bugs", b, "patch.diff")], {
           cwd: ws, env: { ...process.env, GIT_CEILING_DIRECTORIES: base },
@@ -188,7 +193,7 @@ async function runWith(c: ChallengeDef, ids: string[]): Promise<RunResult> {
       const ws = path.join(base, "workspace");
       const out = path.join(base, "out");
       fs.mkdirSync(out);
-      fs.cpSync(path.join(c.dir, "solution"), ws, { recursive: true, filter: (s) => path.basename(s) !== "node_modules" });
+      fs.cpSync(path.join(c.dir, "solution"), ws, { recursive: true, filter: notHidden });
       for (const b of ids) {
         const r = await exec("git", ["apply", "--whitespace=nowarn", path.join(c.dir, "bugs", b, "patch.diff")], {
           cwd: ws, env: { ...process.env, GIT_CEILING_DIRECTORIES: base },
@@ -205,17 +210,24 @@ async function runWith(c: ChallengeDef, ids: string[]): Promise<RunResult> {
       ]);
       const report = path.join(out, c.reportFile);
       if (!fs.existsSync(report)) throw new Error(`the test run with ${label(ids)} produced no report:\n${r.out.trim().slice(-2000)}`);
-      const json = JSON.parse(fs.readFileSync(report, "utf8"));
+      const parsed = reportParsers[c.reportParser](fs.readFileSync(report, "utf8"));
+      if (!parsed) throw new Error(`the report of the test run with ${label(ids)} cannot be read as ${c.reportParser}:\n${r.out.trim().slice(-2000)}`);
+      if (parsed.fileErrors.length > 0) {
+        const { file, message } = parsed.fileErrors[0];
+        throw new Error(`a test file failed to run with ${label(ids)}: ${file}\n${message.slice(0, 2000)}`);
+      }
       const result: RunResult = { all: new Set(), failed: new Set(), files: new Set() };
-      for (const file of json.testResults) {
-        result.files.add(String(file.name).replace("/workspace/", ""));
-        if (file.assertionResults.length === 0 && file.status === "failed") {
-          throw new Error(`a test file failed to run with ${label(ids)}:\n${String(file.message).slice(0, 2000)}`);
-        }
-        for (const t of file.assertionResults) {
-          result.all.add(t.fullName);
-          if (t.status !== "passed") result.failed.add(t.fullName);
-        }
+      for (const t of parsed.tests) {
+        // Without it the check that every test file is protected would pass by seeing no files.
+        if (!t.file) throw new Error(`the report does not say which file "${t.name}" is in (for pytest, add \`-o junit_family=xunit1\` to the test command)`);
+        result.files.add(t.file);
+        result.all.add(t.name);
+        if (t.status !== "passed") result.failed.add(t.name);
+      }
+      // A challenge has no skipped tests: one would hide a bug, so it counts as failing.
+      for (const name of parsed.skipped) {
+        result.all.add(name);
+        result.failed.add(name);
       }
       return result;
     } finally {
@@ -249,10 +261,11 @@ function mismatch(got: Set<string>, want: Set<string>): string {
 
 async function verify(c: ChallengeDef): Promise<void> {
   console.log(`\n${c.id}`);
-  if (volumeHash(depsVolume(c.id)) !== lockHash(c.dir)) die(`${c.id}: dependencies missing or out of date. Run \`npm run setup\`.`);
+  if (volumeHash(depsVolume(c.id)) !== lockHash(c.dir, c.runtime)) die(`${c.id}: dependencies missing or out of date. Run \`npm run setup\`.`);
 
   // 1. Structure
   const problems: string[] = [];
+  if (!Object.hasOwn(reportParsers, c.reportParser)) problems.push(`"reportParser" is ${JSON.stringify(c.reportParser)}; expected one of ${Object.keys(reportParsers).join(", ")}`);
   if (typeof c.summary !== "string" || !c.summary.trim()) problems.push(`"summary" is missing: one line on what the service does, shown in the picker`);
   else if (c.summary.length > 100) problems.push(`"summary" is ${c.summary.length} characters; keep it to 100`);
   if (!fs.existsSync(path.join(c.dir, "README.md"))) problems.push(`README.md is missing: the task text shown above the tickets when an attempt starts`);

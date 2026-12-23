@@ -1,0 +1,8 @@
+{
+  "ticket": "I asked for events that still have seats, and the list includes events that are sold out.",
+  "category": "off-by-one",
+  "fix": "upcoming() in repositories/events.py keeps events with seats_left >= 0, so a full event passes; it must be seats_left > 0.",
+  "tests": [
+    "tests.test_events.TestListing test_available_leaves_out_full_events"
+  ]
+}

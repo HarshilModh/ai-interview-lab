@@ -1,0 +1,13 @@
+diff --git a/bookings/repositories/events.py b/bookings/repositories/events.py
+index 5e95435..5f9d4d0 100644
+--- a/bookings/repositories/events.py
++++ b/bookings/repositories/events.py
+@@ -24,7 +24,7 @@ def upcoming(now: datetime, available_only: bool) -> QuerySet[Event]:
+     """Events people can still book, the soonest first."""
+     events = _with_counts().filter(status=Event.Status.SCHEDULED, starts_at__gt=now)
+     if available_only:
+-        events = events.filter(seats_left__gt=0)
++        events = events.filter(seats_left__gte=0)
+     return events.order_by("starts_at", "id")
+ 
+ 

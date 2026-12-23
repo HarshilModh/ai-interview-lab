@@ -47,7 +47,7 @@ export const config = {
   label: process.env.SANDBOX_LABEL ?? "ai-interview-lab=1",
   containerPrefix: process.env.SANDBOX_PREFIX ?? "attempt-",
   /** Bumped whenever sandbox/Dockerfile changes in a way the server relies on. Must match scripts/lib.mjs. */
-  imageVersion: 2,
+  imageVersion: 3,
   maxTerminalsPerAttempt: 3,
   testTimeoutMs: Number(process.env.TEST_TIMEOUT_MS ?? 120_000),
 };

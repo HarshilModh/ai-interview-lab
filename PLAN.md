@@ -245,7 +245,7 @@ For every challenge (test runs in parallel containers, `--jobs`, default 4):
 5. Every bug can appear in some draw; prints how often each is drawn and how many distinct draws exist.
 6. 20 draws from fixed seeds each apply cleanly and fail exactly the union of their declared tests, and reverting any one bug in a draw turns exactly its tests green.
 
-The 19-bug `movie-watchlist` pool takes about 330 test runs, around 3 minutes; the five bug-fix challenges together take about 1,170 runs, around 15 minutes with 4 at once. A staged challenge has its own four checks (`docs/authoring-stages.md`); Maze Solver takes 12 runs, a few seconds. `--challenge <id>` checks one version, `--problem <id>` a problem in all its stacks, `--stack <name>` one stack.
+The 19-bug `movie-watchlist` pool takes about 330 test runs, around 3 minutes. Each stack's five versions take about 1,150 runs. Measured on 2026-12-28 with two parts and other work on the computer at the same time: Django 12 minutes and Express 35 minutes with 3 at once, Spring Boot 61 minutes with 4 at once. All 16 versions together take about 3,500 runs. A staged challenge has its own four checks (`docs/authoring-stages.md`); Maze Solver takes 12 runs, a few seconds. `--challenge <id>` checks one version, `--problem <id>` a problem in all its stacks, `--stack <name>` one stack.
 
 ### Phase 1 content
 

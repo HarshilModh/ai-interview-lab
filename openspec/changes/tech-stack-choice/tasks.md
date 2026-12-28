@@ -55,7 +55,7 @@ Every port follows decisions 2 and 3 of `design.md`. "Verified" for a version me
 
 - [x] 9.1 Update `PLAN.md` sections 8 and 11, `README.md`, `PRODUCT.md` and the landing page, changing only the lines about challenges and stacks. Verify each claim against the code.
 - [x] 9.2 Start an attempt on all fifteen versions through the API. Verify for each that six tests fail, at least ten pass, and applying the fixes raises the score to 6 of 6.
-- [ ] 9.3 Run the content and integrity checks of `PLAN.md` section 14, `npm test` with Docker running, both type checks, the full `npm run verify-challenges` and `openspec validate tech-stack-choice --strict`. Verify all pass.
+- [x] 9.3 Run the content and integrity checks of `PLAN.md` section 14, `npm test` with Docker running, both type checks, the full `npm run verify-challenges` and `openspec validate tech-stack-choice --strict`. Verify all pass.
 
 ## Workflow follow-up
 

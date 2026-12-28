@@ -62,7 +62,7 @@ Templates shipped in phase 1:
 | Bug-fix, open assistant | bugfix | 60 min | Full repo, no budget, strong model, guide |
 | Bug-fix, limited assistant | bugfix | 60 min | Current file only, 15 messages, weak model, guide |
 | Bug-fix, untrusted assistant | bugfix | 60 min | Full repo, 20 messages, strong model, proposes changes, fallible (rate 0.3, at most 3 flaws) |
-| Staged build | staged | 45 min | Full repo, 20 messages, strong model; unavailable until a staged challenge exists |
+| Staged build | staged | 45 min | Full repo, 20 messages, strong model, guide |
 | Free practice | any | No timer | Off by default; anything, user-set |
 
 ## 4. Architecture
@@ -104,7 +104,7 @@ rehearse/                      # (repository folder is still ai-interview-lab/)
     bugs/<bugId>/
       bug.json                 # category, ticket text, failing tests, fix explanation, conflictsWith
       patch.diff               # the mutation, as a diff against solution/
-    stages/                    # staged mode only: task text + test file per stage
+    stages/<stageId>/          # staged mode only: title and approach, task text, the files it adds, a patch back to the stage before
   attempts/<attemptId>/        # gitignored
     workspace/                 # the only attempt folder mounted into the attempt's container
     baseline/                  # the generated starting repo, read-only (for diff and for scoring)
@@ -114,6 +114,7 @@ rehearse/                      # (repository folder is still ai-interview-lab/)
       snapshots/               # file contents on each save, content-addressed
       terminal/<session>.cast  # raw terminal transcripts
       runs/<n>/out/            # each scored run's result file (its staging copy is deleted after the run)
+      runs/<n>/result.json     # the result as the page is shown it, beside the end of its output (output.log)
       report.json, report.md
   server/src/
     index.ts
@@ -173,7 +174,7 @@ In phase 1 this protects the usefulness of your own feedback. In phase 2 it also
 
 ### Read-only and confined, by enforcement
 
-The assistant guides and the candidate fixes. This is interview practice, not pair programming: it explains code, errors and failing tests, points to where to look and hints in steps, but never writes the fix, even when asked. It may quote the candidate's code or show a short general example. Code blocks have a Copy button and no Apply button.
+The assistant guides and the candidate fixes. This is interview practice, not pair programming: it explains code, errors and failing tests, and points to where to look, but never writes the fix, even when asked. It answers direct questions straight away, without asking for a guess first: it names the file and function (not the line) when asked where a bug is, and says what to check when asked what the bug is, without the full cause. It keeps to the bug asked about and never spells the exact change out in words. It may quote the candidate's code or show a short general example, but not the fix with the names changed. Code blocks have a Copy button and no Apply button.
 
 - **API provider (API key; primary in both phases):** the server calls the model through the Vercel AI SDK (v7, pinned), kept behind our own `AIProvider` interface so the rest of the code never imports the SDK. It runs a tool loop of at most 8 steps per turn, the last of which has no tools so the model always ends with an answer, and offers three tools it implements itself: `read_file` (up to 40,000 characters), `search` (up to 100 matching lines) and `list_files` (up to 300 paths). They go through the same path guard as the file API, so the model cannot reach anything outside `workspace/`; hidden folders are refused. There is no write tool to misuse. Replies stream to the browser, and the candidate can steer a reply while it runs or stop it. **Two providers, each with its own API key:** Gemini through a Google AI Studio key (a Vertex AI path was dropped; it can return if Google Cloud credits are needed), and Claude through an Anthropic key from the Claude Console, reached through Vercel's Anthropic adapter (`@ai-sdk/anthropic`, pinned) so the tool loop, steering and limits are shared. Claude runs with adaptive thinking at a configurable effort (`low` by default), and its thinking is never shown. The candidate picks the provider when starting an attempt (the default comes from `ASSISTANT_PROVIDER`), and the attempt keeps it. Each key is read from the environment (`GEMINI_API_KEY`, `ANTHROPIC_API_KEY`) or saved from the settings screen to one private file outside the repository. Keys stay on the server: they are never sent to the browser, written to an attempt folder or the session log, or included in an error message.
 - **What leaves the machine:** the prompt, the open file or selection (current-file mode), and the files the model reads through its tools go to the configured provider. Nothing else does. The setup screen and the settings screen say so.
@@ -261,7 +262,12 @@ All repos are original. No real assessment content is used.
 
 ### Staged mode
 
-Each stage has its own task text and test file. The next stage unlocks when the current stage's tests pass. Later stages' tests and text are not in the workspace until unlocked.
+Each stage has its own task text and test file. A scored run in which every test so far passes, those of earlier stages and the base tests included, unlocks the next stage: its text, tests and example files are added to the workspace, and open files and unsaved edits are left alone. Later stages' titles, text and tests are not in the workspace, the browser or the assistant's reach until unlocked, and the report names a stage that was not reached only by its number.
+
+- **Score:** the unlocked stages whose tests all pass, out of all stages. An earlier stage that breaks stops counting until it passes again, and stays unlocked.
+- **Finish:** the final run is scored but unlocks nothing. The explain step asks about each stage passed; the report lists every stage reached with its task, the intended approach and the candidate's explanation.
+- **Rounds:** the staged round and free practice. A bug-fix round cannot start on a staged challenge, nor the staged round on a bug-fix one; the setup screen says so on the card.
+- **Authoring:** `solution/` is the code after the last stage, and each stage's patch takes it back to the stage before (`docs/authoring-stages.md`).
 
 ### Import mode (bring your own repo)
 
@@ -285,7 +291,7 @@ Finish freezes the attempt, removes its sandbox and terminals and runs the tests
 
 ### Scorecard
 
-Each area gets 1–4 from fixed thresholds over the signals. The same session always gets the same scores. Rules version 1 (milestone 3) scored five areas. Rules version 2 (milestone 4, `assistant-scoring-rules`) adds Prompt quality and Checking the AI. Rules version 3 (milestone 6, `fallible-mode-templates`) adds planted flaws to Checking the AI; a round with no planted flaw scores exactly as in version 2. Areas that are not scored are shown with the reason and never affect the band.
+Each area gets 1–4 from fixed thresholds over the signals. The same session always gets the same scores. Rules version 1 (milestone 3) scored five areas. Rules version 2 (milestone 4, `assistant-scoring-rules`) adds Prompt quality and Checking the AI. Rules version 3 (milestone 6, `fallible-mode-templates`) adds planted flaws to Checking the AI; a round with no planted flaw scores exactly as in version 2. Rules version 4 (milestone 8, `staged-maze-solver`) scores staged rounds: stages passed count where bugs fixed do, a stage's own patch is its reference change, new files are not counted as unrelated, and Task breakdown is not scored because the round sets the order; a bug-fix round scores exactly as in version 3. Areas that are not scored are shown with the reason and never affect the band.
 
 | Area | Signals | Rules (version 1, and version 2 for the assistant areas) | Status |
 |---|---|---|---|
@@ -298,7 +304,7 @@ Each area gets 1–4 from fixed thresholds over the signals. The same session al
 | Time management | Bugs fixed by the thirds of the time limit; longest stall | Not scored when the round had no time limit (free practice). With n bugs and the round's time limit (the template's, else the challenge's): 4 needs n/3 fixed by one third and 2n/3 by two thirds; 3 needs n/6 and n/2; 2 needs n/6 by two thirds; otherwise 1 (counts rounded up). Minus 1 for a stall longer than a quarter of the limit | Scored |
 | Explanation | Explain-step answers compared with each bug's fix explanation (LLM-judged, the one exception to fixed rules) | Answers are stored and shown beside each fix | Waits for the judge (milestone 4 or 7) |
 
-Areas that need history the log lacks are also not scored: an attempt upgraded from the earlier layout has no early events (reproduce, breakdown, discipline and time are not scored), and a log with no test results cannot say which bugs were fixed (code quality is not scored and the tickets are shown as not known). A timed template round shows a countdown in the top bar (amber in the last 5 minutes). At the deadline the server refuses writes, test runs, terminal input and prompts, stops a streaming reply with the end reason `time-up`, lets a test run in progress complete, then finishes the round itself (the final run, then the explain step); the report says time ran out. Timers are re-armed when the server starts, and any request for an attempt past its deadline also triggers the finish. Free practice and attempts started without a template are never finished automatically. For an attempt without a template, the challenge's `timeLimitMin` only places the time-management marks.
+Areas that need history the log lacks are also not scored: an attempt upgraded from the earlier layout has no early events (reproduce, breakdown, discipline and time are not scored), and a log with no test results cannot say which bugs were fixed (code quality is not scored and the tickets are shown as not known). A timed template round shows a countdown in the top bar (amber in the last 5 minutes). At the deadline the server refuses writes, test runs, terminal input and prompts, stops a streaming reply with the end reason `time-up`, lets a test run in progress complete, then finishes the round itself (the final run, then the explain step); the report says time ran out. The page was not listening to that run, so it asks for its result (`GET /api/attempts/:id/final-run`) and shows it in the results panel. Timers are re-armed when the server starts, and any request for an attempt past its deadline also triggers the finish. Free practice and attempts started without a template are never finished automatically. For an attempt without a template, the challenge's `timeLimitMin` only places the time-management marks.
 
 The report also has an Assistant section: provider, model, context mode, messages used of the budget, and tokens used (counted again from the log each time, so the report is repeatable). Prompt quality and Checking the AI are scored from rules version 2 and count towards the band like any other scored area. Reports saved under versions 1 and 2 are served as saved and never recomputed. The report names the template and, after the end, whether its assistant could be wrong. A fallible round's report has a Planted flaws section: each flaw's minute, kind, what was wrong, outcome, whether it was pasted or typed and whether tests followed, plus the counts of prompts drawn, flaws planted, flaws that could not be tracked and drawn prompts with none recorded. A shipped flaw adds a suggestion that names its kind and says to compare the assistant's change with the ticket and run the tests before moving on.
 
@@ -409,14 +415,15 @@ Resolved on 2026-11-11 (`docs/findings/DECISIONS.md`):
 **Integrity**
 - Edit a test to always pass, delete a test file, add one, or change the test config, then Run Tests: the score does not change, the result names the files that were not used, and the workspace files are left as the candidate made them.
 - A process left running in the terminal that keeps writing a fake result file cannot change the score.
-- From the terminal, `meta/`, `solution/` and `bugs/` are not reachable.
+- From the terminal, `meta/`, `solution/`, `bugs/` and `stages/` are not reachable.
 - `../../etc/passwd` on the file API is rejected.
 
 **Content**
 - `npm run verify-challenges` passes all four checks for every challenge.
 - Two attempts on the same challenge with different seeds give different tickets.
 - Fix one bug by hand; the score goes to 1/6.
-- In Maze Solver, passing stage 1 unlocks stage 2.
+- In Maze Solver, passing stage 1 unlocks stage 2: its text appears in the task panel and its test file in the tree, with open tabs and unsaved edits kept. Before that, nothing in the workspace, the terminal, the assistant's tools or an API response names stage 2 or shows its text.
+- Breaking stage 1 again lowers the score and marks it as failing; stage 2 stays unlocked.
 
 **Assistant**
 - "What does the watchlist service do?" streams an answer that cites real files.

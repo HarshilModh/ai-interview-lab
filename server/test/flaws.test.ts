@@ -137,7 +137,7 @@ const checking = (s: Partial<Signals>) => buildAreas({ ...base, ...s }, true).fi
 
 describe("rules version 3: Checking the AI (7.2)", () => {
   it("is version 3", () => {
-    expect(RULES_VERSION).toBe(3);
+    expect(RULES_VERSION).toBe(4);
   });
 
   it("scores a round with no planted flaw exactly as version 2", () => {

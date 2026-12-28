@@ -23,7 +23,7 @@ const MUST_PROTECT: Record<Runtime, string[]> = {
 
 // Content rules every installed challenge must follow. The sandbox checks
 // (tests really fail, draws revert cleanly) are in `npm run verify-challenges`.
-describe.each(listChallenges().map((ch) => [ch.id, ch] as const))("content rules: %s", (_id, ch) => {
+describe.each(listChallenges().filter((ch) => ch.mode === "bugfix").map((ch) => [ch.id, ch] as const))("content rules: %s", (_id, ch) => {
   it("draws six bugs from a pool of at least six, with a summary and a 60-minute limit", () => {
     expect(ch.bugCount).toBe(6);
     expect(ch.bugs.length).toBeGreaterThanOrEqual(6);
@@ -60,8 +60,8 @@ describe("the event booking challenge", () => {
 
   it("is listed with its stack, six bugs per attempt and a pool of at least ten", () => {
     const listed = listChallenges().map(toPublic).find((ch) => ch.id === "event-booking")!;
-    expect(listed).toMatchObject({ title: "Event Booking", stack: expect.stringContaining("Django"), bugCount: 6 });
-    expect(listed.poolSize).toBeGreaterThanOrEqual(10);
+    expect(listed).toMatchObject({ title: "Event Booking", stack: expect.stringContaining("Django"), mode: "bugfix", bugCount: 6 });
+    expect("poolSize" in listed && listed.poolSize).toBeGreaterThanOrEqual(10);
   });
 
   it("is a Python challenge that protects what decides its tests, and leaves the service open", () => {
@@ -73,16 +73,18 @@ describe("the event booking challenge", () => {
 });
 
 describe("challenges", () => {
-  it("one whose pool is empty is not offered, and can still be loaded while it is written", () => {
+  it("one with no bug or stage yet is not offered, and can still be loaded while it is written", () => {
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "lab-chal-")));
-    for (const [id, bugs] of [["draft", []], ["ready", ["a"]]] as const) {
+    for (const [id, rest] of Object.entries({
+      draft: { bugs: [] }, "draft-staged": { mode: "staged", stages: [] }, ready: { bugs: ["a"] }, "ready-staged": { mode: "staged", stages: ["a"] },
+    })) {
       fs.mkdirSync(path.join(root, id));
-      fs.writeFileSync(path.join(root, id, "challenge.json"), JSON.stringify({ title: id, bugs }));
+      fs.writeFileSync(path.join(root, id, "challenge.json"), JSON.stringify({ title: id, ...rest }));
     }
     const saved = config.challengesDir;
     try {
       config.challengesDir = root;
-      expect(listChallenges().map((ch) => ch.id)).toEqual(["ready"]);
+      expect(listChallenges().map((ch) => ch.id)).toEqual(["ready", "ready-staged"]);
       expect(loadChallenge("draft")).not.toBeNull();
     } finally {
       config.challengesDir = saved;
@@ -118,7 +120,10 @@ describe("challenges", () => {
   });
 
   it("public listing carries no answers", () => {
-    expect(Object.keys(toPublic(listChallenges()[0])).sort()).toEqual(["bugCount", "id", "mode", "poolSize", "stack", "summary", "title"]);
+    for (const ch of listChallenges()) {
+      const counts = ch.mode === "staged" ? ["stageCount"] : ["bugCount", "poolSize"];
+      expect(Object.keys(toPublic(ch)).sort(), ch.id).toEqual([...counts, "id", "mode", "stack", "summary", "title"].sort());
+    }
     expect(JSON.stringify(listChallenges().map(toPublic))).not.toContain("typecheck");
     expect(toPublic(c)).toMatchObject({ bugCount: 6, poolSize: c.bugs.length });
   });

@@ -1,3 +1,4 @@
+import { stageKey, unitsOf, type UnitRecord } from "../grading/outcome.js";
 import type { Report } from "../grading/report.js";
 import type { AreaKey } from "../grading/scorecard.js";
 import {
@@ -23,13 +24,12 @@ export interface FeedbackLinks {
   suggestions: number[][];
   /** Ticket id -> the first run where all of its tests pass, or null when none did. */
   tickets: Record<string, number | null>;
+  /** Only for a staged round: the same for each unlocked stage, keyed S1, S2 and so on. */
+  stages?: Record<string, number | null>;
 }
 
 /** What the links need from the attempt record; the report does not hold these. */
-export interface LinkRecord {
-  /** In ticket order: bugIds[0] is ticket T1. */
-  bugIds: string[];
-  bugTests: Record<string, string[]> | null;
+export interface LinkRecord extends UnitRecord {
   createdAt: string;
   /** The challenge's runtime, so the first run is the one the score used. */
   runtime?: Runtime;
@@ -42,7 +42,8 @@ export function feedbackLinks(events: LabEvent[], report: Report, record: LinkRe
   const signals = report.signals;
   const testRuns = evs.filter((e) => e.type === "test-run");
   const lastRun = testRuns[testRuns.length - 1];
-  const progress = record.bugTests ? fixProgress(evs, record.bugIds, record.bugTests) : [];
+  const units = unitsOf(record);
+  const progress = fixProgress(evs, units);
   // Where an area with nothing to point at goes: the moment the work ended.
   const closing = closingEvent(evs) ?? evs[evs.length - 1];
   const bySeq = (seq: number) => evs.find((e) => e.seq === seq);
@@ -114,10 +115,13 @@ export function feedbackLinks(events: LabEvent[], report: Report, record: LinkRe
     areas[area.key] = links.length ? links : seqs([closing]);
   }
 
-  const tickets: Record<string, number | null> = {};
-  record.bugIds.forEach((id, i) => {
-    tickets[`T${i + 1}`] = progress.find((p) => p.nowFixed.includes(id))?.run.seq ?? null;
-  });
+  const doneAt = (ids: string[], key: (n: number) => string) =>
+    Object.fromEntries(ids.map((id, i) => [key(i + 1), progress.find((p) => p.nowFixed.includes(id))?.run.seq ?? null]));
 
-  return { areas, suggestions: report.suggestions.map((s) => areas[s.area] ?? []), tickets };
+  return {
+    areas,
+    suggestions: report.suggestions.map((s) => areas[s.area] ?? []),
+    tickets: doneAt(record.bugIds, (n) => `T${n}`), // in ticket order: bugIds[0] is ticket T1
+    ...(units.staged ? { stages: doneAt(units.given, stageKey) } : {}),
+  };
 }

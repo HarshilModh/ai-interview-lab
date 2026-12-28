@@ -35,14 +35,14 @@ Then open http://127.0.0.1:5173/app for the app; http://127.0.0.1:5173 is the la
 The setup screen offers five round formats, each a JSON file in `templates/` (see `docs/templates.md`):
 
 - **Bug-fix, open assistant**, **limited assistant** and **untrusted assistant**: 60 minutes, with the assistant's settings fixed by the round. These need a provider key. In the untrusted round the assistant may propose code, and some of its answers are subtly wrong on purpose; the report shows which ones and what you did with them.
-- **Staged build**: shown as unavailable until a staged challenge exists.
-- **Free practice**: no timer; the assistant is optional and every setting is yours.
+- **Staged build**: 45 minutes on a staged challenge (Maze Solver), with the assistant's settings fixed by the round, so it needs a provider key too. A test run that passes everything so far unlocks the next stage: its task text appears in the task panel and its tests in the file tree.
+- **Free practice**: no timer, on any challenge; the assistant is optional and every setting is yours.
 
 A timed round shows a countdown in the top bar. When it reaches zero the server stops the round and finishes it (a final test run, then the explain step), even with the page closed.
 
 ## The AI assistant (optional)
 
-The assistant answers questions about the repository and guides you with explanations and hints. It does not write the fixes: finding and writing them is the practice. It can read, search and list files in your attempt's workspace and cannot change anything. It is off until you give it a key.
+The assistant answers questions about the repository and guides you with explanations and hints. It does not write the fixes or a stage's code: that is the practice. It can read, search and list files in your attempt's workspace and cannot change anything. It is off until you give it a key.
 
 1. Get a key from at least one provider:
    - Gemini: Google AI Studio, https://aistudio.google.com/apikey

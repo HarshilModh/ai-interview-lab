@@ -153,7 +153,7 @@ describe("the assistant areas in the band and the suggestions", () => {
     const careless = buildScorecard({ ...base, savesBetweenRuns: 5, ...promptsOf(0, 3), ...pastesOf(0, 3) }, null, true);
     expect(good.band).toBe("on track");
     expect(careless.band).toBe("borderline");
-    expect(careless.rulesVersion).toBe(3);
+    expect(careless.rulesVersion).toBe(4);
   });
   it("suggests checking pasted code, citing the count", () => {
     const card = buildScorecard({ ...base, ...promptsOf(1, 0), ...pastesOf(1, 2) }, null, true);

@@ -1,11 +1,24 @@
 import type { Tier } from "../config.js";
 
 export interface Score {
-  /** Target tests (those broken by the attempt's bugs) that now pass. */
+  /** Bug-fix round: target tests (those broken by the attempt's bugs) that now pass. Staged round: stages passed. */
   passed: number;
+  /** Bug-fix round: target tests. Staged round: all stages, locked ones too. */
   total: number;
-  /** Tests that are not targets and fail. */
+  /** Failing tests that are not targets, or in a staged round not the current stage's. */
   regressions: string[];
+}
+
+/** The stages of a staged round. Copied from the challenge at the start, like the bugs' tests. */
+export interface StageProgress {
+  /** Every stage's id, in the order they are played. */
+  ids: string[];
+  /** Hidden from the candidate: the full names of each stage's tests. */
+  tests: Record<string, string[]>;
+  /** How many stages are unlocked: 1 at the start. The last unlocked stage is the current one. Never goes down. */
+  unlocked: number;
+  /** The unlocked stages whose tests all passed in the last scored run. */
+  passed: string[];
 }
 
 export interface AttemptRecord {
@@ -27,6 +40,8 @@ export interface AttemptRecord {
   lastScore: Score | null;
   /** Which bug each target test belongs to. Absent on attempts made before reports existed. */
   bugTests?: Record<string, string[]>;
+  /** Only on a staged round, which has no bugs: `bugIds` and `targetTests` are empty. */
+  stages?: StageProgress;
   /** How the attempt ended. Set when it ends. */
   outcome?: "finished" | "abandoned";
   /**

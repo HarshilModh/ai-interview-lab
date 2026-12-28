@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changedAt, changeOf, normalizePath, sourceAt } from "../src/replay/files.js";
+import { changedAt, changeOf, normalizePath, notYetAdded, sourceAt } from "../src/replay/files.js";
 import type { LabEvent } from "../src/store/Store.js";
 
 /** Task 2.1: file state at a step, for the `session-replay` scenarios. */
@@ -114,5 +114,28 @@ describe("file state at a step", () => {
   it("normalizes paths the way the manifest writes them", () => {
     expect(normalizePath("./src//a.ts")).toBe("src/a.ts");
     expect(normalizePath("src\\a.ts")).toBe("src/a.ts");
+  });
+});
+
+describe("files a stage unlock adds", () => {
+  const unlock = (files: unknown) => ({ type: "stage-unlock", data: { stage: 2, title: "t", run: 1, files } });
+
+  it("are missing until the unlock, and each unlock counts for its own files", () => {
+    const events = logAt({ 5: unlock(["tasks/stage-2.md", "./tests/test_stage_2.py"]), 9: unlock(["tasks/stage-3.md"]) });
+    expect([...notYetAdded(events, 4)]).toEqual(["tasks/stage-2.md", "tests/test_stage_2.py", "tasks/stage-3.md"]);
+    expect([...notYetAdded(events, 5)]).toEqual(["tasks/stage-3.md"]);
+    expect([...notYetAdded(events, 9)]).toEqual([]);
+  });
+
+  it("replace what was at the path, and later edits count again", () => {
+    const events = logAt({ 2: save("src/items.ts", "H-mine"), 3: save("src/app.ts", "H-app-3"), 5: unlock(["src/items.ts"]), 7: save("src/items.ts", "H-later") });
+    expect(sourceAt(events, 4, "src/items.ts")).toEqual({ kind: "content", hash: "H-mine", seq: 2 });
+    expect(sourceAt(events, 5, "src/items.ts")).toEqual({ kind: "baseline" });
+    expect(sourceAt(events, 5, "src/app.ts")).toEqual({ kind: "content", hash: "H-app-3", seq: 3 });
+    expect(sourceAt(events, 7, "src/items.ts")).toEqual({ kind: "content", hash: "H-later", seq: 7 });
+  });
+
+  it("a malformed list is no files", () => {
+    for (const bad of [undefined, "x", [1, null]]) expect(notYetAdded(logAt({ 2: unlock(bad) }), 1).size).toBe(0);
   });
 });

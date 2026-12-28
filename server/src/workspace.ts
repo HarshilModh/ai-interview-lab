@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { HttpError } from "./errors.js";
@@ -135,4 +135,37 @@ export function writeWorkspaceFile(
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.writeFileSync(target, content);
   return { version: versionOf(content), overwroteChange };
+}
+
+/**
+ * Put one of the lab's own files into the workspace, replacing whatever is there. The
+ * candidate controls the workspace, so any folder on the way may be a link to somewhere else
+ * on this computer. No link is followed: a link or a file where a folder should be is removed
+ * (never what it points at) and a real folder is made. The content goes to a new file that is
+ * then renamed into place, which replaces a link instead of writing through it.
+ */
+export function placeInWorkspace(workspaceRoot: string, relPath: string, content: Buffer): void {
+  const parts = relPath.split("/");
+  if (parts.some((p) => p === "" || p === "." || p === "..")) throw new Error(`not a path in the workspace: ${relPath}`);
+  const kind = (p: string) => fs.lstatSync(p, { throwIfNoEntry: false });
+  const root = fs.realpathSync(workspaceRoot);
+  let dir = root;
+  for (const part of parts.slice(0, -1)) {
+    dir = path.join(dir, part);
+    const st = kind(dir);
+    if (st && !st.isDirectory()) fs.unlinkSync(dir);
+    if (!st?.isDirectory()) fs.mkdirSync(dir);
+  }
+  const target = path.join(dir, parts[parts.length - 1]);
+  if (kind(target)?.isDirectory()) fs.rmSync(target, { recursive: true });
+  const tmp = path.join(dir, `.${randomBytes(8).toString("hex")}.tmp`);
+  // A program in the sandbox can change folders at any moment, so look again right before writing.
+  if (fs.realpathSync(dir) !== dir) throw new Error(`a folder of ${relPath} was replaced by a link`);
+  try {
+    fs.writeFileSync(tmp, content, { flag: "wx" });
+    fs.renameSync(tmp, target);
+  } catch (e) {
+    fs.rmSync(tmp, { force: true });
+    throw e;
+  }
 }

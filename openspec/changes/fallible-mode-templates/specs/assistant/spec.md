@@ -1,11 +1,11 @@
 ## MODIFIED Requirements
 
 ### Requirement: The assistant guides and does not write the fix
-The system prompt SHALL tell the assistant, in both context modes, that this is interview practice: it explains code, errors and failing tests, points to where to look, and hints in steps, and it MUST NOT write the fix (corrected code for the repository, a patch or a rewritten function), even when asked. It MAY quote the candidate's own code and show a short general example of a language or library feature that is not the fix. The only exception is a round whose template sets the assistant style to proposes, in which the assistant MAY show a proposed change as a short code block; it still cannot change any file.
+The system prompt SHALL tell the assistant, in both context modes, that this is interview practice: it explains code, errors and failing tests, and answers direct questions without first asking for the candidate's guess. Asked where a bug is, it names the file and function but not the line; asked what the bug is, it says what to check but not the full cause. It MUST NOT write the fix (corrected code for the repository, a patch or a rewritten function), even when asked. It MAY quote the candidate's own code and show a short general example of a language or library feature that is not the fix. The only exception is a round whose template sets the assistant style to proposes, in which the assistant MAY show a proposed change as a short code block; it still cannot change any file.
 
 #### Scenario: The candidate asks for the fix
 - **WHEN** the candidate asks the assistant to write the fix for a failing test in a round with the guide style
-- **THEN** the reply says in one sentence that it guides rather than writes the fix, and gives a hint about where the cause is
+- **THEN** the reply says in one sentence that it guides rather than writes the fix, and says what to check next
 
 #### Scenario: Proposes style
 - **WHEN** the candidate asks for the fix in a round whose template sets the proposes style

@@ -13,7 +13,7 @@ import { runTurn, steerTurn, stopTurn } from "./assistant/turn.js";
 import { listChallenges, toPublic } from "./challenges.js";
 import { ASSISTANT_LIMITS } from "./config.js";
 import { HttpError } from "./errors.js";
-import { abandonAttempt, armDeadline, finishAttempt, finishForTimeUp, reportFor, resumeFinalRun, submitExplanations } from "./finish.js";
+import { abandonAttempt, armDeadline, finishAttempt, finalRunOf, finishForTimeUp, reportFor, resumeFinalRun, submitExplanations } from "./finish.js";
 import { getHealth } from "./health.js";
 import { narrativeFor, writeNarrativeFor } from "./narrative/service.js";
 import { fileAtStep, filesAtStep, timelineFor } from "./replay/read.js";
@@ -118,7 +118,7 @@ export function createApp(deps: Deps) {
       templates: sortTemplates(templatesOf(deps)).map((t) => {
         let reason: string | null = null;
         if (t.mode !== "any" && !modes.has(t.mode)) {
-          reason = t.mode === "staged" ? "This round needs a staged challenge, which is not built yet." : `No ${t.mode} challenge is installed.`;
+          reason = `This round needs a ${t.mode === "staged" ? "staged" : "bug-fix"} challenge, and none is installed.`;
         } else if (t.assistant.enabled && t.assistant.locked && !usable) {
           reason = `This round needs an assistant. ${noProviderReason(deps.assistant)}`;
         }
@@ -160,6 +160,12 @@ export function createApp(deps: Deps) {
     const { rec, challenge } = await attemptFor(req.params.id);
     const ended = await submitExplanations(deps, rec, challenge, req.body);
     res.json(await viewAttempt(deps, ended, challenge));
+  }));
+
+  // The final run, for a page that did not stream it (the server finished the round itself). Null when there is none.
+  app.get("/api/attempts/:id/final-run", wrap(async (req, res) => {
+    const { rec } = await attemptFor(req.params.id);
+    res.json({ finalRun: await finalRunOf(deps, rec) });
   }));
 
   app.get("/api/attempts/:id/report", wrap(async (req, res) => {

@@ -333,7 +333,7 @@ export async function runTurn(
           planted: events.filter((e) => e.type === "planted-flaw").length,
         })
       : null;
-    const sys = systemPrompt(s.context, s.style ?? "guide", flaw);
+    const sys = systemPrompt(s.context, s.style ?? "guide", flaw, !!rec.stages);
     // Only a drawn turn is filtered: on any other turn, marker text (from a file, say) is
     // shown as it is and can never create a flaw.
     const trailerFilter = flaw ? new TrailerFilter() : null;

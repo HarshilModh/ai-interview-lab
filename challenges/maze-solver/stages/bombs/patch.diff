@@ -1,0 +1,81 @@
+diff --git a/maze/cli.py b/maze/cli.py
+index effc65d..7ebbf6f 100644
+--- a/maze/cli.py
++++ b/maze/cli.py
+@@ -16,7 +16,7 @@ def main(arguments: Optional[list[str]] = None) -> int:
+     except (OSError, MazeError) as error:
+         print(f"Cannot read the maze: {error}", file=sys.stderr)
+         return 2
+-    path = solve(grid, options.bombs)
++    path = solve(grid)
+     if path is None:
+         print("There is no path.")
+         return 1
+@@ -28,5 +28,4 @@ def main(arguments: Optional[list[str]] = None) -> int:
+ def _parser() -> argparse.ArgumentParser:
+     parser = argparse.ArgumentParser(prog="maze", description="Find the way through a maze.")
+     parser.add_argument("file", help="a text file with a maze")
+-    parser.add_argument("--bombs", type=int, default=0, help="how many bombs you carry")
+     return parser
+diff --git a/maze/moves.py b/maze/moves.py
+index a4d8f9b..99e60a2 100644
+--- a/maze/moves.py
++++ b/maze/moves.py
+@@ -1,12 +1,12 @@
+-from maze.cells import ARROWS
++from maze.cells import ARROWS, WALL
+ from maze.grid import Grid, Position
+ 
+ DIRECTIONS = [(-1, 0), (0, 1), (1, 0), (0, -1)]
+ 
+ 
+ def neighbours(grid: Grid, position: Position) -> list[Position]:
+-    """The cells next to this one that the rules let you face, walls included."""
++    """The cells you can step to from this one."""
+     arrow = ARROWS.get(grid.cell(position))
+     directions = [arrow] if arrow else DIRECTIONS
+     cells = [Position(position.row + rows, position.column + columns) for rows, columns in directions]
+-    return [cell for cell in cells if grid.contains(cell)]
++    return [cell for cell in cells if grid.contains(cell) and grid.cell(cell) != WALL]
+diff --git a/maze/solver.py b/maze/solver.py
+index 8ab58b1..d10baf6 100644
+--- a/maze/solver.py
++++ b/maze/solver.py
+@@ -1,7 +1,7 @@
+ from collections import deque
+ from typing import NamedTuple, Optional
+ 
+-from maze.cells import DOORS, KEYS, WALL
++from maze.cells import DOORS, KEYS
+ from maze.grid import Grid, Position
+ from maze.moves import neighbours
+ 
+@@ -11,12 +11,11 @@ class State(NamedTuple):
+ 
+     position: Position
+     keys: frozenset[str]
+-    bombs: int
+ 
+ 
+-def solve(grid: Grid, bombs: int = 0) -> Optional[list[Position]]:
++def solve(grid: Grid) -> Optional[list[Position]]:
+     """The path from the start to the exit, both included, or None when there is none."""
+-    first = State(grid.start, frozenset(), bombs)
++    first = State(grid.start, frozenset())
+     came_from: dict[State, Optional[State]] = {first: None}
+     queue = deque([first])
+     while queue:
+@@ -34,12 +33,10 @@ def solve(grid: Grid, bombs: int = 0) -> Optional[list[Position]]:
+ def _step(grid: Grid, state: State, position: Position) -> Optional[State]:
+     """The state after stepping to a neighbour, or None when it cannot be entered."""
+     cell = grid.cell(position)
+-    if cell == WALL:
+-        return State(position, state.keys, state.bombs - 1) if state.bombs > 0 else None
+     if cell in DOORS and cell.lower() not in state.keys:
+         return None
+     keys = state.keys | {cell} if cell in KEYS else state.keys
+-    return State(position, keys, state.bombs)
++    return State(position, keys)
+ 
+ 
+ def _path_to(state: State, came_from: dict[State, Optional[State]]) -> list[Position]:

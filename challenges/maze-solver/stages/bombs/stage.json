@@ -1,0 +1,19 @@
+{
+  "title": "Bombs",
+  "approach": "The number of bombs left joins the cell and the keys in what the search has visited: arriving at a cell earlier but with fewer bombs is a different situation from arriving later with more. A step into a wall is allowed while bombs are left and leads to one bomb fewer.",
+  "tests": [
+    "tests.test_stage_5 test_goes_through_a_wall_with_a_bomb",
+    "tests.test_stage_5 test_has_no_bombs_unless_told",
+    "tests.test_stage_5 test_uses_one_bomb_for_each_wall",
+    "tests.test_stage_5 test_the_wall_closes_again",
+    "tests.test_stage_5 test_turns_inside_a_wall",
+    "tests.test_stage_5 test_takes_a_shortcut_through_a_wall",
+    "tests.test_stage_5 test_does_not_waste_a_bomb_that_is_needed_later",
+    "tests.test_stage_5 test_does_not_use_a_bomb_when_walking_is_shorter",
+    "tests.test_stage_5 test_does_not_open_a_door",
+    "tests.test_stage_5 test_does_not_leave_a_one_way_cell_through_a_wall",
+    "tests.test_stage_5 test_does_not_leave_the_maze",
+    "tests.test_stage_5 test_solves_a_large_maze_with_keys_and_bombs",
+    "tests.test_stage_5 test_the_command_line_takes_bombs"
+  ]
+}

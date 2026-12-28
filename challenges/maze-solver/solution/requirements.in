@@ -1,0 +1,4 @@
+# The packages the tests use. requirements.txt pins them, and everything they need:
+#   pip-compile --generate-hashes requirements.in
+pytest~=9.2.0
+pytest-timeout~=2.4.0

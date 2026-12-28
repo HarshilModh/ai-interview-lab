@@ -1,0 +1,78 @@
+diff --git a/maze/cells.py b/maze/cells.py
+index a66ca87..a5a4eb0 100644
+--- a/maze/cells.py
++++ b/maze/cells.py
+@@ -8,7 +8,4 @@ EXIT = "X"
+ # Where each arrow lets you go, as (rows, columns).
+ ARROWS = {"^": (-1, 0), "v": (1, 0), "<": (0, -1), ">": (0, 1)}
+ 
+-KEYS = "abcdefgh"
+-DOORS = KEYS.upper()
+-
+-SYMBOLS = frozenset({WALL, OPEN, START, EXIT, *ARROWS, *KEYS, *DOORS})
++SYMBOLS = frozenset({WALL, OPEN, START, EXIT, *ARROWS})
+diff --git a/maze/solver.py b/maze/solver.py
+index d10baf6..d1cfd6c 100644
+--- a/maze/solver.py
++++ b/maze/solver.py
+@@ -1,48 +1,29 @@
+ from collections import deque
+-from typing import NamedTuple, Optional
++from typing import Optional
+ 
+-from maze.cells import DOORS, KEYS
+ from maze.grid import Grid, Position
+ from maze.moves import neighbours
+ 
+ 
+-class State(NamedTuple):
+-    """Everything that decides what is possible next. The same cell with other keys is another state."""
+-
+-    position: Position
+-    keys: frozenset[str]
+-
+-
+ def solve(grid: Grid) -> Optional[list[Position]]:
+     """The path from the start to the exit, both included, or None when there is none."""
+-    first = State(grid.start, frozenset())
+-    came_from: dict[State, Optional[State]] = {first: None}
+-    queue = deque([first])
++    came_from: dict[Position, Optional[Position]] = {grid.start: None}
++    queue = deque([grid.start])
+     while queue:
+-        state = queue.popleft()
+-        if state.position == grid.exit:
+-            return _path_to(state, came_from)
+-        for position in neighbours(grid, state.position):
+-            following = _step(grid, state, position)
+-            if following is not None and following not in came_from:
+-                came_from[following] = state
++        position = queue.popleft()
++        if position == grid.exit:
++            return _path_to(position, came_from)
++        for following in neighbours(grid, position):
++            if following not in came_from:
++                came_from[following] = position
+                 queue.append(following)
+     return None
+ 
+ 
+-def _step(grid: Grid, state: State, position: Position) -> Optional[State]:
+-    """The state after stepping to a neighbour, or None when it cannot be entered."""
+-    cell = grid.cell(position)
+-    if cell in DOORS and cell.lower() not in state.keys:
+-        return None
+-    keys = state.keys | {cell} if cell in KEYS else state.keys
+-    return State(position, keys)
+-
+-
+-def _path_to(state: State, came_from: dict[State, Optional[State]]) -> list[Position]:
++def _path_to(position: Position, came_from: dict[Position, Optional[Position]]) -> list[Position]:
+     path = []
+-    current: Optional[State] = state
++    current: Optional[Position] = position
+     while current is not None:
+-        path.append(current.position)
++        path.append(current)
+         current = came_from[current]
+     return path[::-1]

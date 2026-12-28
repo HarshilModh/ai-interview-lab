@@ -93,17 +93,27 @@ describe("GET /api/templates (1.4)", () => {
     expect(open.mayBeWrongText).toMatch(/not made to give wrong answers.*any AI can be wrong/);
   });
 
-  it("marks the staged template unavailable while no staged challenge exists", async () => {
+  it("offers the staged template when a staged challenge is installed, and says why when none is", async () => {
     const s = await serve(fakeAssistant());
-    const staged = (await s.api("GET", "/api/templates")).json.templates.find((t: any) => t.id === "staged-build");
-    expect(staged).toMatchObject({ available: false });
-    expect(staged.unavailableReason).toMatch(/needs a staged challenge, which is not built yet/);
+    const get = async (id: string) => (await s.api("GET", "/api/templates")).json.templates.find((t: any) => t.id === id);
+    expect(await get("staged-build")).toMatchObject({ available: true, unavailableReason: null });
+
+    const saved = config.challengesDir;
+    config.challengesDir = fs.mkdtempSync(path.join(os.tmpdir(), "lab-none-"));
+    try {
+      expect(await get("staged-build")).toMatchObject({ available: false, unavailableReason: "This round needs a staged challenge, and none is installed." });
+      expect(await get("bugfix-open-assistant")).toMatchObject({ available: false, unavailableReason: "This round needs a bug-fix challenge, and none is installed." });
+      expect((await get("free-practice")).available).toBe(true);
+    } finally {
+      fs.rmSync(config.challengesDir, { recursive: true });
+      config.challengesDir = saved;
+    }
   });
 
   it("marks templates that need an assistant unavailable when no provider is usable; free practice stays", async () => {
     const s = await serve(noAssistant());
     const list = (await s.api("GET", "/api/templates")).json.templates;
-    for (const id of ["bugfix-open-assistant", "bugfix-limited-assistant", "bugfix-untrusted-assistant"]) {
+    for (const id of ["bugfix-open-assistant", "bugfix-limited-assistant", "bugfix-untrusted-assistant", "staged-build"]) {
       const t = list.find((x: any) => x.id === id);
       expect(t.available).toBe(false);
       expect(t.unavailableReason).toMatch(/needs an assistant\. no assistant in tests/);
@@ -278,9 +288,10 @@ describe("time limit, countdown and automatic finish (3.1 to 3.3)", () => {
   it("finishes by itself at the deadline with no page open, recording the time-up trigger", async () => {
     const s = await serve(fakeAssistant(), { templates: withExtra(short(0.01)) }); // 0.6 seconds
     const r = await s.start("short-round");
-    expect(await waitFor(async () => (await s.store.get(r.json.id))?.status === "finishing")).toBe(true);
-    const finish = (await s.store.readEvents(r.json.id)).find((e) => e.type === "finish");
-    expect(finish?.data.trigger).toBe("time-up");
+    // The log entry comes last: the status is written first, then the sandbox is removed.
+    const finish = async () => (await s.store.readEvents(r.json.id)).find((e) => e.type === "finish");
+    expect(await waitFor(async () => !!(await finish()))).toBe(true);
+    expect((await finish())?.data.trigger).toBe("time-up");
     // The stand-in sandbox cannot run tests, like Docker being down: the attempt stays frozen
     // with its final run pending, to be made later.
     expect((await s.api("GET", `/api/attempts/${r.json.id}`)).json).toMatchObject({ status: "finishing", finalRunPending: true, timeRanOut: true });

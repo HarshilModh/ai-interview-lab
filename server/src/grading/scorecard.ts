@@ -1,7 +1,8 @@
 import type { Signals } from "./signals.js";
 
 // 3: Checking the AI also weighs planted flaws (fallible rounds); every other area as in 2.
-export const RULES_VERSION = 3;
+// 4: staged rounds are scored by stages passed. A bug-fix round scores exactly as in 3.
+export const RULES_VERSION = 4;
 
 export type AreaKey = "reproduce" | "breakdown" | "discipline" | "quality" | "time" | "prompts" | "checking" | "explanation";
 
@@ -41,7 +42,13 @@ const num = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 const INCOMPLETE = "the session log starts partway through the attempt, so the history this area needs is missing";
 const NO_BUG_DATA = "the bug definitions for this attempt are no longer available";
 const NO_RESULTS = "the log holds no test results, so which bugs were fixed is not known";
+const NO_STAGE_DATA = "the stage definitions for this attempt are no longer available";
+const NO_STAGE_RESULTS = "the log holds no test results, so which stages were passed is not known";
+const STAGES_SET_THE_ORDER = "the round itself sets the order of work, one stage at a time";
 const NO_TIME_LIMIT = "this round had no time limit";
+
+/** The wording for this kind of round. Both texts are stored in reports, so neither may change. */
+const say = (s: Pick<Signals, "round">, bugfix: string, staged: string) => (s.round === "staged" ? staged : bugfix);
 
 function notScored(key: AreaKey, label: string, reason: string): Area {
   return { key, label, score: null, rule: "Not scored", evidence: "", reason };
@@ -73,6 +80,7 @@ function reproduce(s: Signals): Area {
 
 function breakdown(s: Signals): Area {
   const label = "Task breakdown";
+  if (s.round === "staged") return notScored("breakdown", label, STAGES_SET_THE_ORDER);
   if (!s.logComplete) return notScored("breakdown", label, INCOMPLETE);
   if (!s.perBugAvailable) return notScored("breakdown", label, NO_BUG_DATA);
   const m = s.maxFixedInOneRun;
@@ -105,19 +113,20 @@ function discipline(s: Signals): Area {
 
 function quality(s: Signals): Area {
   const label = "Code quality";
-  if (!s.perBugAvailable) return notScored("quality", label, NO_BUG_DATA);
-  if (!s.fixedKnown) return notScored("quality", label, NO_RESULTS);
+  if (!s.perBugAvailable) return notScored("quality", label, say(s, NO_BUG_DATA, NO_STAGE_DATA));
+  if (!s.fixedKnown) return notScored("quality", label, say(s, NO_RESULTS, NO_STAGE_RESULTS));
   if (s.fixedBugs.length === 0 || s.minimalFixLines === 0) {
-    return { key: "quality", label, score: 1, rule: "1: nothing fixed", evidence: `No bug was fixed; ${plural(s.changedLines, "line")} changed.` };
+    return { key: "quality", label, score: 1, rule: say(s, "1: nothing fixed", "1: no stage passed"), evidence: `${say(s, "No bug was fixed", "No stage was passed")}; ${plural(s.changedLines, "line")} changed.` };
   }
   const ratio = s.changedLines / s.minimalFixLines;
   const r = Math.round(ratio * 10) / 10;
-  let { score, rule } = ladder(ratio, (n) => `changed lines at most ${n} times the minimal fix`, "changed lines more than 8 times the minimal fix");
-  let evidence = `${s.changedLines} lines changed against about ${s.minimalFixLines} for the fixes you made (${num(r)}x).`;
+  const reference = say(s, "the minimal fix", "the reference change");
+  let { score, rule } = ladder(ratio, (n) => `changed lines at most ${n} times ${reference}`, `changed lines more than 8 times ${reference}`);
+  let evidence = `${s.changedLines} lines changed against about ${s.minimalFixLines} for the ${say(s, "fixes you made", "stages you passed")} (${num(r)}x).`;
   if (s.unrelatedFiles.length > 0) {
     score = clamp(score - 1);
-    rule += "; minus 1 for files no fix needed";
-    evidence += ` Files no fix needed: ${s.unrelatedFiles.join(", ")}.`;
+    rule += say(s, "; minus 1 for files no fix needed", "; minus 1 for changing files no stage needed");
+    evidence += ` ${say(s, "Files no fix needed", "Files no stage needed")}: ${s.unrelatedFiles.join(", ")}.`;
   }
   if (s.protectedTouched.length > 0) {
     score = clamp(score - 1);
@@ -132,7 +141,8 @@ function time(s: Signals): Area {
   if (s.timeLimitMin === null) return notScored("time", label, NO_TIME_LIMIT);
   const limit = s.timeLimitMin;
   if (!s.logComplete) return notScored("time", label, INCOMPLETE);
-  if (!s.perBugAvailable) return notScored("time", label, NO_BUG_DATA);
+  if (!s.perBugAvailable) return notScored("time", label, say(s, NO_BUG_DATA, NO_STAGE_DATA));
+  const done = say(s, "fixed", "passed");
   const n = s.bugCount;
   const [m1, m2] = s.marksMinutes;
   const [f1, f2] = s.fixedByMark;
@@ -141,18 +151,18 @@ function time(s: Signals): Area {
   let rule: string;
   if (f1 >= c(n / 3) && f2 >= c((2 * n) / 3)) {
     score = 4;
-    rule = `4: ${c(n / 3)} fixed by ${num(m1)} min and ${c((2 * n) / 3)} by ${num(m2)} min`;
+    rule = `4: ${c(n / 3)} ${done} by ${num(m1)} min and ${c((2 * n) / 3)} by ${num(m2)} min`;
   } else if (f1 >= c(n / 6) && f2 >= c(n / 2)) {
     score = 3;
-    rule = `3: ${c(n / 6)} fixed by ${num(m1)} min and ${c(n / 2)} by ${num(m2)} min`;
+    rule = `3: ${c(n / 6)} ${done} by ${num(m1)} min and ${c(n / 2)} by ${num(m2)} min`;
   } else if (f2 >= c(n / 6)) {
     score = 2;
-    rule = `2: ${c(n / 6)} fixed by ${num(m2)} min`;
+    rule = `2: ${c(n / 6)} ${done} by ${num(m2)} min`;
   } else {
     score = 1;
-    rule = `1: none fixed by ${num(m2)} min`;
+    rule = `1: none ${done} by ${num(m2)} min`;
   }
-  let evidence = `Fixed ${f1} by ${num(m1)} min and ${f2} by ${num(m2)} min of ${limit}; finished at ${num(s.totalMinutes)} min.`;
+  let evidence = `${say(s, "Fixed", "Stages passed:")} ${f1} by ${num(m1)} min and ${f2} by ${num(m2)} min of ${limit}; finished at ${num(s.totalMinutes)} min.`;
   if (s.longestStallMinutes > limit / 4) {
     score = clamp(score - 1);
     rule += `; minus 1 for a stall longer than a quarter of the time limit`;
@@ -241,7 +251,7 @@ function checkingV2(s: Signals): Area {
 }
 
 /**
- * Rules version 2: every area is a fixed threshold over the signals.
+ * Every area is a fixed threshold over the signals.
  * Without an assistant the two assistant areas are not applicable.
  */
 export function buildAreas(s: Signals, hadAssistant = false): Area[] {
@@ -257,13 +267,15 @@ export function buildAreas(s: Signals, hadAssistant = false): Area[] {
   ];
 }
 
-export function bandFor(fixed: number, bugCount: number, areas: Area[]): { band: Band; rule: string } {
+/** `fixed` of `bugCount` bugs fixed or, in a staged round, stages passed. */
+export function bandFor(fixed: number, bugCount: number, areas: Area[], staged = false): { band: Band; rule: string } {
   const scored = areas.filter((a) => a.score !== null).map((a) => a.score as number);
   const fraction = bugCount === 0 ? 0 : fixed / bugCount;
   const mean = scored.length ? scored.reduce((a, b) => a + b, 0) / scored.length : null;
-  const facts = `${fixed} of ${bugCount} bugs fixed${mean === null ? "" : `, scored areas average ${num(Math.round(mean * 10) / 10)}`}`;
-  if (fraction >= 2 / 3 && (mean === null || mean >= 3)) return { band: "on track", rule: `On track: at least two thirds fixed and an average of 3 or more (${facts}).` };
-  if (fraction <= 1 / 3 || (mean !== null && mean < 2)) return { band: "needs work", rule: `Needs work: at most one third fixed, or an average below 2 (${facts}).` };
+  const done = staged ? "passed" : "fixed";
+  const facts = `${fixed} of ${bugCount} ${staged ? "stages" : "bugs"} ${done}${mean === null ? "" : `, scored areas average ${num(Math.round(mean * 10) / 10)}`}`;
+  if (fraction >= 2 / 3 && (mean === null || mean >= 3)) return { band: "on track", rule: `On track: at least two thirds ${done} and an average of 3 or more (${facts}).` };
+  if (fraction <= 1 / 3 || (mean !== null && mean < 2)) return { band: "needs work", rule: `Needs work: at most one third ${done}, or an average below 2 (${facts}).` };
   return { band: "borderline", rule: `Borderline: between the other two bands (${facts}).` };
 }
 
@@ -274,8 +286,8 @@ function suggestionFor(key: AreaKey, s: Signals, area: Area): string {
   switch (key) {
     case "reproduce":
       return s.firstRun
-        ? `Run the tests before you change anything. Your first run came after ${plural(s.changesBeforeFirstRun, "changed file")}; running first shows what is broken and gives you a baseline.`
-        : "You never ran the tests before finishing. Run them early so every fix has proof behind it.";
+        ? `Run the tests before you change anything. Your first run came after ${plural(s.changesBeforeFirstRun, "changed file")}; running first shows what ${say(s, "is broken", "already works")} and gives you a baseline.`
+        : `You never ran the tests before finishing. Run them early so every ${say(s, "fix", "stage")} has proof behind it.`;
     case "discipline": {
       const regression =
         s.regressionsAtEnd > 0
@@ -293,22 +305,25 @@ function suggestionFor(key: AreaKey, s: Signals, area: Area): string {
         ? "No ticket was fixed. Pick the ticket that describes a single behaviour and fix that one first."
         : `Fix one ticket at a time. Your biggest run fixed ${s.maxFixedInOneRun} bugs at once, which makes it hard to see which change did what.`;
     case "quality": {
-      if (s.fixedBugs.length === 0) return "Nothing was fixed, so there was no fix to keep small. Start with the smallest change that makes one failing test pass.";
-      const bits = [`You changed ${s.changedLines} lines where the fixes you made need about ${s.minimalFixLines}.`];
+      const staged = s.round === "staged";
+      if (s.fixedBugs.length === 0) {
+        return `${staged ? "No stage was passed, so there was no change to compare" : "Nothing was fixed, so there was no fix to keep small"}. Start with the smallest change that makes one failing test pass.`;
+      }
+      const bits = [`You changed ${s.changedLines} lines where the ${staged ? "stages you passed" : "fixes you made"} need about ${s.minimalFixLines}.`];
       if (s.unrelatedFiles.length) bits.push(`${plural(s.unrelatedFiles.length, "file")} (${s.unrelatedFiles.join(", ")}) did not need to change.`);
       if (s.protectedTouched.length) bits.push(`Edits to ${s.protectedTouched.join(", ")} are ignored when scoring; change the code, not the tests.`);
-      bits.push("Keep each fix as small as the bug.");
+      bits.push(staged ? "Add what the stage asks for and leave the rest as it is." : "Keep each fix as small as the bug.");
       return bits.join(" ");
     }
     case "time":
-      return `Keep an eye on the clock. By ${num(s.marksMinutes[1])} minutes you had fixed ${s.fixedByMark[1]} of ${s.bugCount}${s.timeLimitMin !== null && s.longestStallMinutes > s.timeLimitMin / 4 ? `, with a ${num(s.longestStallMinutes)}-minute gap without activity` : ""}. When a ticket stalls, move to the next one.`;
+      return `Keep an eye on the clock. By ${num(s.marksMinutes[1])} minutes you had ${say(s, `fixed ${s.fixedByMark[1]} of ${s.bugCount}`, `passed ${s.fixedByMark[1]} of ${s.bugCount} stages`)}${s.timeLimitMin !== null && s.longestStallMinutes > s.timeLimitMin / 4 ? `, with a ${num(s.longestStallMinutes)}-minute gap without activity` : ""}. ${say(s, "When a ticket stalls, move to the next one.", "When a stage stalls, run its first failing test on its own and work from that.")}`;
     case "prompts":
-      return `Point the assistant at something concrete: ${s.specificPrompts} of ${plural(s.prompts.length, "prompt")} named a file, test, function or error. Name the failing test or paste the error instead of asking it to fix everything.`;
+      return `Point the assistant at something concrete: ${s.specificPrompts} of ${plural(s.prompts.length, "prompt")} named a file, test, function or error. Name the failing test or paste the error instead of asking it ${say(s, "to fix everything", "for the whole stage")}.`;
     case "checking": {
       const kept = s.flaws?.flaws.find((x) => x.outcome === "shipped");
       if (kept) {
         const kind = kept.kind.replace(/-/g, " ");
-        return `The assistant's change in ${kept.file} had a planted ${kind} and it stayed in your code. Compare the assistant's change with the ticket, and run the tests before moving on: in this round the assistant can be wrong without saying so.`;
+        return `The assistant's change in ${kept.file} had a planted ${kind} and it stayed in your code. Compare the assistant's change with ${say(s, "the ticket", "the stage's text")}, and run the tests before moving on: in this round the assistant can be wrong without saying so.`;
       }
       const k = s.aiPastes.length;
       return `Run the tests after using the assistant's code. ${k - s.checkedPastes} of ${plural(k, "paste")} were never tested before the next change; the assistant can be wrong.`;
@@ -334,6 +349,7 @@ export function buildSuggestions(s: Signals, areas: Area[]): Suggestion[] {
 export function buildScorecard(s: Signals, finalScore?: { passed: number; total: number } | null, hadAssistant = false): Scorecard {
   const areas = buildAreas(s, hadAssistant);
   const useScore = (!s.perBugAvailable || !s.fixedKnown) && finalScore;
-  const { band, rule } = useScore ? bandFor(finalScore.passed, finalScore.total, areas) : bandFor(s.fixedBugs.length, s.bugCount, areas);
+  const staged = s.round === "staged";
+  const { band, rule } = useScore ? bandFor(finalScore.passed, finalScore.total, areas, staged) : bandFor(s.fixedBugs.length, s.bugCount, areas, staged);
   return { rulesVersion: RULES_VERSION, areas, band, bandRule: rule, suggestions: buildSuggestions(s, areas) };
 }

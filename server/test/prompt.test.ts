@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  buildMessages, buildUserMessage, fenceFor, historyFromEvents, latestTestOutput, PROMPT_VERSIONS, PROPOSES_VERSIONS, systemPrompt,
+  buildMessages, buildUserMessage, fenceFor, historyFromEvents, latestTestOutput, PROMPT_VERSIONS, PROPOSES_VERSIONS, STAGED_VERSIONS, systemPrompt,
 } from "../src/assistant/prompt.js";
 import type { LabEvent } from "../src/store/Store.js";
 
@@ -25,7 +25,6 @@ describe("system prompts", () => {
       expect(t).toMatch(/fenced code blocks/);
       // Interview practice: the assistant guides and never writes the fix, in both modes.
       expect(t).toMatch(/Never write the fix/);
-      expect(t).toMatch(/Hint in steps/);
       expect(t).not.toMatch(/give the code for the candidate to apply/);
     }
     expect(full.text).toMatch(/read_file/);
@@ -33,12 +32,51 @@ describe("system prompts", () => {
   });
 });
 
+describe("the guide style answers directly and leaves the code to the candidate", () => {
+  const both = [false, true].flatMap((staged) => (["full-repo", "current-file"] as const).map((c) => systemPrompt(c, "guide", null, staged).text));
+
+  it("answers without asking for a guess first", () => {
+    for (const t of both) {
+      expect(t).toMatch(/Answer what is asked straight away\. Do not ask the candidate to share a guess or try something first/);
+      expect(t).not.toMatch(/Hint in steps|one step per reply|start at step 1/);
+    }
+  });
+
+  it("names the file and function when asked, but not the line, the full cause or the whole solution", () => {
+    for (const t of both) {
+      expect(t).toMatch(/name the file and the function, and say what that function is responsible for\. Do not name the line/);
+      expect(t).toMatch(/what is expected, what happens instead, and what to check/);
+      expect(t).toMatch(/Do not (state the full cause or what has to change|lay out the whole solution)/);
+      expect(t).toMatch(/not to mark the line that is wrong/);
+    }
+  });
+
+  it("keeps to the problem asked about, and says where each of several failing tests leads", () => {
+    for (const t of both) {
+      expect(t).toMatch(/Keep to the (bug|problem) the candidate asks about/);
+      expect(t).toMatch(/several failing tests at once, say in one line each what the test checks and which file or function it exercises/);
+    }
+  });
+
+  it("rules out the answer in words and the answer with the names changed", () => {
+    for (const t of both) {
+      expect(t).toMatch(/Do not spell it out (line by line )?in words either/);
+      expect(t).toMatch(/must never be the (fix|stage's solution) with the names changed/);
+      expect(t).toMatch(/say plainly whether it is right/);
+    }
+  });
+
+  it("leaves the proposes style alone: it may show the change", () => {
+    for (const staged of [false, true]) expect(systemPrompt("full-repo", "proposes", null, staged).text).not.toMatch(/Do not name the line|Never write/);
+  });
+});
+
 describe("the proposes style and the flaw directive (5.2)", () => {
   const sha = (t: string) => createHash("sha256").update(t).digest("hex");
 
-  it("keeps the guide prompts byte-identical to the text before round templates", () => {
-    expect(sha(systemPrompt("full-repo").text)).toBe("2803448009d39bbe2ff205bb2e463353dd4372ecf820dfb184613365163d14af");
-    expect(sha(systemPrompt("current-file").text)).toBe("cc611ca407a7654bf94757cde8d4d09d475194e4859a44d1027196166444cd04");
+  it("holds the guide prompts to the text of their version (bump the version when this changes)", () => {
+    expect(sha(systemPrompt("full-repo").text)).toBe("f65756bfaab4b53e146c66411e07b791bd0fd18907beee592e98a09dc94766ea");
+    expect(sha(systemPrompt("current-file").text)).toBe("cc3e1da5eb2911db2a74031bc0b1bcc95abc39921f3d704bf19b65d5661a9aaf");
     expect(systemPrompt("full-repo", "guide")).toEqual(systemPrompt("full-repo"));
   });
 
@@ -67,6 +105,51 @@ describe("the proposes style and the flaw directive (5.2)", () => {
     expect(drawn.text).toContain("[[[FLAW]]]");
     expect(drawn.text).toContain("[[[/FLAW]]]");
     expect(drawn.text).toMatch(/never hint that anything is wrong/);
+  });
+});
+
+describe("the staged round's instructions", () => {
+  const sha = (t: string) => createHash("sha256").update(t).digest("hex");
+  const CONTEXTS = ["full-repo", "current-file"] as const;
+
+  it("does not change the bug-fix texts and versions, in both styles", () => {
+    const now = CONTEXTS.flatMap((c) => (["guide", "proposes"] as const).map((s) => systemPrompt(c, s, null, false)));
+    expect(now.map((p) => [p.version, sha(p.text)])).toEqual([
+      ["full-repo/5", "f65756bfaab4b53e146c66411e07b791bd0fd18907beee592e98a09dc94766ea"],
+      ["full-repo/fallible-1", "79baf48bfc3fb1121a24af725a1ab33551cabbdc44d2617d506bb706b7390de1"],
+      ["current-file/4", "cc3e1da5eb2911db2a74031bc0b1bcc95abc39921f3d704bf19b65d5661a9aaf"],
+      ["current-file/fallible-1", "fd78c790685d400297093d93cd426d9165fbbf173fc9812a04a5ec9cb572b619"],
+    ]);
+  });
+
+  it("guides through a stage without writing its code, under its own version", () => {
+    for (const c of CONTEXTS) {
+      const p = systemPrompt(c, "guide", null, true);
+      expect(p.version).toBe(`${c}/staged-3`);
+      expect(p.text).toMatch(/building a feature .* stage by stage/);
+      expect(p.text).toMatch(/Never write the stage's code/);
+      expect(p.text).toMatch(/later stage, say that you cannot see it/);
+      expect(p.text).not.toMatch(/\bbugs?\b|\btickets?\b|the fix\b/i);
+      // The shared rules, and what the mode can see, word for word as in a bug-fix round.
+      const shared = systemPrompt(c).text;
+      expect(p.text.endsWith(shared.slice(shared.indexOf("Rules:\n")))).toBe(true);
+    }
+  });
+
+  it("the proposes style has a staged text too, and a drawn turn adds the directive", () => {
+    const p = systemPrompt("full-repo", "proposes", null, true);
+    expect(p.version).toBe("full-repo/staged-fallible-1");
+    expect(p.text).toMatch(/stage by stage[^]*you may propose changes/);
+    expect(p.text).not.toMatch(/Never write|\bbugs?\b|\btickets?\b|FLAW/i);
+    const drawn = systemPrompt("full-repo", "proposes", "missing-await", true);
+    expect(drawn.version).toBe("full-repo/staged-fallible-1+flaw");
+    expect(drawn.text.startsWith(p.text)).toBe(true);
+    expect(drawn.text).toContain("[[[FLAW]]]");
+  });
+
+  it("every version is different", () => {
+    const all = [PROMPT_VERSIONS, PROPOSES_VERSIONS, STAGED_VERSIONS.guide, STAGED_VERSIONS.proposes].flatMap((v) => Object.values(v));
+    expect(new Set(all).size).toBe(8);
   });
 });
 

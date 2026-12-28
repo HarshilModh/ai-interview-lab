@@ -15,8 +15,10 @@ import { HttpError } from "./errors.js";
 import { getHealth } from "./health.js";
 import { diffTrees, listFiles } from "./protected.js";
 import type { Sandbox, SandboxSpec } from "./sandbox/Sandbox.js";
-import { finalRunMissing, fixedBugIds } from "./grading/outcome.js";
-import type { AttemptRecord, Score, Store } from "./store/Store.js";
+import { explainKeys, finalRunMissing } from "./grading/outcome.js";
+import { addStageFiles, loadStage, matchBaselineToStages, stageFiles, stageTask, type StagedSource } from "./stages.js";
+import type { AttemptRecord, Score, StageProgress, Store } from "./store/Store.js";
+import { placeInWorkspace } from "./workspace.js";
 
 export interface Deps {
   sandbox: Sandbox;
@@ -54,6 +56,11 @@ export interface AttemptView {
   task: string;
   tickets: { id: string; text: string }[];
   /**
+   * A staged round's stages; null for a bug-fix round. Only the unlocked ones are here, and
+   * the last of them is the current one. Of the rest, only how many there are is known.
+   */
+  stages: { total: number; unlocked: { number: number; title: string; task: string; passed: boolean }[] } | null;
+  /**
    * The round's time limit in minutes: the template's (null: no limit), or for an attempt
    * started without a template the challenge's, which only places the time marks.
    */
@@ -66,7 +73,8 @@ export interface AttemptView {
   outcome: "finished" | "abandoned" | null;
   /**
    * Only while finishing: the tickets whose bugs are fixed, so the explain step
-   * knows what to ask. Says nothing about where a bug was or how to fix it.
+   * knows what to ask. Says nothing about where a bug was or how to fix it. Empty in a
+   * staged round, which asks about the passed ones of `stages`, answered as S1, S2 and so on.
    */
   fixedTickets: string[] | null;
   /** Only while finishing: the final run has not been recorded yet. */
@@ -86,6 +94,15 @@ export const workspaceDir = (store: Store, id: string) => path.join(store.attemp
 /** The starting repository, kept untouched for the life of the attempt. Never mounted in the attempt's sandbox. */
 export const baselineDir = (store: Store, id: string) => path.join(store.attemptDir(id), "baseline");
 export const metaDir = (store: Store, id: string) => path.join(store.attemptDir(id), "meta");
+
+/** The number of an attempt's latest test run, or 0. Each run has its folder in meta/runs. */
+export function lastRunNumber(store: Store, id: string): number {
+  try {
+    return Math.max(0, ...fs.readdirSync(path.join(metaDir(store, id), "runs")).map(Number).filter(Number.isInteger));
+  } catch {
+    return 0;
+  }
+}
 
 export function specFor(store: Store, rec: AttemptRecord, c: Challenge): SandboxSpec {
   return {
@@ -139,6 +156,8 @@ export async function changedManifest(store: Store, id: string): Promise<{ path:
   return out;
 }
 
+const OUTDATED = "This attempt was made with an earlier version of the challenge and can no longer be used. Start a new attempt.";
+
 /**
  * Attempts created before baselines existed get one rebuilt from the challenge
  * and the recorded bugs, which is deterministic.
@@ -164,13 +183,81 @@ async function rebuildBaseline(store: Store, rec: AttemptRecord, c: Challenge): 
   fs.rmSync(tmp, { recursive: true, force: true });
   try {
     await buildStartingRepo(c, rec.bugIds, tmp);
+    if (rec.stages) addStageFiles(stagesOf(rec, rec.stages, c), rec.stages.unlocked, tmp);
   } catch {
     fs.rmSync(tmp, { recursive: true, force: true });
-    throw new HttpError(409, "This attempt was made with an earlier version of the challenge and can no longer be used. Start a new attempt.");
+    throw new HttpError(409, OUTDATED);
   }
   makeReadOnly(tmp);
   fs.renameSync(tmp, dir);
   await logEvent(store, rec.id, "migrated", { note: "attempt upgraded from the earlier layout; no events before this point" });
+}
+
+// ======================================================================
+// STAGES
+// ======================================================================
+//
+// The record says how many stages are unlocked, and everything else follows it: the baseline,
+// the workspace and the log. runner.ts unlocks in this order: baseline, record, workspace,
+// log. If the server stops part way, settleStages completes or undoes it.
+
+/** The challenge with the stages this attempt was started with. */
+export const stagesOf = (rec: AttemptRecord, stages: StageProgress, c: Challenge): StagedSource =>
+  ({ id: rec.challengeId, dir: c.dir, stages: stages.ids });
+
+/** Add an unlocked stage's files to the workspace. A failure is reported and nothing more: scored runs use the baseline's copy. */
+export function placeStage(store: Store, id: string, source: StagedSource, n: number): void {
+  for (const f of stageFiles(source, n)) {
+    try {
+      placeInWorkspace(workspaceDir(store, id), f.path, f.content);
+    } catch (e) {
+      console.error(`[stages] could not add ${f.path} to the workspace of ${id}:`, e instanceof Error ? e.message : e);
+    }
+  }
+}
+
+/** Log that stage `n` unlocked. Names its files, never their content, and nothing about later stages. */
+export async function logUnlock(store: Store, id: string, source: StagedSource, n: number, run: number): Promise<void> {
+  await logEvent(store, id, "stage-unlock", {
+    stage: n, title: loadStage(source, n).title, run, files: stageFiles(source, n).map((f) => f.path),
+  });
+}
+
+/** Attempts settled since this server started, by store. An unlock can only be cut short by the server stopping, or by an error. */
+const settled = new WeakMap<Store, Map<string, Promise<void>>>();
+
+/** Check the attempt's stages again on the next request: unlocking one failed part way. */
+export function unsettle(store: Store, id: string): void {
+  settled.get(store)?.delete(id);
+}
+
+function settleStages(store: Store, rec: AttemptRecord, c: Challenge): Promise<void> {
+  if (!rec.stages || rec.status !== "active") return Promise.resolve();
+  let byId = settled.get(store);
+  if (!byId) settled.set(store, (byId = new Map()));
+  let work = byId.get(rec.id);
+  if (!work) {
+    work = settle(store, rec.id, stagesOf(rec, rec.stages, c), rec.stages.unlocked);
+    byId.set(rec.id, work);
+    work.catch(() => unsettle(store, rec.id));
+  }
+  return work;
+}
+
+async function settle(store: Store, id: string, source: StagedSource, unlocked: number): Promise<void> {
+  try {
+    matchBaselineToStages(source, unlocked, baselineDir(store, id));
+  } catch (e) {
+    console.error(`[stages] the baseline of ${id} could not be matched to its stages:`, e instanceof Error ? e.message : e);
+    throw new HttpError(409, OUTDATED);
+  }
+  // The log entry is written last, so without it the candidate may not have the files yet.
+  // Stage 1 is part of the starting repository and has no entry.
+  if (unlocked < 2) return;
+  const logged = (await store.readEvents(id)).some((e) => e.type === "stage-unlock" && e.data.stage === unlocked);
+  if (logged) return;
+  placeStage(store, id, source, unlocked);
+  await logUnlock(store, id, source, unlocked, lastRunNumber(store, id));
 }
 
 export async function requireAttempt(store: Store, id: string): Promise<{ rec: AttemptRecord; challenge: Challenge }> {
@@ -179,6 +266,7 @@ export async function requireAttempt(store: Store, id: string): Promise<{ rec: A
   const challenge = loadChallenge(rec.challengeId);
   if (!challenge) throw new HttpError(500, "this attempt's challenge is no longer installed");
   await ensureBaseline(store, rec, challenge);
+  await settleStages(store, rec, challenge);
   return { rec, challenge };
 }
 
@@ -221,6 +309,11 @@ export function findTemplate(deps: Pick<Deps, "templates">, templateId: unknown)
   return t;
 }
 
+/** The stages of a new staged round: the first is unlocked, none is passed. */
+function firstStage(c: Challenge): StageProgress {
+  return { ids: c.stages, tests: Object.fromEntries(c.stages.map((id, i) => [id, loadStage(c, i + 1).tests])), unlocked: 1, passed: [] };
+}
+
 export async function startAttempt(
   deps: Deps,
   challengeId: unknown,
@@ -247,7 +340,9 @@ export async function startAttempt(
   const settings = template ? resolveTemplateSettings(assistant, template, assistantRequest) : resolveAssistantSettings(assistant, wanted!);
   const createdMs = clock.now();
 
-  const { seed, bugIds } = drawBugs(challenge, bugDraw);
+  const staged = challenge.mode === "staged";
+  // A staged round has no bugs. Its seed only decides where a fallible assistant goes wrong.
+  const { seed, bugIds } = staged ? { seed: bugDraw?.seed ?? randomInt(0, 2 ** 32), bugIds: [] } : drawBugs(challenge, bugDraw);
   const id = newId();
   const bugs = bugIds.map((b) => loadBug(challenge, b));
   const rec: AttemptRecord = {
@@ -257,6 +352,7 @@ export async function startAttempt(
     bugIds: bugs.map((b) => b.id),
     targetTests: [...new Set(bugs.flatMap((b) => b.tests))],
     bugTests: Object.fromEntries(bugs.map((b) => [b.id, b.tests])),
+    ...(staged ? { stages: firstStage(challenge) } : {}),
     status: "active",
     createdAt: new Date(createdMs).toISOString(),
     endedAt: null,
@@ -288,10 +384,21 @@ export async function startAttempt(
   await logEvent(store, id, "attempt-start", {
     challengeId: challenge.id,
     bugCount: rec.bugIds.length,
+    ...(rec.stages ? { stageCount: rec.stages.ids.length } : {}),
     assistant: loggableSettings(settings),
     template: template ? { id: template.id, name: template.name, timeLimitMin: template.timeLimitMin } : null,
   });
   return rec;
+}
+
+function stagesView(rec: AttemptRecord, stages: StageProgress, c: Challenge): AttemptView["stages"] {
+  const source = stagesOf(rec, stages, c);
+  return {
+    total: stages.ids.length,
+    unlocked: stages.ids.slice(0, stages.unlocked).map((id, i) => ({
+      number: i + 1, title: loadStage(source, i + 1).title, task: stageTask(source, i + 1), passed: stages.passed.includes(id),
+    })),
+  };
 }
 
 export async function viewAttempt({ sandbox, store }: Deps, rec: AttemptRecord, c: Challenge): Promise<AttemptView> {
@@ -311,8 +418,7 @@ export async function viewAttempt({ sandbox, store }: Deps, rec: AttemptRecord, 
     const events = await store.readEvents(rec.id);
     finalRunPending = finalRunMissing(events);
     timeRanOut = events.some((e) => e.type === "finish" && e.data.trigger === "time-up");
-    const fixed = fixedBugIds(rec, c, events);
-    fixedTickets = rec.bugIds.flatMap((b, i) => (fixed.includes(b) ? [`T${i + 1}`] : []));
+    fixedTickets = rec.stages ? [] : explainKeys(rec, c, events);
   }
   return {
     id: rec.id,
@@ -325,6 +431,7 @@ export async function viewAttempt({ sandbox, store }: Deps, rec: AttemptRecord, 
     bugCount: rec.bugIds.length,
     task: taskText(c),
     tickets: rec.bugIds.map((b, i) => ({ id: `T${i + 1}`, text: loadBug(c, b).ticket })),
+    stages: rec.stages ? stagesView(rec, rec.stages, c) : null,
     timeLimitMin: rec.template ? rec.template.timeLimitMin : c.timeLimitMin,
     secondsLeft: rec.status === "active" && rec.deadline ? secondsUntil(rec.deadline) : null,
     template: rec.template ? { id: rec.template.id, name: rec.template.name } : null,

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { readTree, readWorkspaceFile, resolveInside, versionOf, writeWorkspaceFile } from "../src/workspace.js";
+import { placeInWorkspace, readTree, readWorkspaceFile, resolveInside, versionOf, writeWorkspaceFile } from "../src/workspace.js";
 
 let base: string, ws: string, outside: string;
 
@@ -161,5 +161,69 @@ describe("tree", () => {
     const linkdir = readTree(ws).find((n) => n.name === "linkdir")!;
     expect(linkdir.type).toBe("file");
     expect(linkdir.children).toBeUndefined();
+  });
+});
+
+describe("placing the lab's own files", () => {
+  const fresh = () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(base, "place-")));
+    const root = path.join(dir, "workspace");
+    const away = path.join(dir, "away");
+    fs.mkdirSync(root);
+    fs.mkdirSync(away);
+    fs.writeFileSync(path.join(away, "keep.txt"), "keep");
+    return { root, away };
+  };
+  const content = Buffer.from("new");
+  const read = (...p: string[]) => fs.readFileSync(path.join(...p), "utf8");
+
+  it("makes the folders it needs and leaves nothing else behind", () => {
+    const { root } = fresh();
+    placeInWorkspace(root, "a/b/c.txt", content);
+    expect(read(root, "a/b/c.txt")).toBe("new");
+    expect(fs.readdirSync(path.join(root, "a/b"))).toEqual(["c.txt"]);
+  });
+
+  it("removes a link on the way, at any depth, and never what it points at", () => {
+    for (const rel of ["a", "a/b"]) {
+      const { root, away } = fresh();
+      fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+      fs.symlinkSync(away, path.join(root, rel));
+      placeInWorkspace(root, "a/b/c.txt", content);
+      expect(read(root, "a/b/c.txt")).toBe("new");
+      expect(fs.readdirSync(away)).toEqual(["keep.txt"]);
+    }
+  });
+
+  it("replaces a link, a dangling link, a file or a folder at the path itself", () => {
+    const { root, away } = fresh();
+    const target = path.join(root, "c.txt");
+    const before = [
+      () => fs.symlinkSync(path.join(away, "keep.txt"), target),
+      () => fs.symlinkSync(path.join(away, "missing.txt"), target),
+      () => fs.writeFileSync(target, "old"),
+      () => { fs.mkdirSync(target); fs.symlinkSync(away, path.join(target, "inner")); },
+    ];
+    for (const make of before) {
+      make();
+      placeInWorkspace(root, "c.txt", content);
+      expect(fs.lstatSync(target).isFile()).toBe(true);
+      expect(read(target)).toBe("new");
+      fs.rmSync(target);
+    }
+    expect(fs.readdirSync(away)).toEqual(["keep.txt"]);
+    expect(read(away, "keep.txt")).toBe("keep");
+  });
+
+  it("replaces a file where a folder should be", () => {
+    const { root } = fresh();
+    fs.writeFileSync(path.join(root, "a"), "old");
+    placeInWorkspace(root, "a/c.txt", content);
+    expect(read(root, "a/c.txt")).toBe("new");
+  });
+
+  it("refuses a path that leaves the workspace", () => {
+    const { root } = fresh();
+    for (const p of ["../x", "a/../../x", "/etc/x", "a//b", "./x"]) expect(() => placeInWorkspace(root, p, content)).toThrow("not a path in the workspace");
   });
 });

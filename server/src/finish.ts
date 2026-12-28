@@ -1,16 +1,18 @@
-import { baselineDir, logEvent, workspaceDir, changedManifest, type Deps } from "./attempts.js";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { baselineDir, logEvent, requireAttempt, stagesOf, workspaceDir, changedManifest, type Deps } from "./attempts.js";
 import { turnInProgress } from "./assistant/attemptSettings.js";
 import { textFiles } from "./assistant/fallible.js";
 import { stopTurnForTimeUp } from "./assistant/turn.js";
-import { loadChallenge, type Challenge } from "./challenges.js";
+import type { Challenge } from "./challenges.js";
 import { clock, pastDeadline } from "./clock.js";
 import { HttpError } from "./errors.js";
-import { challengeFacts, gatherDiffStats } from "./grading/facts.js";
+import { challengeFacts, gatherDiffStats, stageFacts } from "./grading/facts.js";
 import { classifyFlaws, gatherFlawInputs, isFallibleLog } from "./grading/flaws.js";
-import { finalRunMissing, fixedBugIds, resolveBugTests } from "./grading/outcome.js";
+import { explainKeys, finalRunMissing, resolveBugTests } from "./grading/outcome.js";
 import { buildReport, renderMarkdown, type Report } from "./grading/report.js";
 import { feedbackLinks, type FeedbackLinks } from "./replay/links.js";
-import { isRunning, requireSandboxReady, runTests, type RunEvent } from "./runner.js";
+import { isRunning, OUTPUT_FILE, requireSandboxReady, RESULT_FILE, runDirOf, runTests, type RunEvent, type RunResult } from "./runner.js";
 import type { AttemptRecord } from "./store/Store.js";
 
 export const EXPLANATION_LIMIT = 600;
@@ -41,10 +43,13 @@ export async function writeReport(
     challenge: { id: c.id, title: c.title },
     record: {
       bugIds: rec.bugIds, bugTests: resolveBugTests(rec, c), createdAt: rec.createdAt, lastScore: rec.lastScore, assistant: rec.assistant,
-      template: rec.template ?? null,
+      template: rec.template ?? null, stages: rec.stages,
     },
     // A round started with a template uses its limit (null: none); otherwise the challenge's.
-    facts: challengeFacts(c, rec.bugIds, rec.template ? rec.template.timeLimitMin : c.timeLimitMin),
+    facts: {
+      ...challengeFacts(c, rec.bugIds, rec.template ? rec.template.timeLimitMin : c.timeLimitMin),
+      ...(rec.stages ? { stages: stageFacts(stagesOf(rec, rec.stages, c), rec.stages.unlocked) } : {}),
+    },
     events,
     diff,
     outcome,
@@ -74,8 +79,8 @@ async function afterFinalRun(deps: Deps, rec: AttemptRecord, c: Challenge): Prom
   const cur = (await deps.store.get(rec.id)) ?? rec;
   if (cur.status !== "finishing") return cur;
   const events = await deps.store.readEvents(rec.id);
-  // Nothing fixed: there is nothing to explain, so go straight to the report.
-  if (fixedBugIds(cur, c, events).length === 0) return closeAttempt(deps, cur, c, "finished");
+  // Nothing fixed or passed: there is nothing to explain, so go straight to the report.
+  if (explainKeys(cur, c, events).length === 0) return closeAttempt(deps, cur, c, "finished");
   return cur;
 }
 
@@ -192,10 +197,10 @@ export function finishForTimeUp(deps: Deps, id: string): Promise<void> {
     while ((isRunning(id) || turnInProgress(id)) && Date.now() - waitStart < WAIT_LIMIT_MS) await sleep(WAIT_STEP_MS);
     const fresh = await deps.store.get(id);
     if (!fresh || fresh.status !== "active") return; // finished by the candidate meanwhile
-    const c = loadChallenge(fresh.challengeId);
-    if (!c) return;
     try {
-      await finishAttempt(deps, fresh, c, () => {}, "time-up");
+      // Through requireAttempt like any request: after a restart this may be the first to touch the attempt.
+      const { rec: ready, challenge } = await requireAttempt(deps.store, id);
+      await finishAttempt(deps, ready, challenge, () => {}, "time-up");
     } catch (e) {
       // Already finishing (the candidate pressed Finish at the same moment): nothing to do.
       if (!(e instanceof HttpError)) console.error(`[finish] could not finish ${id} when its time ran out:`, e instanceof Error ? e.message : e);
@@ -229,6 +234,25 @@ export function resumeFinalRun(deps: Deps, rec: AttemptRecord, c: Challenge, eve
   })();
 }
 
+/**
+ * The final run's result and output, for a page that did not stream it: the server made the
+ * run itself, or the page was reloaded. Null when there is none: the attempt is not finished,
+ * was abandoned, its final run is still to come, or it is from before results were kept.
+ */
+export async function finalRunOf(deps: Deps, rec: AttemptRecord): Promise<{ result: RunResult; output: string } | null> {
+  const events = await deps.store.readEvents(rec.id);
+  const finishAt = events.findIndex((e) => e.type === "finish");
+  const run = finishAt === -1 ? undefined : events.slice(finishAt).find((e) => e.type === "test-run")?.data.run;
+  if (typeof run !== "number") return null;
+  const dir = runDirOf(deps, rec.id, run);
+  try {
+    const result = JSON.parse(await fs.readFile(path.join(dir, RESULT_FILE), "utf8")) as RunResult;
+    return { result, output: await fs.readFile(path.join(dir, OUTPUT_FILE), "utf8").catch(() => "") };
+  } catch {
+    return null;
+  }
+}
+
 /** Submit or skip the explanations, then produce the report and end the attempt. */
 export async function submitExplanations(deps: Deps, rec: AttemptRecord, c: Challenge, body: any): Promise<AttemptRecord> {
   if (rec.status === "ended") throw new HttpError(409, "this attempt has ended");
@@ -242,14 +266,14 @@ export async function submitExplanations(deps: Deps, rec: AttemptRecord, c: Chal
     return closeAttempt(deps, rec, c, "finished");
   }
   const raw = body?.answers;
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new HttpError(400, "send answers as an object keyed by ticket, or skip");
-  const fixed = new Set(rec.bugIds.flatMap((b, i) => (fixedBugIds(rec, c, events).includes(b) ? [`T${i + 1}`] : [])));
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new HttpError(400, `send answers as an object keyed by ${rec.stages ? "stage" : "ticket"}, or skip`);
+  const asked = new Set(explainKeys(rec, c, events));
   const answers: Record<string, string> = {};
-  for (const [ticket, text] of Object.entries(raw)) {
-    if (!fixed.has(ticket)) throw new HttpError(400, `${ticket} is not a ticket that was fixed`);
-    if (typeof text !== "string") throw new HttpError(400, `the explanation for ${ticket} must be text`);
-    if (text.length > EXPLANATION_LIMIT) throw new HttpError(400, `the explanation for ${ticket} is longer than ${EXPLANATION_LIMIT} characters`);
-    if (text.trim()) answers[ticket] = text.trim();
+  for (const [key, text] of Object.entries(raw)) {
+    if (!asked.has(key)) throw new HttpError(400, `${key} is not a ${rec.stages ? "stage that was passed" : "ticket that was fixed"}`);
+    if (typeof text !== "string") throw new HttpError(400, `the explanation for ${key} must be text`);
+    if (text.length > EXPLANATION_LIMIT) throw new HttpError(400, `the explanation for ${key} is longer than ${EXPLANATION_LIMIT} characters`);
+    if (text.trim()) answers[key] = text.trim();
   }
   await logEvent(deps.store, rec.id, "explain-submit", { answers });
   return closeAttempt(deps, rec, c, "finished");
@@ -272,7 +296,7 @@ export type ShownReport = Report & { links: FeedbackLinks };
 
 /** Links are worked out from the log on every read and never written into the report files. */
 async function withLinks(deps: Deps, rec: AttemptRecord, c: Challenge, report: Report): Promise<ShownReport> {
-  const record = { bugIds: rec.bugIds, bugTests: resolveBugTests(rec, c), createdAt: rec.createdAt, runtime: c.runtime };
+  const record = { bugIds: rec.bugIds, bugTests: resolveBugTests(rec, c), createdAt: rec.createdAt, runtime: c.runtime, stages: rec.stages };
   return { ...report, links: feedbackLinks(await deps.store.readEvents(rec.id), report, record) };
 }
 

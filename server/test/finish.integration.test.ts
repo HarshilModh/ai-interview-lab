@@ -453,6 +453,11 @@ describe.skipIf(!dockerReady)("finishing when time runs out (needs Docker)", () 
     expect(events[finishAt].data.trigger).toBe("time-up");
     const view = (await (await fetch(`${base}/api/attempts/${a.id}`)).json()) as any;
     expect(view).toMatchObject({ status: "finishing", finalRunPending: false, secondsLeft: null, fixedTickets: ["T1"], timeRanOut: true });
+    // The page did not stream the final run; it asks for its result.
+    const { finalRun } = (await (await fetch(`${base}/api/attempts/${a.id}/final-run`)).json()) as any;
+    expect(finalRun.result).toMatchObject({ type: "result", status: "scored", score: view.score });
+    expect(finalRun.result.tests.length).toBeGreaterThan(0);
+    expect(finalRun.output).not.toBe("");
     // The explain step is not timed: explanations are still accepted.
     const ended = await fetch(`${base}/api/attempts/${a.id}/explanations`, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ skip: true }),

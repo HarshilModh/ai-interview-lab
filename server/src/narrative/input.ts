@@ -1,4 +1,5 @@
 import { redact } from "../assistant/providerErrors.js";
+import { unitsOf } from "../grading/outcome.js";
 import type { Report } from "../grading/report.js";
 import { buildTimeline, cut, type ReplayStep } from "../replay/timeline.js";
 import type { AttemptRecord, LabEvent } from "../store/Store.js";
@@ -31,6 +32,12 @@ const SIGNAL_KEYS = [
   "checkedPastes", "medianMinutesReplyToPaste", "pastes", "pastedChars", "terminalCommands",
 ] as const;
 
+/** In a staged round the measurements that count bugs count stages, so they are sent under these names. */
+const STAGED_NAMES: Partial<Record<(typeof SIGNAL_KEYS)[number], string>> = {
+  bugCount: "stageCount", fixedPerRun: "newlyPassedPerRun", maxFixedInOneRun: "maxNewlyPassedInOneRun", fixMinutes: "firstPassedMinutes",
+  minimalFixLines: "referenceChangeLines", fixedByMark: "passedByMark",
+};
+
 /** The keys of the areas the report scores: the ones the model writes a paragraph for. */
 export const scoredAreas = (report: Report) => report.areas.filter((a) => a.score !== null).map((a) => a.key);
 
@@ -50,9 +57,11 @@ function reportSummary(report: Report): object {
         ? { key: a.key, label: a.label, notScored: a.reason ?? "" }
         : { key: a.key, label: a.label, score: a.score, rule: a.rule, evidence: a.evidence },
     ),
-    tickets: report.tickets.map((t) => ({ id: t.id, status: t.status, kind: t.category })),
+    ...(report.stages
+      ? { stages: report.stages.map((s) => (s.status === "not reached" ? s : { number: s.number, status: s.status, title: s.title })) }
+      : { tickets: report.tickets.map((t) => ({ id: t.id, status: t.status, kind: t.category })) }),
     suggestions: report.suggestions.map((s) => ({ area: s.area, text: s.text })),
-    signals: Object.fromEntries(SIGNAL_KEYS.map((k) => [k, signals[k]])),
+    signals: Object.fromEntries(SIGNAL_KEYS.map((k) => [(report.stages && STAGED_NAMES[k]) || k, signals[k]])),
     ...(flaws ? { plantedFlaws: flaws } : {}),
   };
 }
@@ -60,7 +69,7 @@ function reportSummary(report: Report): object {
 const quoted = (text: string, n: number) => `"${cut(text, n)}"`;
 
 /** A step as `kind short summary`. */
-function describe(step: ReplayStep, targets: Set<string>): string {
+function describe(step: ReplayStep, targets: Set<string>, unit: "bugs" | "stages"): string {
   switch (step.kind) {
     case "start": {
       const { template, assistant: a } = step.data;
@@ -80,13 +89,16 @@ function describe(step: ReplayStep, targets: Set<string>): string {
       const name = r.final ? "final-test-run" : "test-run";
       if (r.status !== "scored") return `${name} ${r.status === "timeout" ? "stopped, too slow" : "could not run"}`;
       const list = (names: string[]) => names.map((n) => cut(n, CUT.testName)).join("; ");
-      const failing = r.tests.filter((t) => t.status !== "passed" && targets.has(t.name)).map((t) => t.name);
+      // An earlier stage's failing test is both a stage's test and a regression: it is named once.
+      const failing = r.tests.filter((t) => t.status !== "passed" && targets.has(t.name) && !r.regressions.includes(t.name)).map((t) => t.name);
       return [
-        `${name} ${r.passed} of ${r.total} bugs passing`,
+        `${name} ${r.passed} of ${r.total} ${unit} passing`,
         failing.length ? `; failing: ${list(failing)}` : "",
         r.regressions.length ? `; other tests failing: ${list(r.regressions)}` : "",
       ].join("");
     }
+    case "stage":
+      return `stage-unlocked ${step.data.stage ?? "?"} ${quoted(step.data.title, 80)}`;
     case "prompt": {
       const d = step.data;
       const attached = [d.openFile ? `file ${d.openFile}` : "", d.selection ? "selection" : "", d.testOutput ? "test output" : ""].filter(Boolean);
@@ -118,7 +130,7 @@ function describe(step: ReplayStep, targets: Set<string>): string {
 }
 
 /** The log as numbered lines. In a long session, a run of saves of one file is one line. */
-export function compactLog(events: LabEvent[], createdAt: string, targetTests: string[]): string[] {
+export function compactLog(events: LabEvent[], createdAt: string, targetTests: string[], unit: "bugs" | "stages" = "bugs"): string[] {
   const { steps } = buildTimeline(events, createdAt);
   const targets = new Set(targetTests);
   const merge = steps.length > MERGE_ABOVE_LINES;
@@ -130,7 +142,7 @@ export function compactLog(events: LabEvent[], createdAt: string, targetTests: s
       for (let next = steps[last + 1]; next?.kind === "save" && next.data.path === step.data.path; next = steps[last + 1]) last++;
     }
     const merged = last > i ? ` (${last - i + 1} saves, the last is #${steps[last].seq})` : "";
-    lines.push(`#${step.seq} m${step.minute} ${describe(step, targets)}${merged}`);
+    lines.push(`#${step.seq} m${step.minute} ${describe(step, targets, unit)}${merged}`);
     i = last;
   }
   return lines;
@@ -140,10 +152,13 @@ export function compactLog(events: LabEvent[], createdAt: string, targetTests: s
 export function narrativeInput(
   report: Report,
   events: LabEvent[],
-  rec: Pick<AttemptRecord, "createdAt" | "targetTests">,
+  rec: Pick<AttemptRecord, "createdAt" | "targetTests" | "stages">,
   secrets: string[] = [],
 ): string {
   const keys = scoredAreas(report);
+  const log = rec.stages
+    ? compactLog(events, rec.createdAt, Object.values(unitsOf({ bugIds: [], bugTests: null, stages: rec.stages }).tests ?? {}).flat(), "stages")
+    : compactLog(events, rec.createdAt, rec.targetTests);
   const text = [
     `Write one paragraph for each of these area keys, and no others: ${keys.join(", ") || "(none)"}.`,
     "",
@@ -151,7 +166,7 @@ export function narrativeInput(
     JSON.stringify(reportSummary(report)),
     "",
     "EVENT LOG (#number, minute, what happened)",
-    ...compactLog(events, rec.createdAt, rec.targetTests),
+    ...log,
   ].join("\n");
   return redact(text, secrets);
 }

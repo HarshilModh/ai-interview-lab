@@ -1,0 +1,10 @@
+diff --git a/words/text.py b/words/text.py
+index d447c7d..7654b07 100644
+--- a/words/text.py
++++ b/words/text.py
+@@ -1,4 +1,4 @@
+ def summary(text):
+     """Describe a text."""
+-    words = text.split()
++    words = text.split(" ") if text else []
+     return {"words": len(words)}

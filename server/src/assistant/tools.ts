@@ -27,7 +27,7 @@ import { resolveInside } from "../workspace.js";
  * through `guard()` below, which refuses anything outside the attempt's workspace
  * (../, absolute paths, ~, symbolic links that lead out) and anything hidden
  * (node_modules, .git, .lab). The attempt's meta/ and baseline/ folders and the
- * challenge's solution/ and bugs/ sit outside the workspace, so they are unreachable.
+ * challenge's solution/, bugs/ and stages/ sit outside the workspace, so they are unreachable.
  *
  * Tools never throw. A refusal comes back as `{ error: "..." }`, which the model
  * reads like any other result, and the turn carries on.

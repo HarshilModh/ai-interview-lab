@@ -66,7 +66,7 @@ After the attempt ends, the report shows the planted flaws and what became of ea
 | `bugfix-open-assistant` | bugfix | 60 min | Full repo, no message limit, strong model, guide, locked | No |
 | `bugfix-limited-assistant` | bugfix | 60 min | Current file only, 15 messages, weak model, guide, locked | No |
 | `bugfix-untrusted-assistant` | bugfix | 60 min | Full repo, 20 messages, strong model, proposes, locked | Yes (rate 0.3, at most 3 flaws) |
-| `staged-build` | staged | 45 min | Full repo, 20 messages, strong model, guide, locked | No; unavailable until a staged challenge exists |
+| `staged-build` | staged | 45 min | Full repo, 20 messages, strong model, guide, locked | No |
 | `free-practice` | any | No timer | Off by default; the candidate chooses everything | No |
 
 ## Adding a template

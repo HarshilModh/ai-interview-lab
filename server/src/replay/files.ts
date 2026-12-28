@@ -11,7 +11,11 @@ import type { LabEvent } from "../store/Store.js";
  *   manifest omits was back to its baseline content at that run. This is how edits made
  *   in the terminal show up: at the next run.
  *
- * With no such event the path has its baseline content. A manifest entry with no hash
+ * - a `stage-unlock` that lists the path (a staged round): the file arrived with its baseline
+ *   content, replacing whatever was there.
+ *
+ * With no such event the path has its baseline content, unless a later stage-unlock added it:
+ * until then it did not exist (`notYetAdded`). A manifest entry with no hash
  * (a file over 1 MiB, or not a regular file) is a change whose content was not kept.
  *
  * Pure: it only reads the events, and snapshots are named by hashes from those events.
@@ -62,9 +66,23 @@ export function sourcesAt(events: LabEvent[], at: number): Map<string, Exclude<F
         else next.set(p, { kind: "not-kept", seq: e.seq });
       }
       state = next;
+    } else {
+      for (const p of filesUnlockedBy(e)) state.delete(p);
     }
   }
   return state;
+}
+
+/** The paths a stage-unlock event added; none for any other event. */
+const filesUnlockedBy = (e: LabEvent): string[] =>
+  e.type === "stage-unlock" && Array.isArray(e.data.files) ? e.data.files.filter((p): p is string => typeof p === "string").map(normalizePath) : [];
+
+/**
+ * Paths the baseline has now but did not have at step `at`: the files of the stages that
+ * unlocked after it. The baseline grows as stages unlock, and is kept only as it ended.
+ */
+export function notYetAdded(events: LabEvent[], at: number): Set<string> {
+  return new Set(events.filter((e) => e.seq > at).flatMap(filesUnlockedBy));
 }
 
 /** Where one path's content comes from at step `at`. */

@@ -1,0 +1,13 @@
+{
+  "title": "The shortest path",
+  "approach": "Search breadth first: take cells from a queue in the order they were found, and mark a cell as visited when it is added so none is added twice. The first time the exit is reached is a shortest path, rebuilt from the cell each one was reached from.",
+  "tests": [
+    "tests.test_stage_2 test_takes_the_shorter_way_round",
+    "tests.test_stage_2 test_takes_the_shorter_way_round_on_the_other_side",
+    "tests.test_stage_2 test_crosses_an_open_area",
+    "tests.test_stage_2 test_goes_around_walls_in_an_open_area",
+    "tests.test_stage_2 test_says_when_a_loop_does_not_reach_the_exit",
+    "tests.test_stage_2 test_solves_a_large_open_maze",
+    "tests.test_stage_2 test_gives_up_on_a_large_open_maze"
+  ]
+}

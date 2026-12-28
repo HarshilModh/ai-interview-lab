@@ -11,7 +11,7 @@ It ships in two phases:
 | Phase | Who runs it | AI | Sandbox | Storage |
 |---|---|---|---|---|
 | **1. Local, open source** | The user, on their own machine | Their own API key (Claude or Gemini); optionally their own `claude` CLI sign-in | Docker on their machine | Files on disk |
-| **2. Hosted** | You | Your API keys, capped per attempt | Cloud microVMs (E2B) | Postgres + object storage, user accounts |
+| **2. Hosted** | You | The user's own API key at first; yours, included in a monthly fee, if it grows | Cloud microVMs (E2B) | Postgres + object storage, user accounts |
 
 Phase 1 is the product you build first and also the marketing for phase 2. Everything that differs between the two sits behind three interfaces: `Sandbox`, `AIProvider` and `Store`.
 
@@ -387,18 +387,33 @@ Each milestone ends with something usable. The report arrives early so every lat
 | 8 | **More content** | Three more Express repos with pools of 10 (issue tracker, loan service, community board: done early, after milestone 5); a Django repo (event booking, pool of 18: done); every bug-fix problem in Express, Django and Spring Boot, chosen at the start (done); staged mode with Maze Solver (Python, five stages: done) |
 | 9 | **Import mode** | Folder and Git import, dependency install, injector with its checks |
 | 10 | **Open-source release** | README, `doctor` script (including the pinned `claude` version and the confinement canary probe), Linux tested, licence chosen |
-| 11 | **Hosted** | Section 12 |
+| 11 | **Hosted** | Section 12, in four pieces; started on 2026-12-28 with the cloud sandbox, before milestones 9 and 10 |
 
 ## 12. Hosted phase
 
+Decided on 2026-12-28:
+
+- **Free for everyone at first, with the user's own AI key.** If enough people use it, it changes to a monthly fee with the AI included.
+- **E2B runs the code.** Vercel Sandbox, Daytona, Modal, Cloudflare and a rented server were compared. E2B has the best documented terminal and enough free credit to build and play full rounds. It stays behind the `Sandbox` interface so it can be replaced.
+- **Two whole modes, never mixed.** Started locally, everything is local: Docker, files on disk, the user's own key. Hosted, everything is hosted: E2B, Postgres, accounts. One switch decides all of it, and the modes share no rounds.
+- **Nothing is paid for until the owner says so.** Every piece is built on free plans, without a payment card at E2B.
+
+It is built in four pieces, each its own change:
+
+| # | Piece | Done when |
+|---|---|---|
+| 1 | **Cloud sandbox** (`cloud-sandbox`) | Hosted mode exists and a full round runs in it on E2B, started by the owner as a test before it is online; its cost is measured |
+| 2 | **Accounts and database** | Sign-in, attempts tied to users, each user's AI key stored encrypted, `PgStore` and object storage |
+| 3 | **Online, free** | The app is on a public address with limits per user, abuse protection, monitoring, terms and a privacy policy; a few testers first, then everyone |
+| 4 | **Monthly fee, AI included** | Only if piece 3 shows enough use |
+
+- **What E2B's free credit can carry:** building pieces 1 and 2, not a free service. The account showed $97.85 on 2026-12-28, and it expires on 2027-02-01. From then on sandboxes need a payment card and cost about $0.13 an hour (2 vCPU, 2 GiB), so about $0.15 for a one-hour round with its scored runs. The plan without a monthly fee runs 10 sandboxes at once, and a round needs a second one while its tests are scored; more than that, or more than an hour without a pause, needs the $150 a month plan. So piece 3 needs a limit of rounds per user and per day, a monthly spending limit, and a clear message when the service is full.
+- **To settle before piece 3:** who pays for the sandboxes after 2027-02-01, or which service gives a lasting free allowance; where the server runs and what that costs; whether E2B's terms allow offering its sandboxes to the public this way (they restrict giving others access to the service).
 - **Accounts:** a hosted auth provider (Clerk fits the stack), with attempts tied to users.
-- **`PgStore`:** Postgres for attempts, events and reports; object storage for snapshots.
-- **`E2BSandbox`:** a template built from the same Dockerfile with dependencies baked in.
-- **AI:** `ApiProvider` only, with a token cap per attempt and the message budget as the user-facing limit. The hosted service never runs Claude Code or `agy` for users: Anthropic's terms require the Commercial Terms and per-user sign-in for that, and Google's terms do not permit it.
-- **Cost:** phase 1 logs tokens per attempt, so pricing is set from measured numbers. The CLI's `result` event already carries `usage` and `total_cost_usd`.
-- **Pricing shape:** a few free attempts, then a subscription. Decide the numbers after the cost data and after looking at competitors' candidate pricing. NeetCode's and MockIF's pages do not state a price; Chai Prep charges ₹99 per round or 5 for ₹399 with no subscription, which anchors pricing for candidates in India.
+- **AI:** `ApiProvider` only. With the user's own key, the limits per attempt protect the user's money. With the AI included, a token cap per attempt and the message budget protect the owner's. The hosted service never runs Claude Code or `agy` for users: Anthropic's terms require the Commercial Terms and per-user sign-in for that, and Google's terms do not permit it.
+- **Price:** decided in piece 4 from the measured cost of a round (sandbox time from piece 1, tokens logged since phase 1) and competitors' candidate pricing. NeetCode's and MockIF's pages do not state a price; Chai Prep charges ₹99 per round or 5 for ₹399 with no subscription, which anchors pricing for candidates in India.
 - **Hosted-only features:** percentiles against other users on the same challenge and template, progress across devices, new challenges without reinstalling.
-- **Import mode on hosted:** needs extra review, because it clones and runs arbitrary repos on your infrastructure. It may stay local-only.
+- **Import mode on hosted:** needs extra review, because it clones and runs arbitrary repos on the owner's infrastructure. It may stay local-only.
 
 ## 13. To confirm before building (milestone 0)
 

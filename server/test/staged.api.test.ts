@@ -471,7 +471,7 @@ describe("explaining and the report", () => {
     }
     expect((await explain(id, { answers: { S1: " Split on any whitespace. ", S2: "" } })).status).toBe(200);
     const r = (await api("GET", `/attempts/${id}/report`)).body;
-    expect(r).toMatchObject({ rulesVersion: 4, outcome: "finished", finalScore: { passed: 2, total: 3 }, tickets: [], explanations: { status: "submitted", answered: 1 } });
+    expect(r).toMatchObject({ rulesVersion: 5, outcome: "finished", finalScore: { passed: 2, total: 3 }, tickets: [], explanations: { status: "submitted", answered: 1 } });
     const one = (n: number, st: string, explanation: string | null) => {
       const s = loadStage(challenge, n);
       return { number: n, status: st, title: s.title, task: stageTask(challenge, n), approach: s.approach, explanation };

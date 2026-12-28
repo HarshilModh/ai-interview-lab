@@ -239,6 +239,15 @@ export function longestStall(evs: LabEvent[], startTs: string, endTs: string): {
   return { minutes, endedBy };
 }
 
+/** Two pastes of the same piece of a reply into the same file: same block, same length. */
+function samePaste(a: LabEvent, b: LabEvent): boolean {
+  const key = ({ data }: LabEvent) => {
+    const d = data as any;
+    return JSON.stringify([d.path, d.chars, d.lines, d.match.replySeq, d.match.block]);
+  };
+  return key(a) === key(b);
+}
+
 /**
  * Measurements from an attempt's session log, final diff and challenge facts.
  * Pure: the same inputs always give the same result.
@@ -331,10 +340,17 @@ export function computeSignals(
   // --- pastes of assistant code, and whether a run checked each one (design.md decision 5)
   const replyTs = new Map(evs.filter((e) => e.type === "reply").map((e) => [e.seq, e.ts]));
   const beforeFinish = (e: LabEvent) => finishIdx === -1 || evs.indexOf(e) < finishIdx;
-  const matched = evs.filter((e) => e.type === "paste" && beforeFinish(e) && (e.data as any).match && typeof (e.data as any).match.replySeq === "number");
   const checks = evs.filter(
     (e) => beforeFinish(e) && (e.type === "test-run" || isRunCommand(e, facts.runtime)),
   );
+  // The same code pasted again (an undo, a second try) is one paste: the last one stands for it,
+  // unless a run came in between.
+  const matched = evs
+    .filter((e) => e.type === "paste" && beforeFinish(e) && (e.data as any).match && typeof (e.data as any).match.replySeq === "number")
+    .filter((p, i, all) => {
+      const next = all[i + 1];
+      return !next || !samePaste(p, next) || checks.some((c) => c.seq > p.seq && c.seq < next.seq);
+    });
   const aiPastes: PasteSignal[] = matched.map((p, i) => {
     const until = matched[i + 1]?.seq ?? Infinity;
     const replySeq = Number((p.data as any).match.replySeq);

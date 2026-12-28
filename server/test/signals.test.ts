@@ -298,8 +298,32 @@ describe("paste signals", () => {
   it("checks only the last of two pastes followed by one run", () => {
     reset();
     const [p, r] = rep(1);
-    const s = sig([start(), p, r, paste(2, r.seq), paste(3, r.seq), run(4, ["ta"])]);
+    const s = sig([start(), p, r, paste(2, r.seq), paste(3, r.seq, { chars: 45 }), run(4, ["ta"])]);
     expect(s.aiPastes.map((x) => x.checked)).toEqual([false, true]);
+  });
+
+  it("counts the same code pasted again before a run once", () => {
+    reset();
+    const [p, r] = rep(1);
+    const first = paste(2, r.seq);
+    const again = paste(2.2, r.seq);
+    const s = sig([start(), p, r, first, again, run(4, ["ta"])]);
+    expect(s.aiPastes).toEqual([{ seq: again.seq, replySeq: r.seq, checked: true, minutesFromReply: 0.7 }]);
+    expect(s.pastes).toBe(2); // the plain count still has both
+    // Never run: still one paste, and not checked.
+    expect(sig([start(), p, r, first, again]).aiPastes.map((x) => x.checked)).toEqual([false]);
+  });
+
+  it("counts a repeat separately after a run, in another file or from another block", () => {
+    const checked = (second: (replySeq: number) => LabEvent, between = false) => {
+      reset();
+      const [p, r] = rep(1);
+      const events = [start(), p, r, paste(2, r.seq), ...(between ? [run(2.5, ["ta"])] : []), second(r.seq), run(4, ["ta"])];
+      return sig(events).aiPastes.map((x) => x.checked);
+    };
+    expect(checked((seq) => paste(3, seq), true)).toEqual([true, true]);
+    expect(checked((seq) => paste(3, seq, { path: "src/b.ts" }))).toEqual([false, true]);
+    expect(checked((seq) => paste(3, seq, { match: { replySeq: seq, block: 1, kind: "exact" } }))).toEqual([false, true]);
   });
 
   it("counts a terminal test command as a check", () => {

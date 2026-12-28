@@ -2,7 +2,8 @@ import type { Signals } from "./signals.js";
 
 // 3: Checking the AI also weighs planted flaws (fallible rounds); every other area as in 2.
 // 4: staged rounds are scored by stages passed. A bug-fix round scores exactly as in 3.
-export const RULES_VERSION = 4;
+// 5: the same assistant code pasted again before a run counts as one paste (signals.ts). All thresholds as in 4.
+export const RULES_VERSION = 5;
 
 export type AreaKey = "reproduce" | "breakdown" | "discipline" | "quality" | "time" | "prompts" | "checking" | "explanation";
 
@@ -37,6 +38,7 @@ export interface Scorecard {
 type Score = 1 | 2 | 3 | 4;
 const clamp = (n: number): Score => Math.max(1, Math.min(4, n)) as Score;
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const round1 = (n: number) => Math.round(n * 10) / 10;
 const num = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
 const INCOMPLETE = "the session log starts partway through the attempt, so the history this area needs is missing";
@@ -315,8 +317,15 @@ function suggestionFor(key: AreaKey, s: Signals, area: Area): string {
       bits.push(staged ? "Add what the stage asks for and leave the rest as it is." : "Keep each fix as small as the bug.");
       return bits.join(" ");
     }
-    case "time":
+    case "time": {
+      const left = s.timeLimitMin === null ? 0 : s.timeLimitMin - s.totalMinutes;
+      const open = s.bugCount - s.fixedBugs.length;
+      // Ended early with work left: the clock was not the problem, the unused time was.
+      if (s.timeLimitMin !== null && left >= s.timeLimitMin / 4 && open > 0) {
+        return `You ended the round with ${num(round1(left))} of ${num(s.timeLimitMin)} minutes left and ${say(s, `${plural(open, "ticket")} not fixed`, `${plural(open, "stage")} not passed`)}. ${say(s, "Use the time that is left: pick the next ticket and run its failing test on its own.", "Use the time that is left: run the current stage's first failing test on its own and work from that.")}`;
+      }
       return `Keep an eye on the clock. By ${num(s.marksMinutes[1])} minutes you had ${say(s, `fixed ${s.fixedByMark[1]} of ${s.bugCount}`, `passed ${s.fixedByMark[1]} of ${s.bugCount} stages`)}${s.timeLimitMin !== null && s.longestStallMinutes > s.timeLimitMin / 4 ? `, with a ${num(s.longestStallMinutes)}-minute gap without activity` : ""}. ${say(s, "When a ticket stalls, move to the next one.", "When a stage stalls, run its first failing test on its own and work from that.")}`;
+    }
     case "prompts":
       return `Point the assistant at something concrete: ${s.specificPrompts} of ${plural(s.prompts.length, "prompt")} named a file, test, function or error. Name the failing test or paste the error instead of asking it ${say(s, "to fix everything", "for the whole stage")}.`;
     case "checking": {

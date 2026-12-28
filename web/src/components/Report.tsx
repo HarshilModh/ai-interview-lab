@@ -1,9 +1,10 @@
-import type { NarrativeParagraph, Report as ReportData, ReportArea, ReportFlaws } from "../api";
+import type { NarrativeParagraph, Report as ReportData, ReportArea, ReportFlaws, ReportStage } from "../api";
 import { CountUp } from "./CountUp";
 import { CheckIcon, HelpIcon, MinusIcon } from "./Icons";
 import { AreaNote, NarrativeSection, useNarrative } from "./Narrative";
 import { replayHash } from "./replayModel";
 import { mayBeWrongNote } from "./rounds";
+import { TaskText } from "./TaskText";
 
 interface Props {
   report: ReportData;
@@ -128,10 +129,67 @@ function PlantedFlaws({ flaws }: { flaws: ReportFlaws }) {
   );
 }
 
-/** The report of an ended attempt: score, band, areas with their rule and evidence, tickets and suggestions. */
+// A stage's status in the words of the report, and in the classes the tickets already have.
+const STAGE_STATUS: Record<ReportStage["status"], { text: string; mark: string; badge: string }> = {
+  passed: { text: "Passed", mark: "fixed", badge: "ok" },
+  "not passed": { text: "Not passed", mark: "missed", badge: "bad" },
+  unknown: { text: "Not known", mark: "unknown", badge: "warn" },
+  "not reached": { text: "Not reached", mark: "unreached", badge: "" },
+};
+
+/** The stages of a staged round, in place of the tickets. One that was not reached is only a number. */
+function Stages({ stages, report }: { stages: ReportStage[]; report: ReportData }) {
+  return (
+    <section aria-labelledby="stages-h">
+      <h3 id="stages-h">Stages</h3>
+      <ol className="report-tickets">
+        {stages.map((s, i) => {
+          const status = STAGE_STATUS[s.status];
+          return (
+            <li key={s.number} className={`rt ${status.mark}`} style={{ "--i": Math.min(i, 8) } as React.CSSProperties}>
+              <div className="rt-head">
+                <span className={`rt-mark ${status.mark}`} aria-hidden="true">
+                  {s.status === "passed" ? <CheckIcon width={12} height={12} /> : s.status === "unknown" ? <HelpIcon width={12} height={12} /> : <MinusIcon width={12} height={12} />}
+                </span>
+                <span className="ticket-id">Stage {s.number}</span>
+                <span className={`badge ${status.badge}`}>{status.text}</span>
+                {s.status !== "not reached" && <ReplayLink attemptId={report.attemptId} seq={report.links?.stages?.[`S${s.number}`]} about={`stage ${s.number}`} />}
+              </div>
+              {s.status !== "not reached" && (
+                <>
+                  <p>{s.title}</p>
+                  <details className="stage-task">
+                    <summary>What stage {s.number} asked for</summary>
+                    <TaskText text={s.task} />
+                  </details>
+                  <dl>
+                    <dt>Intended approach</dt>
+                    <dd>{s.approach}</dd>
+                    {s.explanation && (
+                      <>
+                        <dt>Your explanation</dt>
+                        <dd>{s.explanation}</dd>
+                      </>
+                    )}
+                  </dl>
+                </>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+/** The report of an ended attempt: score, band, areas with their rule and evidence, tickets (or stages) and suggestions. */
 export function Report({ report, onFiles, onBack }: Props) {
   const narrative = useNarrative(report.attemptId);
   const written = narrative.state?.narrative;
+  // One segment per ticket or, in a staged round, per stage.
+  const strip = report.stages
+    ? report.stages.map((s) => ({ key: String(s.number), tone: STAGE_STATUS[s.status].mark, text: `Stage ${s.number}: ${s.status}` }))
+    : report.tickets.map((t) => ({ key: t.id, tone: t.status, text: `${t.id}: ${t.status}` }));
   return (
     <main className="report" aria-label="Report">
       <div className="report-inner">
@@ -140,7 +198,8 @@ export function Report({ report, onFiles, onBack }: Props) {
             <span className="report-eyebrow">Report · rules v{report.rulesVersion}</span>
             <h2>{report.challenge.title}</h2>
             <p className="muted report-sub">
-              {report.outcome === "abandoned" ? "Abandoned" : report.timeRanOut ? "Finished when time ran out" : "Finished"} attempt
+              {report.challenge.stack && <>{report.challenge.stack}{" · "}</>}
+              {report.outcome === "abandoned" ? "Abandoned attempt" : report.timeRanOut ? "Finished when time ran out" : "Finished attempt"}
               {report.template && (
                 <>
                   {" · "}
@@ -163,13 +222,13 @@ export function Report({ report, onFiles, onBack }: Props) {
           <div className="summary-main">
             <h3 className="summary-line">
               <span className="num">{report.finalScore ? <CountUp to={report.finalScore.passed} /> : "–"}</span>
-              <span className="of"> of {report.finalScore?.total ?? report.tickets.length} bugs fixed</span>
+              <span className="of"> of {report.finalScore?.total ?? strip.length} {report.stages ? "stages passed" : "bugs fixed"}</span>
             </h3>
             <span className={`band band-${report.band.replace(" ", "-")}`}>{BAND_TEXT[report.band]}</span>
           </div>
-          <ol className="strip" aria-label="Tickets">
-            {report.tickets.map((t, i) => (
-              <li key={t.id} className={`seg ${t.status}`} style={{ "--i": i } as React.CSSProperties} title={`${t.id}: ${t.status}`} />
+          <ol className="strip" aria-label={report.stages ? "Stages" : "Tickets"}>
+            {strip.map((s, i) => (
+              <li key={s.key} className={`seg ${s.tone}`} style={{ "--i": i } as React.CSSProperties} title={s.text} />
             ))}
           </ol>
           <p className="band-rule">{report.bandRule}</p>
@@ -254,6 +313,9 @@ export function Report({ report, onFiles, onBack }: Props) {
 
         {report.plantedFlaws && <PlantedFlaws flaws={report.plantedFlaws} />}
 
+        {report.stages ? (
+          <Stages stages={report.stages} report={report} />
+        ) : (
         <section aria-labelledby="tickets-h">
           <h3 id="tickets-h">Tickets</h3>
           <ol className="report-tickets">
@@ -287,6 +349,7 @@ export function Report({ report, onFiles, onBack }: Props) {
             ))}
           </ol>
         </section>
+        )}
 
         <section aria-labelledby="sug-h">
           <h3 id="sug-h">What would help most</h3>

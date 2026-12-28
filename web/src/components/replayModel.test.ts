@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ReplayStep } from "../api";
-import { chatAt, fileOfStep, lanesFor, latestRunAt, markerTone, parseRoute, replayHash, resolveStep, terminalAt } from "./replayModel";
+import { answerLabel, chatAt, fileOfStep, lanesFor, latestRunAt, markerTone, parseRoute, replayHash, resolveStep, terminalAt } from "./replayModel";
 
 /** Tasks 4.1 and 4.2: the replay's routes and what it shows at a step. */
 
@@ -68,6 +68,15 @@ describe("what a step shows", () => {
     expect(terminalAt(steps, 9)).toEqual([{ seq: 6, command: "npm test", exitStatus: 1 }]);
   });
 
+  it("puts an unlocked stage in the round's lane, and opens its text", () => {
+    const unlock = step(11, "stage", { stage: 2, title: "Doors", run: 3, files: ["mazes/stage-2.txt", "tasks/stage-2.md", "tests/test_stage_2.py"] });
+    expect(fileOfStep(unlock)).toBe("tasks/stage-2.md");
+    expect(fileOfStep(step(11, "stage", { stage: 2, title: "Doors", run: 3, files: [] }))).toBeNull();
+    expect(lanesFor({ steps: [unlock] }).map((l) => l.key)).toEqual(["session"]);
+    expect(markerTone(unlock)).toBe("");
+    expect(["S2", "S12", "T3"].map(answerLabel)).toEqual(["Stage 2", "Stage 12", "T3"]);
+  });
+
   it("names the file of a step, the lanes in use and a run's tone", () => {
     expect(fileOfStep(steps[8])).toBe("src/a.ts");
     expect(fileOfStep(steps[0])).toBeNull();
@@ -75,5 +84,15 @@ describe("what a step shows", () => {
     expect(lanesFor({ steps: steps.slice(0, 1) }).map((l) => l.key)).toEqual(["session"]);
     expect(markerTone(steps[9])).toBe("pass");
     expect(markerTone(steps[4])).toBe("fail");
+  });
+
+  it("marks a staged run good when every test it ran passed", () => {
+    const staged = (passed: number, status: "passed" | "failed"): ReplayStep => {
+      const r = run(1, passed);
+      return r.kind === "run" ? { ...r, data: { ...r.data, tests: [{ name: "a", status }] } } : r;
+    };
+    expect(markerTone(staged(2, "passed"), true)).toBe("pass");
+    expect(markerTone(staged(2, "failed"), true)).toBe("fail");
+    expect(markerTone(staged(0, "passed"), true)).toBe("fail");
   });
 });

@@ -11,18 +11,24 @@ interface Props {
 
 /**
  * Shown while an attempt is finishing: the final run is done and the files are
- * read-only. One box per ticket whose bug is fixed; the files stay open to consult.
+ * read-only. One box per ticket whose bug is fixed or, in a staged round, per stage passed;
+ * the files stay open to consult.
  */
 export function ExplainStep({ attempt, busy, error, onSubmit, onSkip }: Props) {
   const [answers, setAnswers] = useState<Record<string, string>>({});
-  const tickets = attempt.tickets.filter((t) => attempt.fixedTickets?.includes(t.id));
+  const staged = attempt.stages !== null;
+  // Answers are sent under these ids: a ticket's own, or S1, S2 and so on for the stages.
+  const items = attempt.stages
+    ? attempt.stages.unlocked.filter((s) => s.passed).map((s) => ({ id: `S${s.number}`, mark: String(s.number), text: s.title }))
+    : attempt.tickets.filter((t) => attempt.fixedTickets?.includes(t.id)).map((t) => ({ ...t, mark: t.id }));
+  const heading = staged ? "Explain your stages" : "Explain your fixes";
   const pending = attempt.finalRunPending;
-  const tooLong = tickets.some((t) => (answers[t.id] ?? "").length > EXPLANATION_LIMIT);
+  const tooLong = items.some((t) => (answers[t.id] ?? "").length > EXPLANATION_LIMIT);
 
   return (
-    <aside className="explain" aria-label="Explain your fixes">
+    <aside className="explain" aria-label={heading}>
       <div className="panel-head">
-        <span>Explain your fixes</span>
+        <span>{heading}</span>
       </div>
       <div className="explain-body">
         {pending ? (
@@ -32,16 +38,20 @@ export function ExplainStep({ attempt, busy, error, onSubmit, onSkip }: Props) {
         ) : (
           <>
             <p className="explain-lede">
-              Final score: <strong>{attempt.score ? `${attempt.score.passed} of ${attempt.score.total}` : "no scored run"}</strong>. In a sentence or
-              two for each fix: what was wrong, and why is your change right? You can still open files to look, but not change them.
+              Final score: <strong>{attempt.score ? `${attempt.score.passed} of ${attempt.score.total}${staged ? " stages" : ""}` : "no scored run"}</strong>. In a sentence or
+              two for each {staged ? "stage: how did you solve it, and why does that work?" : "fix: what was wrong, and why is your change right?"} You can still
+              open files to look, but not change them.
             </p>
-            {tickets.map((t) => {
+            {items.map((t) => {
               const value = answers[t.id] ?? "";
               const left = EXPLANATION_LIMIT - value.length;
               return (
                 <div key={t.id} className="explain-item">
                   <label htmlFor={`explain-${t.id}`}>
-                    <span className="ticket-id">{t.id}</span>
+                    <span className="ticket-id">
+                      {staged && <span className="sr-only">Stage </span>}
+                      {t.mark}
+                    </span>{" "}
                     {t.text}
                   </label>
                   <textarea

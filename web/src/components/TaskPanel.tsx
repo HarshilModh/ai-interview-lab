@@ -1,41 +1,9 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Attempt } from "../api";
 import { ChatIcon, ChevronIcon } from "./Icons";
 import { Rubric } from "./Rubric";
-
-/** Minimal rendering for the task text: headings, bullets, paragraphs, `code` and **bold**. */
-function inline(text: string, key: number) {
-  const parts = text.split(/(`[^`]+`|\*\*[^*]+\*\*)/g).filter(Boolean);
-  return (
-    <span key={key}>
-      {parts.map((p, i) =>
-        p.startsWith("`") ? <code key={i}>{p.slice(1, -1)}</code> : p.startsWith("**") ? <strong key={i}>{p.slice(2, -2)}</strong> : p,
-      )}
-    </span>
-  );
-}
-
-function Markdown({ text }: { text: string }) {
-  const blocks: JSX.Element[] = [];
-  let bullets: string[] = [];
-  const flush = () => {
-    if (bullets.length) {
-      blocks.push(<ul key={blocks.length}>{bullets.map((b, i) => <li key={i}>{inline(b, i)}</li>)}</ul>);
-      bullets = [];
-    }
-  };
-  for (const line of text.split("\n")) {
-    if (line.startsWith("- ")) {
-      bullets.push(line.slice(2));
-      continue;
-    }
-    flush();
-    if (line.startsWith("# ")) blocks.push(<h3 key={blocks.length}>{line.slice(2)}</h3>);
-    else if (line.trim()) blocks.push(<p key={blocks.length}>{inline(line, 0)}</p>);
-  }
-  flush();
-  return <>{blocks}</>;
-}
+import { StageBrief } from "./StageBrief";
+import { TaskText } from "./TaskText";
 
 type View = "task" | "rubric" | "assistant";
 
@@ -46,11 +14,29 @@ const LABEL: Record<View, string> = { task: "Task", rubric: "Rubric", assistant:
  * The chat stays mounted while another tab is shown or the panel is hidden, so a reply that is
  * streaming keeps going; its tab shows a dot meanwhile.
  */
-export function TaskPanel({ attempt, assistant, assistantBusy = false }: { attempt: Attempt; assistant?: ReactNode; assistantBusy?: boolean }) {
+export function TaskPanel({ attempt, assistant, assistantBusy = false, showStage = 0 }: {
+  attempt: Attempt;
+  assistant?: ReactNode;
+  assistantBusy?: boolean;
+  /** Goes up by one each time the candidate asks to read the new stage. */
+  showStage?: number;
+}) {
   const [collapsed, setCollapsed] = useState(false);
   const [view, setView] = useState<View>(assistant ? "assistant" : "task");
   const views: View[] = assistant ? ["task", "rubric", "assistant"] : ["task", "rubric"];
   const shown = !assistant && view === "assistant" ? "task" : view;
+
+  // "Read stage 2": open the task, then move the focus to its text once it is on screen.
+  const stageRef = useRef<HTMLElement>(null);
+  const stageShown = useRef(showStage);
+  useEffect(() => {
+    if (showStage === stageShown.current) return;
+    setCollapsed(false);
+    setView("task");
+    if (!stageRef.current) return; // not on screen yet: this runs again after the change above
+    stageShown.current = showStage;
+    stageRef.current.focus();
+  }, [showStage, shown, collapsed]);
   return (
     <aside className={collapsed ? "task collapsed" : "task"} aria-label="Task">
       {collapsed ? (
@@ -88,6 +74,7 @@ export function TaskPanel({ attempt, assistant, assistantBusy = false }: { attem
           <Rubric attempt={attempt} />
         ) : (
           <>
+            {attempt.stages && <StageBrief ref={stageRef} stages={attempt.stages} />}
             <p className="time-limit">
               {attempt.timeLimitMin === null ? (
                 <>
@@ -106,18 +93,22 @@ export function TaskPanel({ attempt, assistant, assistantBusy = false }: { attem
                 </>
               )}
             </p>
-            <Markdown text={attempt.task} />
-            <h3>
-              Tickets <span className="count">{attempt.tickets.length}</span>
-            </h3>
-            <ol className="tickets">
-              {attempt.tickets.map((t) => (
-                <li key={t.id}>
-                  <span className="ticket-id">{t.id}</span>
-                  <span>{t.text}</span>
-                </li>
-              ))}
-            </ol>
+            <TaskText text={attempt.task} />
+            {!attempt.stages && (
+              <>
+                <h3>
+                  Tickets <span className="count">{attempt.tickets.length}</span>
+                </h3>
+                <ol className="tickets">
+                  {attempt.tickets.map((t) => (
+                    <li key={t.id}>
+                      <span className="ticket-id">{t.id}</span>
+                      <span>{t.text}</span>
+                    </li>
+                  ))}
+                </ol>
+              </>
+            )}
           </>
         )}
       </div>

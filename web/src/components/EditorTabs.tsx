@@ -1,5 +1,5 @@
 import Editor, { type OnMount } from "@monaco-editor/react";
-import { CloseIcon, FileIcon, FileTypeIcon } from "./Icons";
+import { ChevronIcon, CloseIcon, FileIcon, FileTypeIcon } from "./Icons";
 import { useEffect, useRef } from "react";
 import { languageFor } from "../monaco";
 import type { ThemeName } from "../theme/tokens";
@@ -90,6 +90,16 @@ export function EditorTabs({ attemptId, tabs, activePath, buffers, readOnly, onS
           );
         })}
       </div>
+      {activePath && active && (
+        <div className="crumbs" aria-hidden="true">
+          {activePath.split("/").map((part, i) => (
+            <span key={i}>
+              {i > 0 && <ChevronIcon width={9} height={9} />}
+              {part}
+            </span>
+          ))}
+        </div>
+      )}
       <div className="editor-body">
         {activePath && active ? (
           <Editor

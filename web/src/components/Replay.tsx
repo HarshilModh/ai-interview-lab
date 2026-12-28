@@ -5,7 +5,7 @@ import type { ThemeName } from "../theme/tokens";
 import { TurnView } from "./ChatPanel";
 import { EditorTabs } from "./EditorTabs";
 import { FileTypeIcon } from "./Icons";
-import { chatAt, fileOfStep, lanesFor, latestRunAt, markerTone, replayHash, reportHash, resolveStep, terminalAt } from "./replayModel";
+import { answerLabel, chatAt, fileOfStep, lanesFor, latestRunAt, markerTone, replayHash, reportHash, resolveStep, terminalAt } from "./replayModel";
 
 interface Props {
   attemptId: string;
@@ -228,7 +228,7 @@ export function Replay({ attemptId, request, theme }: Props) {
                   (lane.kinds as readonly string[]).includes(s.kind) ? (
                     <button
                       key={s.seq}
-                      className={`replay-mark k-${s.kind} ${markerTone(s)}${i === index ? " on" : ""}`}
+                      className={`replay-mark k-${s.kind} ${markerTone(s, timeline.staged)}${i === index ? " on" : ""}`}
                       style={{ left: `${at(i)}%` }}
                       // Reached with the arrow keys and the slider, so not one tab stop each.
                       tabIndex={-1}
@@ -260,7 +260,7 @@ export function Replay({ attemptId, request, theme }: Props) {
           <ul className="replay-answers">
             {Object.entries(step.data.answers).map(([ticket, text]) => (
               <li key={ticket}>
-                <strong>{ticket}</strong> {text || <span className="muted">no answer</span>}
+                <strong>{answerLabel(ticket)}</strong> {text || <span className="muted">no answer</span>}
               </li>
             ))}
           </ul>
@@ -361,7 +361,7 @@ export function Replay({ attemptId, request, theme }: Props) {
               {lastRun && (
                 <span className="muted">
                   {lastRun.run.final ? "final run" : "run"} at {lastRun.minute} min
-                  {lastRun.run.passed !== null && `: ${lastRun.run.passed} of ${lastRun.run.total} passing`}
+                  {lastRun.run.passed !== null && `: ${lastRun.run.passed} of ${lastRun.run.total} ${timeline.staged ? "stages " : ""}passing`}
                 </span>
               )}
             </div>

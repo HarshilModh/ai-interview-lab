@@ -1,0 +1,40 @@
+/* ---------- staged rounds: the picker, the task panel (StageBrief.tsx) and the report ---------- */
+.picker .challenge-card .challenge-unfit { margin: 8px 0 0; color: var(--muted); font-size: var(--text-xs); }
+/* A round that does not fit greys out several cards at once, so their buttons stay quiet. */
+.picker .challenge-card button.primary:disabled { border-color: var(--hairline-strong); background: var(--fill-1); color: var(--muted); box-shadow: none; }
+
+/* "2 of 5 stages": the words in the text face, the numbers in mono like every score. */
+.topbar .score .score-word { color: var(--muted); font: 400 12.5px/1 var(--font-text); }
+
+/* What a run unlocked, above the work area: the text, then its two buttons. */
+.stage-news { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); flex-wrap: wrap; }
+.stage-news .row { margin: 0; }
+
+/* The current stage's text can be focused (from "Read stage 2") without being a control. */
+.stage-now:focus { outline: none; }
+.stage-now:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px; border-radius: var(--rounded-xs); }
+.stage-now > h3:first-child { margin-top: var(--space-2); font-size: 15px; }
+
+/* Every stage in order, ruled like the tickets. */
+.stages { list-style: none; margin: 0; padding: 0; }
+.stages > li { border-top: 1px solid var(--hairline); }
+.stage-row { display: flex; align-items: baseline; gap: 10px; padding: 9px 0; }
+.stage-row > svg { align-self: center; margin-right: 6px; }
+.stage-num { flex-shrink: 0; min-width: 14px; color: var(--muted); font: 400 11px/1.4 var(--font-mono); }
+.stage-title { flex: 1; min-width: 0; color: var(--ink); }
+.stage-row.locked, .stage-row.locked .stage-title { color: var(--muted); }
+.stages summary { list-style: none; border-radius: var(--rounded-xs); cursor: pointer; }
+.stages summary::-webkit-details-marker { display: none; }
+.stages summary:hover { background: var(--fill-1); }
+.stages summary:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.stage-caret { margin-left: 2px; vertical-align: -1px; color: var(--muted); transition: rotate var(--dur-2) var(--ease-out); }
+.stages details[open] .stage-caret { rotate: 90deg; }
+.stage-text { padding: 0 0 var(--space-2) 24px; }
+.stage-text ul, .stage-task ul { list-style: disc; } /* not a second level, though it sits inside the list of stages */
+.stage-hint { color: var(--muted); font-size: var(--text-xs); }
+
+/* The report: a stage's own text folds away under its title. */
+.rt .stage-task summary { width: fit-content; color: var(--muted); font-size: var(--text-xs); cursor: pointer; }
+.rt .stage-task { margin: 6px 0 var(--space-2); color: var(--text-2); }
+.rt .stage-task ul { margin: 6px 0; padding-left: 18px; }
+.rt .stage-task h3 { display: none; }

@@ -91,14 +91,18 @@ export function terminalAt(steps: ReplayStep[], index: number): { seq: number; c
   return steps.slice(0, index + 1).flatMap((s) => (s.kind === "terminal" ? [{ seq: s.seq, ...s.data }] : []));
 }
 
-/** The file a step is about, so the replay can show it: a save, a paste or an opened file. */
+/** The file a step is about, so the replay can show it: a save, a paste, an opened file or an unlocked stage's text. */
 export function fileOfStep(step: ReplayStep | undefined): string | null {
+  if (step?.kind === "stage") return step.data.files.find((f) => f.endsWith(".md")) ?? step.data.files[0] ?? null;
   return step && (step.kind === "save" || step.kind === "paste" || step.kind === "open") ? step.data.path : null;
 }
 
+/** What an explanation is about, from the id it was saved under: a ticket's own id, or S2 for stage 2. */
+export const answerLabel = (key: string) => key.replace(/^S(\d+)$/, "Stage $1");
+
 /** The rows of the scrubber. Each kind of event sits in one, so kinds are told apart by place, not only colour. */
 export const LANES = [
-  { key: "session", label: "Round", kinds: ["start", "finish", "abandon", "explain", "report", "end", "migrated", "other"] },
+  { key: "session", label: "Round", kinds: ["start", "stage", "finish", "abandon", "explain", "report", "end", "migrated", "other"] },
   { key: "editor", label: "Editor", kinds: ["save", "open", "paste"] },
   { key: "tests", label: "Tests", kinds: ["run"] },
   { key: "assistant", label: "Assistant", kinds: ["prompt", "steer", "reply", "flaw"] },
@@ -110,8 +114,10 @@ export const lanesFor = (timeline: Pick<Timeline, "steps">) =>
   LANES.filter((l) => timeline.steps.some((s) => (l.kinds as readonly string[]).includes(s.kind)));
 
 /** A marker's extra class: a test run by how it went. */
-export function markerTone(step: ReplayStep): "pass" | "fail" | "" {
+export function markerTone(step: ReplayStep, staged = false): "pass" | "fail" | "" {
   if (step.kind !== "run") return "";
   const r = step.data;
-  return r.status === "scored" && r.passed === r.total && r.regressions.length === 0 ? "pass" : "fail";
+  // Locked stages have no tests yet, so a staged run is good when everything it ran passed.
+  const all = staged ? Boolean(r.passed) && !r.tests.some((t) => t.status === "failed") : r.passed === r.total;
+  return r.status === "scored" && all && r.regressions.length === 0 ? "pass" : "fail";
 }

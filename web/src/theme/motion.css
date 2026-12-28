@@ -138,11 +138,6 @@ button.test-row:hover { background: var(--line-soft); }
 
 /* ---------- challenge picker ---------- */
 .picker { position: relative; isolation: isolate; }
-.picker::before {
-  content: ""; position: absolute; z-index: -1; inset: -64px 0 auto 0; height: 360px; pointer-events: none;
-  background-image: radial-gradient(var(--line-strong) 1px, transparent 1.3px); background-size: 22px 22px; opacity: 0.55;
-  -webkit-mask-image: linear-gradient(to bottom, #000, transparent); mask-image: linear-gradient(to bottom, #000, transparent);
-}
 .challenge-card { animation: fade-up var(--dur-4) var(--ease-out) calc(200ms + var(--i, 0) * 70ms) both; transition: background-color var(--dur-2) ease-out, box-shadow var(--dur-3) var(--ease-out), transform var(--dur-3) var(--ease-out); }
 .challenge-card:hover { background: var(--sunken); border-color: var(--line-strong); transform: translateY(-1px); }
 

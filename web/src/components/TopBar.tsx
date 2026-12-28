@@ -1,7 +1,7 @@
 import type { Attempt } from "../api";
 import type { ThemeName } from "../theme/tokens";
 import { ChatIcon, ClockIcon, SlidersIcon } from "./Icons";
-import { countdownState, formatCountdown } from "./rounds";
+import { countdownState, formatCountdown, scoreWords } from "./rounds";
 import { Logo } from "./Logo";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -28,18 +28,17 @@ export function TopBar({ attempt, secondsLeft, timeUp, engineUp, running, theme,
   const score = attempt.score;
   const sandboxUp = !frozen && engineUp && attempt.sandbox === "running";
   const sandboxLabel = frozen ? "Sandbox removed" : sandboxUp ? "Sandbox running" : "Sandbox not running";
-  const total = score?.total ?? attempt.bugCount;
-  const passed = score?.passed ?? 0;
+  const { passed, total, unit, spoken } = scoreWords(attempt);
   const assistant = attempt.assistant;
   const clock = secondsLeft === null ? null : timeUp ? "up" : countdownState(secondsLeft);
   return (
     <header className="topbar">
       <div className="topbar-title">
         <a href="#" className="topbar-home" aria-label="Rehearse, back to challenges" title="Back to challenges">
-          <Logo size={22} />
+          <Logo size={28} />
         </a>
         <h1>{attempt.title}</h1>
-        <span className="muted">{attempt.stack}</span>
+        <span className="topbar-stack" title={attempt.stack}>{attempt.stackName ?? attempt.stack}</span>
       </div>
       <div className="topbar-right">
         <span className="status" title={sandboxLabel}>
@@ -68,11 +67,14 @@ export function TopBar({ attempt, secondsLeft, timeUp, engineUp, running, theme,
           <span>{frozen ? "Final score" : "Score"}</span>
           <span className="score-segs" aria-hidden="true">
             {Array.from({ length: total }, (_, i) => (
-              <span key={i} className={i < passed ? "on" : ""} />
+              <span key={i} className={i < (passed ?? 0) ? "on" : ""} />
             ))}
           </span>
-          <strong key={score ? `${passed}/${total}` : "none"} className="tick" aria-label={score ? `${passed} of ${total} fixed` : "not scored yet"}>
-            {score ? `${passed} / ${total}` : `– / ${total}`}
+          <strong key={score ? `${passed}/${total}` : "none"} className="tick" aria-label={spoken}>
+            {passed ?? "–"}
+            {unit ? <span className="score-word"> of </span> : " / "}
+            {total}
+            {unit && <span className="score-word"> {unit}</span>}
           </strong>
         </span>
         {assistant.enabled && (

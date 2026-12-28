@@ -1,0 +1,8 @@
+{
+  "ticket": "Any value is accepted for whether a movie was watched, so a request saying \"yes\" succeeds instead of being rejected.",
+  "category": "missing validation",
+  "fix": "ListService.markWatched only rejects a missing value and turns anything else into true or false with asBoolean; it must reject every value that is not a boolean (isBoolean).",
+  "tests": [
+    "dev.practice.watchlist.ItemsTest watchedMustBeABoolean"
+  ]
+}

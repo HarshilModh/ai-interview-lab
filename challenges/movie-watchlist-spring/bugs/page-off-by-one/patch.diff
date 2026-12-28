@@ -1,0 +1,13 @@
+diff --git a/src/main/java/dev/practice/watchlist/service/PageRequest.java b/src/main/java/dev/practice/watchlist/service/PageRequest.java
+index f1d17fe..034be9b 100644
+--- a/src/main/java/dev/practice/watchlist/service/PageRequest.java
++++ b/src/main/java/dev/practice/watchlist/service/PageRequest.java
+@@ -16,7 +16,7 @@ public record PageRequest(long page, long pageSize) {
+ 
+     /** Number of rows to skip to reach the first row of the page. */
+     public long offset() {
+-        return Math.max(0, (page - 1) * pageSize);
++        return Math.max(0, (page - 1) * (pageSize - 1));
+     }
+ 
+     private static long positive(String raw, String name, long fallback) {

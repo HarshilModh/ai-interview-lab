@@ -1,0 +1,13 @@
+diff --git a/src/main/java/dev/practice/tracker/repository/IssueRepository.java b/src/main/java/dev/practice/tracker/repository/IssueRepository.java
+index b694f0e..1b4777e 100644
+--- a/src/main/java/dev/practice/tracker/repository/IssueRepository.java
++++ b/src/main/java/dev/practice/tracker/repository/IssueRepository.java
+@@ -26,7 +26,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
+ 
+     // These update the row directly: changes made so far are written first, and the next read fetches the row again.
+ 
+-    @Modifying(flushAutomatically = true, clearAutomatically = true)
++    @Modifying(flushAutomatically = true)
+     @Query("update Issue i set i.status = :status where i.id = :id")
+     void setStatus(long id, Status status);
+ 

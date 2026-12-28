@@ -1,0 +1,13 @@
+diff --git a/src/main/java/dev/practice/tracker/web/ProjectController.java b/src/main/java/dev/practice/tracker/web/ProjectController.java
+index cdbc8b3..b173201 100644
+--- a/src/main/java/dev/practice/tracker/web/ProjectController.java
++++ b/src/main/java/dev/practice/tracker/web/ProjectController.java
+@@ -43,7 +43,7 @@ class ProjectController {
+         @RequestParam(required = false) String status,
+         @RequestParam(required = false) String assignee,
+         @RequestParam(required = false) String page,
+-        @RequestParam(required = false) String pageSize) {
++        @RequestParam(name = "page_size", required = false) String pageSize) {
+         return issues.listIssues(user, Ids.parse(id, "id"), status, assignee, PageRequest.parse(page, pageSize));
+     }
+ 

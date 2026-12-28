@@ -1,0 +1,13 @@
+diff --git a/src/main/java/dev/practice/tracker/service/CommentService.java b/src/main/java/dev/practice/tracker/service/CommentService.java
+index 2eacce5..1c43333 100644
+--- a/src/main/java/dev/practice/tracker/service/CommentService.java
++++ b/src/main/java/dev/practice/tracker/service/CommentService.java
+@@ -55,7 +55,7 @@ public class CommentService {
+         Issue issue = issues.requireIssueForMember(user, comment.getIssueId());
+         Project project = projects.requireProject(issue.getProjectId());
+ 
+-        boolean isAuthor = comment.getAuthorId().equals(user.getId());
++        boolean isAuthor = issue.getCreatedBy().equals(user.getId());
+         boolean isOwner = project.getOwnerId().equals(user.getId());
+         if (!isAuthor && !isOwner) {
+             throw new ForbiddenException("Only the author or the project owner can delete this comment");

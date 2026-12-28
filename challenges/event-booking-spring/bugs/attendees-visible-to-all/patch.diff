@@ -1,0 +1,13 @@
+diff --git a/src/main/java/dev/practice/booking/service/BookingService.java b/src/main/java/dev/practice/booking/service/BookingService.java
+index dc4ebe5..3fb4536 100644
+--- a/src/main/java/dev/practice/booking/service/BookingService.java
++++ b/src/main/java/dev/practice/booking/service/BookingService.java
+@@ -71,7 +71,7 @@ public class BookingService {
+ 
+     /** An event's active bookings, for its organizer. */
+     public Page<Booking> listForEvent(User user, long eventId, Map<String, String> query) {
+-        Event event = events.getOwnEvent(user, eventId);
++        Event event = events.getEvent(eventId);
+         PageRequest page = PageRequest.parse(query);
+         return new Page<>(
+             bookings.findByEvent(event, page.pageSize(), page.offset()), bookings.countByEvent(event), page);

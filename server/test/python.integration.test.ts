@@ -1,72 +1,17 @@
-import { execFileSync } from "node:child_process";
-import fs from "node:fs";
-import http from "node:http";
-import type { AddressInfo } from "node:net";
-import os from "node:os";
-import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createApp } from "../src/app.js";
-import type { Deps } from "../src/attempts.js";
-import { loadChallenge } from "../src/challenges.js";
-import { FsStore } from "../src/store/FsStore.js";
-import { dockerReady, noAssistant, testSandbox } from "./helpers.js";
+import { dockerReady } from "./helpers.js";
+import { scoredRuns } from "./scoredRuns.js";
 
 const IN_TESTS = "tests.test_bookings.TestPrices test_four_seats_get_ten_percent_off";
 const PRICING = "bookings/services/pricing.py";
 
 describe.skipIf(!dockerReady)("scored runs of a Python challenge (needs Docker)", () => {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "lab-py-")));
-  const sandbox = testSandbox();
-  // No bugs: the starting repository is the solution, so every test passes to begin with.
-  const deps: Deps = { sandbox, store: new FsStore(root), assistant: noAssistant(), bugDraw: { bugIds: [] } };
-  let server: http.Server;
-  let base: string;
-  let id: string;
+  const h = scoredRuns("event-booking");
+  const { deps, sandbox, start, run, names, failed, write, edit, reset } = h;
   let all: string[];
 
-  const start = async (): Promise<string> => {
-    const res = await fetch(`${base}/api/attempts`, {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ challengeId: "event-booking" }),
-    });
-    const body: any = await res.json();
-    expect(res.status, JSON.stringify(body)).toBe(201);
-    return body.id;
-  };
-  const run = async () => {
-    const text = await (await fetch(`${base}/api/attempts/${id}/test-runs`, { method: "POST" })).text();
-    const events = text.trim().split("\n\n").map((b) => {
-      const [e, d] = b.split("\n");
-      return { event: e.replace("event: ", ""), data: JSON.parse(d.replace("data: ", "")) };
-    });
-    const output = events.filter((e) => e.event === "output").map((e) => e.data.chunk ?? e.data).join("");
-    return { ...events.find((e) => e.event === "result")!.data, output };
-  };
-  const names = (r: any) => r.tests.map((t: any) => t.name).sort();
-  const failed = (r: any) => r.tests.filter((t: any) => t.status === "failed").map((t: any) => t.name);
-  const file = (p: string) => path.join(root, id, "workspace", p);
-  const write = (p: string, text: string) => {
-    fs.mkdirSync(path.dirname(file(p)), { recursive: true });
-    fs.writeFileSync(file(p), text);
-  };
-  const original = (p: string) => fs.readFileSync(path.join(root, id, "baseline", p), "utf8");
-  const edit = (p: string, from: string, to: string) => {
-    const before = original(p);
-    expect(before).toContain(from);
-    write(p, before.replace(from, to));
-  };
-  /** Put the workspace back as it started. The folder itself stays: the attempt's sandbox has it mounted. */
-  const reset = () => {
-    const ws = path.join(root, id, "workspace");
-    for (const entry of fs.readdirSync(ws)) fs.rmSync(path.join(ws, entry), { recursive: true, force: true });
-    fs.cpSync(path.join(root, id, "baseline"), ws, { recursive: true });
-    execFileSync("chmod", ["-R", "u+w", ws]);
-  };
-
   beforeAll(async () => {
-    server = createApp(deps).listen(0, "127.0.0.1");
-    await new Promise((r) => server.once("listening", r));
-    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    id = await start();
+    await h.open();
     const first = await run();
     expect(first.status).toBe("scored");
     expect(failed(first)).toEqual([]);
@@ -74,11 +19,7 @@ describe.skipIf(!dockerReady)("scored runs of a Python challenge (needs Docker)"
     expect(all.length).toBeGreaterThanOrEqual(10);
     expect(all).toContain(IN_TESTS);
   }, 90_000);
-  afterAll(async () => {
-    server?.close();
-    await sandbox.cleanupOrphans();
-    fs.rmSync(root, { recursive: true, force: true });
-  }, 60_000);
+  afterAll(() => h.close(), 60_000);
 
   it("uses the original test when it was edited to always pass", async () => {
     edit(PRICING, "GROUP_DISCOUNT_PERCENT = 10", "GROUP_DISCOUNT_PERCENT = 20");
@@ -122,7 +63,7 @@ describe.skipIf(!dockerReady)("scored runs of a Python challenge (needs Docker)"
   it("runs the source, not a compiled file planted next to it", async () => {
     // Compiled in the sandbox from other code, with the source's own size and time, which is
     // all Python compares before it trusts a compiled file.
-    const planted = await sandbox.exec(id, ["python3", "-c", `
+    const planted = await sandbox.exec(h.id, ["python3", "-c", `
 import importlib.util, marshal, os, struct
 src = "/workspace/${PRICING}"
 st = os.stat(src)
@@ -168,16 +109,12 @@ print(pricing.total_cents(100, 1))
 
   it("a drawn attempt starts with six failing tests, and fixing one bug scores 1 of 6", async () => {
     deps.bugDraw = undefined; // a random draw, as candidates get
-    id = await start();
+    h.id = await start();
     const before = await run();
     expect(before.score).toEqual({ passed: 0, total: 6, regressions: [] });
     expect(failed(before)).toHaveLength(6);
     expect(names(before)).toEqual(all);
-    const rec = JSON.parse(fs.readFileSync(path.join(root, id, "meta", "attempt.json"), "utf8"));
-    const patch = path.join(loadChallenge("event-booking")!.dir, "bugs", rec.bugIds[0], "patch.diff");
-    execFileSync("git", ["apply", "-R", "--whitespace=nowarn", patch], {
-      cwd: path.join(root, id, "workspace"), env: { ...process.env, GIT_CEILING_DIRECTORIES: path.join(root, id) },
-    });
-    expect((await run()).score, rec.bugIds[0]).toEqual({ passed: 1, total: 6, regressions: [] });
+    const fixed = await h.fixOneBug();
+    expect((await run()).score, fixed).toEqual({ passed: 1, total: 6, regressions: [] });
   }, 90_000);
 });

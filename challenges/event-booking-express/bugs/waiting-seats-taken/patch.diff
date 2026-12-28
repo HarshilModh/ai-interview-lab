@@ -1,0 +1,13 @@
+diff --git a/src/repositories/eventRepository.ts b/src/repositories/eventRepository.ts
+index e6a5e08..c187e4b 100644
+--- a/src/repositories/eventRepository.ts
++++ b/src/repositories/eventRepository.ts
+@@ -19,7 +19,7 @@ interface EventRow {
+ const EVENTS = `
+   SELECT e.*, o.name AS organizer_name,
+     e.capacity - (
+-      SELECT COALESCE(SUM(b.seats), 0) FROM bookings b WHERE b.event_id = e.id AND b.status = 'confirmed'
++      SELECT COALESCE(SUM(b.seats), 0) FROM bookings b WHERE b.event_id = e.id AND b.status <> 'cancelled'
+     ) AS seats_left,
+     (SELECT COUNT(*) FROM bookings b WHERE b.event_id = e.id AND b.status = 'waitlisted') AS waiting
+   FROM events e JOIN users o ON o.id = e.organizer_id`;

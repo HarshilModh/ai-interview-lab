@@ -1,0 +1,8 @@
+{
+  "ticket": "A payment of a negative amount is accepted, and the loan's balance goes up instead of down.",
+  "category": "missing validation: wrong bound",
+  "fix": "payment_service.pay only rejects a payment of exactly 0; it must reject anything below 1 cent.",
+  "tests": [
+    "tests.test_payments test_a_negative_payment_is_rejected_with_400"
+  ]
+}

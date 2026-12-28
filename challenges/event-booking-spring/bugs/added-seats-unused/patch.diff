@@ -1,0 +1,12 @@
+diff --git a/src/main/java/dev/practice/booking/service/EventService.java b/src/main/java/dev/practice/booking/service/EventService.java
+index f77660b..1ffce94 100644
+--- a/src/main/java/dev/practice/booking/service/EventService.java
++++ b/src/main/java/dev/practice/booking/service/EventService.java
+@@ -66,7 +66,6 @@ public class EventService {
+             throw new ConflictException("more seats than that are already confirmed");
+         }
+         event.setCapacity(capacity);
+-        waitlist.promote(event);
+         return getDetails(eventId);
+     }
+ 

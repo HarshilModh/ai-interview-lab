@@ -1,0 +1,13 @@
+diff --git a/src/main/java/dev/practice/watchlist/service/RecommendationService.java b/src/main/java/dev/practice/watchlist/service/RecommendationService.java
+index c0ccb5b..ff45dda 100644
+--- a/src/main/java/dev/practice/watchlist/service/RecommendationService.java
++++ b/src/main/java/dev/practice/watchlist/service/RecommendationService.java
+@@ -34,7 +34,7 @@ public class RecommendationService {
+         Set<String> genres = movies.findAllById(onList).stream().map(Movie::getGenre).collect(Collectors.toSet());
+ 
+         return movies.findByGenreIn(genres).stream()
+-            .filter(movie -> !onList.contains(movie.getId()))
++            .filter(movie -> onList.contains(movie.getId()))
+             .sorted(BEST_FIRST)
+             .limit(limit)
+             .toList();

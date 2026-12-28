@@ -3,6 +3,7 @@
   "title": "Issue Tracker",
   "summary": "Projects, members and issues moving through a status workflow, with assignees and comments.",
   "stack": "Express + TypeScript + Jest (SQLite)",
+  "stackName": "Express",
   "mode": "bugfix",
   "timeLimitMin": 60,
   "bugCount": 6,

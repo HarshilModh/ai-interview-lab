@@ -1,0 +1,13 @@
+diff --git a/loans/services/loan_service.py b/loans/services/loan_service.py
+index 81a0182..4f19c0b 100644
+--- a/loans/services/loan_service.py
++++ b/loans/services/loan_service.py
+@@ -21,7 +21,7 @@ def request_loan(user: User, amount_cents: object, term_months: object, annual_r
+         raise BadRequest(f"amountCents must be a whole number of cents from 1 to {MAX_AMOUNT_CENTS}")
+ 
+     term = whole_number(term_months)
+-    if term is None or term < 1 or term > MAX_TERM_MONTHS:
++    if term is None or term < 1 or term >= MAX_TERM_MONTHS:
+         raise BadRequest(f"termMonths must be a whole number of months from 1 to {MAX_TERM_MONTHS}")
+ 
+     rate = whole_number(0 if annual_rate_bps is None else annual_rate_bps)

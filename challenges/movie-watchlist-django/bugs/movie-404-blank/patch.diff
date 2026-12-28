@@ -1,0 +1,21 @@
+diff --git a/watchlists/services/movie_service.py b/watchlists/services/movie_service.py
+index a7bd803..3de034d 100644
+--- a/watchlists/services/movie_service.py
++++ b/watchlists/services/movie_service.py
+@@ -1,14 +1,10 @@
+-from watchlists.errors import NotFound
+ from watchlists.models import Movie
+ from watchlists.pagination import PageRequest
+ from watchlists.repositories import movies
+ 
+ 
+-def get_movie(movie_id: int) -> Movie:
+-    movie = movies.get(movie_id)
+-    if movie is None:
+-        raise NotFound("Movie not found")
+-    return movie
++def get_movie(movie_id: int) -> Movie | None:
++    return movies.get(movie_id)
+ 
+ 
+ def browse(request: PageRequest, genre: str | None) -> tuple[list[Movie], int]:

@@ -1,0 +1,12 @@
+diff --git a/src/main/java/dev/practice/booking/repository/BookingRepository.java b/src/main/java/dev/practice/booking/repository/BookingRepository.java
+index e607f0d..b76f2da 100644
+--- a/src/main/java/dev/practice/booking/repository/BookingRepository.java
++++ b/src/main/java/dev/practice/booking/repository/BookingRepository.java
+@@ -41,6 +41,6 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
+ 
+     // This updates the rows directly: changes made so far are written first, and the next read fetches the rows again.
+     @Modifying(flushAutomatically = true, clearAutomatically = true)
+-    @Query("update Booking b set b.status = CANCELLED where b.event = :event and b.status in " + ACTIVE)
++    @Query("update Booking b set b.status = CANCELLED where b.event = :event and b.status = CONFIRMED")
+     void cancelAll(Event event);
+ }

@@ -65,6 +65,7 @@ const xml = new XMLParser({
   parseTagValue: false,
   parseAttributeValue: false,
   trimValues: false,
+  cdataPropName: "#cdata",
   isArray: (name) => ["testsuite", "testcase", "failure", "error"].includes(name),
 });
 
@@ -82,6 +83,9 @@ function unescapeXml(text: string): string {
 /** Colour codes as pytest writes them: XML cannot hold the escape character, so it is spelled out. */
 const XML_ANSI = /#x1B\[[0-9;]*m/g;
 
+/** What a report says about where a test is and what it is called. */
+type NamesOf = (attr: (name: string) => string) => { suite: string; title: string; file: string };
+
 /**
  * Parse a JUnit XML report, as pytest writes it. Returns null when it is not usable.
  *
@@ -89,6 +93,33 @@ const XML_ANSI = /#x1B\[[0-9;]*m/g;
  * `-o junit_family=xunit1`.
  */
 export function parseJunitXml(text: string, stripPrefix = "/workspace/"): ParsedReport | null {
+  return readJunit(text, stripPrefix, (attr) => ({
+    suite: attr("classname"),
+    title: attr("name"),
+    file: attr("file").replace(stripPrefix, ""),
+  }));
+}
+
+/**
+ * Parse the report of JUnit's own console runner (Java). It names no file, so that comes
+ * from the class name, where Maven's folder layout puts it; a nested class is in the file
+ * of the class around it. Method names lose their `()`. The runner lists tests in no
+ * useful order, so they are sorted by name.
+ */
+export function parseJavaXml(text: string, stripPrefix = "/workspace/"): ParsedReport | null {
+  const report = readJunit(text, stripPrefix, (attr) => {
+    const suite = attr("classname");
+    return {
+      suite,
+      title: attr("name").replace(/\(\)$/, ""),
+      file: `src/test/java/${suite.replace(/\$.*$/, "").replaceAll(".", "/")}.java`,
+    };
+  });
+  report?.tests.sort((a, b) => (a.name < b.name ? -1 : 1));
+  return report;
+}
+
+function readJunit(text: string, stripPrefix: string, namesOf: NamesOf): ParsedReport | null {
   let root: any;
   try {
     // The parser itself accepts a report that was cut short; the validator does not.
@@ -104,7 +135,9 @@ export function parseJunitXml(text: string, stripPrefix = "/workspace/"): Parsed
   /** What a failure or error says: its text (the traceback), or its one-line message when it has none. */
   const says = (problem: any): string => {
     const body = typeof problem === "string" ? problem : String(problem["#text"] ?? "");
-    const raw = body.trim() ? unescapeXml(body) : attr(problem, "message");
+    // Text in CDATA sections is as it is meant, so it is not unescaped. (One "]]>" makes two sections.)
+    const plain = [problem["#cdata"] ?? []].flat().join("");
+    const raw = plain.trim() ? plain : body.trim() ? unescapeXml(body) : attr(problem, "message");
     return raw.replace(ANSI, "").replace(XML_ANSI, "").replaceAll(stripPrefix, "");
   };
 
@@ -112,9 +145,7 @@ export function parseJunitXml(text: string, stripPrefix = "/workspace/"): Parsed
   const fileErrors: ParsedReport["fileErrors"] = [];
   const skipped: string[] = [];
   for (const c of suites.flatMap((s: any) => s.testcase ?? [])) {
-    const suite = attr(c, "classname");
-    const title = attr(c, "name");
-    const file = attr(c, "file").replace(stripPrefix, "");
+    const { suite, title, file } = namesOf((name) => attr(c, name));
     const problems: any[] = [...(c.failure ?? []), ...(c.error ?? [])];
     const message = problems.map(says).join("\n");
     // pytest reports a file it could not import as a test with no class name, and its
@@ -139,5 +170,5 @@ export function parseJunitXml(text: string, stripPrefix = "/workspace/"): Parsed
   return { tests: [...tests.values()], fileErrors, skipped };
 }
 
-export const reportParsers = { "jest-json": parseJestJson, "junit-xml": parseJunitXml } as const;
+export const reportParsers = { "jest-json": parseJestJson, "junit-xml": parseJunitXml, "junit-java": parseJavaXml } as const;
 export type ReportParser = keyof typeof reportParsers;

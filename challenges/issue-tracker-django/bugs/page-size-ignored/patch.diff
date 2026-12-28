@@ -1,0 +1,11 @@
+diff --git a/tracker/pagination.py b/tracker/pagination.py
+index 49ffc62..e669379 100644
+--- a/tracker/pagination.py
++++ b/tracker/pagination.py
+@@ -51,5 +51,5 @@ def positive_int(raw: str | None, name: str, default: int) -> int:
+ 
+ def parse_page_request(query: Mapping[str, str]) -> PageRequest:
+     page = positive_int(query.get("page"), "page", 1)
+-    page_size = positive_int(query.get("pageSize"), "pageSize", DEFAULT_PAGE_SIZE)
++    page_size = positive_int(query.get("page_size"), "pageSize", DEFAULT_PAGE_SIZE)
+     return PageRequest(page, min(page_size, MAX_PAGE_SIZE))

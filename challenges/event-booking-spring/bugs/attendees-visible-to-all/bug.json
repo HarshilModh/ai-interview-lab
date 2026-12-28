@@ -1,0 +1,8 @@
+{
+  "ticket": "Anyone signed in can see the names of everybody who booked an event, not only its organizer.",
+  "category": "missing permission check",
+  "fix": "BookingService.listForEvent loads the event with getEvent; it must use getOwnEvent, which refuses everyone but the organizer.",
+  "tests": [
+    "dev.practice.booking.EventsTest$Attendees othersCannotSeeThem"
+  ]
+}

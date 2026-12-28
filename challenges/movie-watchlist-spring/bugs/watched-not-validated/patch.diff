@@ -1,0 +1,18 @@
+diff --git a/src/main/java/dev/practice/watchlist/service/ListService.java b/src/main/java/dev/practice/watchlist/service/ListService.java
+index 8c890e9..8c095cf 100644
+--- a/src/main/java/dev/practice/watchlist/service/ListService.java
++++ b/src/main/java/dev/practice/watchlist/service/ListService.java
+@@ -59,11 +59,11 @@ public class ListService {
+ 
+     @Transactional
+     public ListItem markWatched(long listId, long movieId, JsonNode watched) {
+-        if (!watched.isBoolean()) {
++        if (watched.isMissingNode()) {
+             throw new BadRequestException("watched must be true or false");
+         }
+         ListItem item = getItem(listId, movieId);
+-        item.setWatched(watched.booleanValue());
++        item.setWatched(watched.asBoolean(false));
+         return item;
+     }
+ 

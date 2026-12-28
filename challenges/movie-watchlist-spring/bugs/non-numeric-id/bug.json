@@ -1,0 +1,8 @@
+{
+  "ticket": "Requests with a non-numeric id, like /lists/abc, are answered with \"not found\" instead of being rejected as invalid.",
+  "category": "missing validation",
+  "fix": "Ids.parse only rejects a missing value, so text that is not a number becomes 0 and is looked up; it must reject every id below 1.",
+  "tests": [
+    "dev.practice.watchlist.ListsTest aNonNumericListIdIsRejectedWith400"
+  ]
+}

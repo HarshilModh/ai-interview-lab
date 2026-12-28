@@ -6,6 +6,7 @@ import { extractCodeBlocks } from "../src/assistant/codeBlocks.js";
 import {
   CLOSE_MARKER, drawFlaw, FLAW_KINDS, kindFor, OPEN_MARKER, parseTrailer, textFiles, trackability, TrailerFilter, unitFor,
 } from "../src/assistant/fallible.js";
+import { RUNTIMES } from "../src/runtimes.js";
 
 describe("the seeded draw (5.1)", () => {
   it("draws the same for the same seed and ordinal, and differs across seeds", () => {
@@ -40,6 +41,23 @@ describe("the seeded draw (5.1)", () => {
     for (let o = 1; o <= 50; o++) expect(drawFlaw({ seed: 3, ordinal: o, rate: 0, cap: 3, planted: 0 })).toBeNull();
     for (let o = 1; o <= 50; o++) expect(drawFlaw({ seed: 3, ordinal: o, rate: 1, cap: 3, planted: 2 })).not.toBeNull();
     for (let o = 1; o <= 50; o++) expect(drawFlaw({ seed: 3, ordinal: o, rate: 1, cap: 3, planted: 3 })).toBeNull();
+  });
+});
+
+describe("the kinds of flaw by runtime", () => {
+  it("a Node attempt still draws from all six, as it did before runtimes had their own", () => {
+    for (let seed = 0; seed < 300; seed++) {
+      for (let o = 1; o <= 10; o++) expect(kindFor(seed, o, RUNTIMES.node.flawKinds)).toBe(kindFor(seed, o));
+    }
+    expect(RUNTIMES.node.flawKinds).toEqual(FLAW_KINDS);
+  });
+
+  it("no other runtime is ever asked for a missing await, and every other kind can still be drawn", () => {
+    for (const rt of Object.values(RUNTIMES).filter((r) => r !== RUNTIMES.node)) {
+      const drawn = new Set<string>();
+      for (let seed = 0; seed < 300; seed++) for (let o = 1; o <= 10; o++) drawn.add(drawFlaw({ seed, ordinal: o, rate: 1, cap: 3, planted: 0, kinds: rt.flawKinds })!);
+      expect([...drawn].sort()).toEqual(FLAW_KINDS.filter((k) => k !== "missing-await").sort());
+    }
   });
 });
 

@@ -1,0 +1,16 @@
+diff --git a/loans/repositories/loans.py b/loans/repositories/loans.py
+index 0cfea2f..35a73c7 100644
+--- a/loans/repositories/loans.py
++++ b/loans/repositories/loans.py
+@@ -13,7 +13,10 @@ def by_borrower(borrower_id: int, statuses: list[str]) -> QuerySet[Loan]:
+     """A borrower's loans, newest first, optionally only those in the given statuses."""
+     loans = Loan.objects.filter(borrower_id=borrower_id)
+     if statuses:
+-        loans = loans.filter(status__in=statuses)
++        first, *others = statuses
++        loans = loans.filter(status=first)
++        for status in others:
++            loans = loans | Loan.objects.filter(status=status)
+     return loans.order_by("-id")
+ 
+ 

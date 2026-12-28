@@ -1,0 +1,8 @@
+{
+  "ticket": "After moving an issue to a new status, the response still shows the old status, so the board looks like nothing happened until it is refreshed.",
+  "category": "stale response",
+  "fix": "IssueRepository.setStatus updates the row directly but no longer clears the persistence context, so requireIssue returns the issue that was loaded before the update; it needs clearAutomatically = true.",
+  "tests": [
+    "dev.practice.tracker.StatusTest changingTheStatusReturnsTheIssueWithItsNewStatus"
+  ]
+}

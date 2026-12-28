@@ -1,0 +1,8 @@
+{
+  "ticket": "A borrower's list of loans shows their oldest loan first, so a loan they just requested is at the bottom.",
+  "category": "wrong ordering",
+  "fix": "repositories/loans.by_borrower orders by id ascending; a borrower's loans are listed newest first (order_by(\"-id\")), as for lenders.",
+  "tests": [
+    "tests.test_loans test_my_loans_are_listed_newest_first"
+  ]
+}

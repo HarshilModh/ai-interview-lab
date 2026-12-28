@@ -5,12 +5,12 @@ import picomatch from "picomatch";
 
 /**
  * Folders that are never part of the candidate's repository: installed packages,
- * version control, the lab's own files, and what Python and pytest write while
- * running. Hidden folders are not listed, not readable by the assistant, not
+ * version control, the lab's own files, and what Python, pytest and Maven write
+ * while running. Hidden folders are not listed, not readable by the assistant, not
  * counted as changes and never copied into a scored run. Mirrored by HIDDEN in
  * scripts/lib.mjs.
  */
-export const HIDDEN = new Set(["node_modules", ".git", ".lab", "__pycache__", ".pytest_cache"]);
+export const HIDDEN = new Set(["node_modules", ".git", ".lab", "__pycache__", ".pytest_cache", "target"]);
 
 export type Change = "modified" | "deleted" | "added";
 export interface FileChange {

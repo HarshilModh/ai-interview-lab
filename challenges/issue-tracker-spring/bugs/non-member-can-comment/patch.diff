@@ -1,0 +1,13 @@
+diff --git a/src/main/java/dev/practice/tracker/service/CommentService.java b/src/main/java/dev/practice/tracker/service/CommentService.java
+index 2eacce5..3861cd8 100644
+--- a/src/main/java/dev/practice/tracker/service/CommentService.java
++++ b/src/main/java/dev/practice/tracker/service/CommentService.java
+@@ -37,7 +37,7 @@ public class CommentService {
+ 
+     @Transactional
+     public Comment addComment(User user, long issueId, JsonNode body) {
+-        Issue issue = issues.requireIssueForMember(user, issueId);
++        Issue issue = issues.requireIssue(issueId);
+         if (!body.isString() || body.stringValue().isBlank()) {
+             throw new BadRequestException("body is required");
+         }

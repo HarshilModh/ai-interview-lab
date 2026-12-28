@@ -80,7 +80,7 @@ Templates shipped in phase 1:
 
 - **`web/`**: Vite + React + TypeScript, Monaco via `@monaco-editor/react`, xterm.js.
 - **`server/`**: Node + Express + TypeScript, run with `tsx`.
-- **`sandbox/`**: the Dockerfile for the image that runs all challenge code (Node 22 and Python 3.11; Java 21 + Maven is added with its challenge).
+- **`sandbox/`**: the Dockerfile for the image that runs all challenge code (Node 22, Python 3.11, and Java with Maven).
 - One `npm run dev` starts web and server together.
 
 ### Repo layout
@@ -98,8 +98,9 @@ rehearse/                      # (repository folder is still ai-interview-lab/)
     doctor.mjs                 # checks Docker, CLI versions, AI confinement (section 7)
     verify-challenges.ts       # bug pool checks (section 8)
     make-bug.mjs               # authoring helper for bug patches (section 8)
-  challenges/<id>/             # movie-watchlist, issue-tracker, loan-service, community-board (Express), event-booking (Django)
-    challenge.json             # mode, title, summary, stack, testCmd, typecheckCmd, runCmd, reportParser, protected globs, bug pool, bugCount
+  challenges/<id>/             # movie-watchlist, issue-tracker, loan-service, community-board (Express), event-booking (Django), maze-solver (Python, staged);
+                               # other stacks add their name: movie-watchlist-django, movie-watchlist-spring, event-booking-express
+    challenge.json             # mode, title, summary, stack, stackName, problem, testCmd, typecheckCmd, runCmd, reportParser, protected globs, bug pool, bugCount
     solution/                  # the correct repo, full test suite green
     bugs/<bugId>/
       bug.json                 # category, ticket text, failing tests, fix explanation, conflictsWith
@@ -150,7 +151,7 @@ docker run -d --name attempt-<id> --network none --cpus 2 --memory 2g --pids-lim
 ```
 
 - **User:** the container runs as the host user's UID and GID, not a fixed named user. This avoids file-ownership problems on Linux, which Docker Desktop on Mac hides.
-- **Dependencies:** each challenge gets its own read-only dependency volume. Node challenges mount it at `/workspace/node_modules`. Python challenges mount theirs, a virtual environment, at `/opt/venv`. Maven will use the shared `lab-m2` volume, including the wrapper's Maven distribution, so `./mvnw -o` works offline.
+- **Dependencies:** each challenge gets its own read-only dependency volume. Node challenges mount it at `/workspace/node_modules`. Python challenges mount theirs, a virtual environment, at `/opt/venv`. Java challenges mount theirs, a Maven repository with the test classpath, at `/opt/m2`; Maven itself is in the image and is set to work offline. Setup copies a volume from another challenge with the same packages instead of downloading them again.
 - **Setup:** `npm run setup` builds the image and fills the volumes. After that, no test run needs the internet.
 - **Run Tests:** `Sandbox.runOnce` runs the challenge's test command in a fresh one-off container (same limits, no network) against a staging copy of the workspace, streams output over SSE, and has a 120-second timeout. The attempt's own container is used only for the terminal. See section 6.
 - **Terminal:** xterm.js over a WebSocket to `node-pty` running `docker exec -it attempt-<id> bash`.
@@ -218,6 +219,7 @@ The assistant guides and the candidate fixes. This is interview practice, not pa
 
 ### Bug pools
 
+- **Versions:** a problem can be played in several tech stacks. Each version is a challenge of its own that names the original in `problem` and its stack in `stackName`; the tickets, task text, API and test titles are the same, and the same bug is written the way that language would make it. The picker shows the problem once, with a stack choice that is remembered.
 - Each challenge is built correct first, as `solution/`, with the full test suite green.
 - Each bug is a small patch against `solution/` plus the one test it breaks (the score counts tests and the UI counts tickets, so they must match), a user-style ticket ("Funding a loan for its full amount returns 400"), a category, and a fix explanation. Tickets never mention files or lines.
 - **Patch format:** a bug is `bugs/<bugId>/bug.json` plus `patch.diff`, a `git diff` against `solution/` that only modifies existing, unprotected text files. `npm run make-bug` turns an edited copy of the solution into one. See `docs/authoring-bugs.md`.
@@ -235,6 +237,7 @@ Every bug, small or deep, still breaks exactly one test and passes the type chec
 
 For every challenge (test runs in parallel containers, `--jobs`, default 4):
 
+0. Versions: the versions of a problem have the same title, summary, task text, time limit, bugs, tickets, categories and test titles. (`npm run compare-versions` also sends them the same requests and compares the answers.)
 1. Structure: a summary of at most 100 characters, the pool matches the `bugs/` folders, conflicts name pool bugs, patches follow the format and touch no protected file, every test file is protected.
 2. `solution/` passes 100%, passes the type check (`typecheckCmd`), and every declared test exists.
 3. Each bug applied alone fails exactly the tests it declares, and passes the type check, so a compiler error never points at a bug.
@@ -242,21 +245,23 @@ For every challenge (test runs in parallel containers, `--jobs`, default 4):
 5. Every bug can appear in some draw; prints how often each is drawn and how many distinct draws exist.
 6. 20 draws from fixed seeds each apply cleanly and fail exactly the union of their declared tests, and reverting any one bug in a draw turns exactly its tests green.
 
-The 19-bug `movie-watchlist` pool takes about 330 test runs, around 3 minutes; all five challenges together take about 1,170 runs, around 15 minutes with 4 at once. `--challenge <id>` checks one.
+The 19-bug `movie-watchlist` pool takes about 330 test runs, around 3 minutes; the five bug-fix challenges together take about 1,170 runs, around 15 minutes with 4 at once. A staged challenge has its own four checks (`docs/authoring-stages.md`); Maze Solver takes 12 runs, a few seconds. `--challenge <id>` checks one version, `--problem <id>` a problem in all its stacks, `--stack <name>` one stack.
 
 ### Phase 1 content
 
-| Order | Stack | Repo | Pool |
+The stack is the one a problem was first written in; the bug-fix problems (1 to 5) are playable in Express, Django and Spring Boot.
+
+| Order | First stack | Repo | Pool |
 |---|---|---|---|
 | 1 | Express + TypeScript + Jest/supertest (SQLite) | Movie watchlist and recommendations | 18–20 bugs |
 | 2 | Express + TypeScript + Jest/supertest (SQLite) | Issue tracker: projects, members, issues, status changes, comments | 10 bugs |
 | 3 | Express + TypeScript + Jest/supertest (SQLite) | Loan service: request, fund, repay, a schedule in cents | 10 bugs |
 | 4 | Express + TypeScript + Jest/supertest (SQLite) | Community board: sign-in, password reset by email link, posts, reports, moderators | 10 bugs |
 | 5 | Django + DRF + pytest (SQLite) | Event booking: limited seats, group prices, cancellations, a strict waitlist | 18 bugs |
-| 6 | Spring Boot 3 + H2, Maven wrapper | Domain to be chosen | 10+ bugs |
+| 6 | Express, Django + DRF, Spring Boot 4 + Spring Data JPA (H2) | Problems 1 to 5 in the two stacks each did not have: ten more versions | the same bugs, 134 patches |
 | 7 | Python, staged | Maze solver: path bug → BFS + visited set → one-way cells → keys and doors → bombs | 5 stages |
 
-Each bug-fix repo is 20–35 files and 1–2k lines, layered as routes → services → repositories → models. Every pool draws 6 bugs per attempt. After launch: rate-limit middleware, return-fraud scoring, and the Kitchen Orders (TypeScript) and Inventory Packer (Java) staged challenges.
+Each bug-fix repo is about 20 to 50 files and 1–2k lines, layered as routes → services → repositories → models. Every pool draws 6 bugs per attempt. After launch: rate-limit middleware, return-fraud scoring, and the Kitchen Orders (TypeScript) and Inventory Packer (Java) staged challenges.
 
 All repos are original. No real assessment content is used.
 
@@ -379,7 +384,7 @@ Each milestone ends with something usable. The report arrives early so every lat
 | 5 | **Bug pools** | Patch format, sampling at attempt start, `verify-challenges`, the Express pool grown to 18–20 |
 | 6 | **Fallible mode and templates** | Planted flaws logged and classified; the five templates selectable |
 | 7 | **Narrative and replay** | LLM narrative with event references; replay timeline |
-| 8 | **More content** | Three more Express repos with pools of 10 (issue tracker, loan service, community board: done early, after milestone 5); a Django repo (event booking, pool of 18: done); a Spring Boot repo with a pool, domain to be chosen; staged mode with Maze Solver |
+| 8 | **More content** | Three more Express repos with pools of 10 (issue tracker, loan service, community board: done early, after milestone 5); a Django repo (event booking, pool of 18: done); every bug-fix problem in Express, Django and Spring Boot, chosen at the start (done); staged mode with Maze Solver (Python, five stages: done) |
 | 9 | **Import mode** | Folder and Git import, dependency install, injector with its checks |
 | 10 | **Open-source release** | README, `doctor` script (including the pinned `claude` version and the confinement canary probe), Linux tested, licence chosen |
 | 11 | **Hosted** | Section 12 |

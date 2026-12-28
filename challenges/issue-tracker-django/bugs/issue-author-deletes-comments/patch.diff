@@ -1,0 +1,13 @@
+diff --git a/tracker/services/comment_service.py b/tracker/services/comment_service.py
+index 89bdb73..bd639be 100644
+--- a/tracker/services/comment_service.py
++++ b/tracker/services/comment_service.py
+@@ -27,7 +27,7 @@ def delete_comment(user: User, comment_id: int) -> None:
+         raise NotFound("Comment not found")
+     issue = issue_service.require_issue_for_member(user, comment.issue_id)
+     project = project_service.require_project(issue.project_id)
+-    if user.id not in (comment.author_id, project.owner_id):
++    if user.id not in (issue.created_by_id, project.owner_id):
+         raise Forbidden("Only the author or the project owner can delete this comment")
+     comments.remove(comment_id)
+     issues.decrement_comment_count(issue.id)

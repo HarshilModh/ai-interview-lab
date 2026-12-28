@@ -1,0 +1,13 @@
+diff --git a/src/main/java/dev/practice/booking/repository/BookingRepository.java b/src/main/java/dev/practice/booking/repository/BookingRepository.java
+index e607f0d..9ecb3f9 100644
+--- a/src/main/java/dev/practice/booking/repository/BookingRepository.java
++++ b/src/main/java/dev/practice/booking/repository/BookingRepository.java
+@@ -33,7 +33,7 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
+     long countByEvent(Event event);
+ 
+     /** Everything a user has booked, cancelled bookings included, the newest first. */
+-    @Query("select b" + BY_USER + " order by b.createdAt desc, b.id desc limit :limit offset :offset")
++    @Query("select b" + BY_USER + " order by b.createdAt, b.id limit :limit offset :offset")
+     List<Booking> findByUser(User user, long limit, long offset);
+ 
+     @Query("select count(b)" + BY_USER)

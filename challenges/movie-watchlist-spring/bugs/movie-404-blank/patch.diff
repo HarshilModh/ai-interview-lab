@@ -1,0 +1,20 @@
+diff --git a/src/main/java/dev/practice/watchlist/service/MovieService.java b/src/main/java/dev/practice/watchlist/service/MovieService.java
+index 6ff0052..98c8c5b 100644
+--- a/src/main/java/dev/practice/watchlist/service/MovieService.java
++++ b/src/main/java/dev/practice/watchlist/service/MovieService.java
+@@ -1,6 +1,5 @@
+ package dev.practice.watchlist.service;
+ 
+-import dev.practice.watchlist.error.NotFoundException;
+ import dev.practice.watchlist.model.Movie;
+ import dev.practice.watchlist.repository.MovieRepository;
+ import java.util.List;
+@@ -17,7 +16,7 @@ public class MovieService {
+     }
+ 
+     public Movie getMovie(long id) {
+-        return movies.findById(id).orElseThrow(() -> new NotFoundException("Movie not found"));
++        return movies.findById(id).orElse(null);
+     }
+ 
+     /** One page of the catalogue, of one genre or of all of them when genre is null. */

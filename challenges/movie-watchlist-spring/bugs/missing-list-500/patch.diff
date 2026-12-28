@@ -1,0 +1,13 @@
+diff --git a/src/main/java/dev/practice/watchlist/service/ListService.java b/src/main/java/dev/practice/watchlist/service/ListService.java
+index 8c890e9..7ce021e 100644
+--- a/src/main/java/dev/practice/watchlist/service/ListService.java
++++ b/src/main/java/dev/practice/watchlist/service/ListService.java
+@@ -44,8 +44,6 @@ public class ListService {
+ 
+     @Transactional
+     public ListItem addItem(long listId, long movieId) {
+-        getList(listId);
+-
+         if (!movies.existsById(movieId)) {
+             throw new NotFoundException("Movie not found");
+         }

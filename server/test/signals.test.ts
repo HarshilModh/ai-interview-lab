@@ -327,7 +327,7 @@ describe("paste signals", () => {
 });
 
 describe("which terminal commands count as a run", () => {
-  const firstRun = (command: string, runtime?: "node" | "python") => {
+  const firstRun = (command: string, runtime?: "node" | "python" | "java") => {
     reset();
     const events = [start(), ev(1, "terminal-cmd", { command }), save(3), run(5, ["ta"])];
     return computeSignals(record, events, { ...facts, runtime }, noDiff);
@@ -353,12 +353,33 @@ describe("which terminal commands count as a run", () => {
     expect(s.firstRunBeforeFirstChange).toBe(false);
   });
 
-  it("on a Node challenge the commands are the same as before, and Python's do not count", () => {
+  it.each([
+    "mvn test", "mvn -q test", "mvn clean test", "mvn -Dtest=ItemsTest test", "mvn test -Dtest=ItemsTest#addsAMovie", "mvn verify", "mvn package",
+    "mvn install", "mvn spring-boot:run", "mvn -q spring-boot:run &", "mvn -DskipTests spring-boot:run", "mvn -DskipTests=false test",
+    "cd /workspace && mvn test", "MAVEN_OPTS=-Xmx512m time mvn test", "mvn compile && mvn test", "mvn compile; curl localhost:8080/movies",
+    "java -jar target/service-1.0.0.jar", "java -Dserver.port=9000 -jar target/service-1.0.0.jar", "curl -s localhost:8080/movies",
+  ])("on a Java challenge, counts: %s", (command) => {
+    const s = firstRun(command, "java");
+    expect(s.firstRun).toEqual({ kind: "terminal", minutes: 1 });
+    expect(s.firstRunBeforeFirstChange).toBe(true);
+  });
+
+  it.each([
+    "ls", "mvn compile", "mvn test-compile", "mvn -v", "mvn --version", "mvn dependency:tree", "mvn clean", "mvn package -DskipTests", "mvn -DskipTests install",
+    "mvn package -Dmaven.test.skip=true", "mvn help:describe -Dcmd=test", "java -version", "java --version", "cat pom.xml", "grep -rn 'mvn test' README.md",
+    "which mvn", "pytest", "npm test",
+  ])("on a Java challenge, does not count: %s", (command) => {
+    const s = firstRun(command, "java");
+    expect(s.firstRun).toEqual({ kind: "test", minutes: 5 });
+    expect(s.firstRunBeforeFirstChange).toBe(false);
+  });
+
+  it("on a Node challenge the commands are the same as before, and Python's and Java's do not count", () => {
     for (const runtime of ["node", undefined] as const) {
       for (const c of ["npm test", "npx jest tests/a.test.ts", "npm run dev", "curl localhost:3000", "node x.js"]) {
         expect(firstRun(c, runtime).firstRun?.kind, c).toBe("terminal");
       }
-      for (const c of ["pytest", "python manage.py serve", "ls node_modules"]) expect(firstRun(c, runtime).firstRun?.kind, c).toBe("test");
+      for (const c of ["pytest", "python manage.py serve", "mvn test", "ls node_modules"]) expect(firstRun(c, runtime).firstRun?.kind, c).toBe("test");
     }
   });
 

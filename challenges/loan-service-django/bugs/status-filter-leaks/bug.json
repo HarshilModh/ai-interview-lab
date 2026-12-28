@@ -1,0 +1,8 @@
+{
+  "ticket": "Filtering my loans by more than one status, such as requested and funded, also shows other borrowers' loans.",
+  "category": "wrong rows: operator precedence",
+  "fix": "repositories/loans.by_borrower adds the loans of every status after the first with |, and those are not limited to the borrower. Filter the borrower's own loans with status__in=statuses.",
+  "tests": [
+    "tests.test_loans test_filtering_by_several_statuses_shows_only_my_loans"
+  ]
+}

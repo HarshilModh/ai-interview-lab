@@ -70,11 +70,14 @@ describe.skipIf(!dockerReady)("API (needs Docker)", () => {
   it("lists challenges without answers", async () => {
     const r = await api("GET", "/api/challenges");
     expect(r.json.challenges).toContainEqual(
-      { id: CHALLENGE, title: expect.any(String), summary: expect.any(String), stack: expect.any(String), mode: "bugfix", bugCount: 6, poolSize: expect.any(Number) },
+      {
+        id: CHALLENGE, problem: CHALLENGE, title: expect.any(String), summary: expect.any(String),
+        stack: expect.any(String), stackName: "Express", mode: "bugfix", bugCount: 6, poolSize: expect.any(Number),
+      },
     );
     for (const ch of r.json.challenges) {
       const counts = ch.mode === "staged" ? ["stageCount"] : ["bugCount", "poolSize"];
-      expect(Object.keys(ch).sort()).toEqual([...counts, "id", "mode", "stack", "summary", "title"].sort());
+      expect(Object.keys(ch).sort()).toEqual([...counts, "id", "mode", "problem", "stack", "stackName", "summary", "title"].sort());
     }
   });
 

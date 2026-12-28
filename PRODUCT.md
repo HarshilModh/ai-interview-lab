@@ -14,7 +14,7 @@ Later (hosted phase, not built): teams that run these rounds. Surfaces stay cand
 
 ## Product Purpose
 
-Rehearse gives a candidate a realistic AI-assisted round to practise on: a real repository with seeded bugs, tickets written as user complaints, a sandboxed terminal, and a test suite. At the end it scores how they worked (reproducing before fixing, breaking work down, testing discipline, code quality, time management, and, with the assistant on, prompt quality and checking the AI's code), not only how many bugs they fixed. Success is a candidate who walks into a real round having rehearsed the format and seen their own habits measured.
+Rehearse gives a candidate a realistic AI-assisted round to practise on: a real repository with seeded bugs and tickets written as user complaints, or a feature to build in stages, with a sandboxed terminal and a test suite. At the end it scores how they worked (reproducing before fixing, breaking work down, testing discipline, code quality, time management, and, with the assistant on, prompt quality and checking the AI's code), not only how many bugs they fixed or stages they passed. Success is a candidate who walks into a real round having rehearsed the format and seen their own habits measured.
 
 ## Positioning
 
@@ -24,12 +24,13 @@ Practice for AI-assisted rounds specifically ("LeetCode for AI rounds"), with tw
 
 ## Operating Context
 
-Runs locally and is open source. A candidate installs it with Node 22 and Docker (`npm install && npm run setup && npm run dev`) and opens it in the browser at `127.0.0.1:5173`. An attempt takes about sixty minutes: a timed round shows a countdown and finishes by itself when time runs out; free practice has no timer.
+Runs locally and is open source. A candidate installs it with Node 22 and Docker (`npm install && npm run setup && npm run dev`) and opens it in the browser at `127.0.0.1:5173`. An attempt takes about an hour (60 minutes for a bug-fix round, 45 for the staged one): a timed round shows a countdown and finishes by itself when time runs out; free practice has no timer.
 
 ## Capabilities and Constraints
 
 Works today:
-- Bug-fix rounds on four Express + TypeScript + Jest services: a movie watchlist (pool of 19), an issue tracker, a loan service and a community board with password reset and moderation (pools of 10), and on one Django + Django REST Framework + pytest service: event booking with a waitlist (pool of 18). Each attempt draws six seeded bugs from the pool, so a round can be replayed; the newer pools mix small slips with deeper bugs (wrong rows, permissions, state, time and rounding).
+- Bug-fix rounds on five services: a movie watchlist (pool of 19), an issue tracker, a loan service, a community board with password reset and moderation (pools of 10) and event booking with a waitlist (pool of 18). Each is playable in the stack the candidate chooses at the start: Express + TypeScript + Jest, Django + Django REST Framework + pytest, or Spring Boot + Spring Data JPA + JUnit. The tickets, the API and the tests are the same in every stack, and the report names the stack. Each attempt draws six seeded bugs from the pool, so a round can be replayed; the newer pools mix small slips with deeper bugs (wrong rows, permissions, state, time and rounding).
+- A staged round on Maze Solver, a small Python + pytest program: five stages, from a wrong path to the shortest path, one-way cells, keys and doors, and bombs. A test run that passes everything so far unlocks the next stage, with its own task text and tests; later stages stay hidden until then, and earlier ones must keep passing. The score, explain step, report and replay count stages instead of tickets.
 - Browser IDE: file tree, editor, terminal in a sandbox with no network, tests with streamed output, live score.
 - Tamper-proof scoring and a session log of saves, pastes, runs and commands.
 - Finish, explain step and report: scorecard, readiness band (on track, borderline, needs work), each ticket fixed or missed with its fix (or each stage with its intended approach), up to three suggestions.
@@ -41,9 +42,9 @@ Works today:
 Not built yet (must be labelled as such wherever shown):
 - Judged explanations. They are recorded now; the report shows the area as not yet graded.
 - Vertex AI, and using your own Claude sign-in instead of an API key.
-- More stacks, staged rounds, imported repositories, a hosted version.
+- More stacks than those three, more staged challenges, imported repositories, a hosted version.
 
-Terminology: attempt, challenge, ticket, scored run, protected files, report, readiness band. No company names anywhere in the product or its content.
+Terminology: attempt, challenge, ticket, stage, scored run, protected files, report, readiness band. No company names anywhere in the product or its content.
 
 ## Evidence on Hand
 

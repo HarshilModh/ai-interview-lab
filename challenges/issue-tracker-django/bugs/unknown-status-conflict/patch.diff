@@ -1,0 +1,13 @@
+diff --git a/tracker/services/issue_service.py b/tracker/services/issue_service.py
+index 689cdbf..173a324 100644
+--- a/tracker/services/issue_service.py
++++ b/tracker/services/issue_service.py
+@@ -36,8 +36,6 @@ def create_issue(user: User, project_id: int, title: object, priority: object, a
+ 
+ def change_status(user: User, issue_id: int, status: object) -> Issue:
+     issue = require_issue_for_member(user, issue_id)
+-    if status not in Status.values:
+-        raise BadRequest(UNKNOWN_STATUS)
+     if not can_move(issue.status, status):
+         raise Conflict(f"An issue cannot go from {issue.status} to {status}")
+     issues.set_status(issue_id, status)

@@ -1,0 +1,14 @@
+diff --git a/src/main/java/dev/practice/board/service/ModerationService.java b/src/main/java/dev/practice/board/service/ModerationService.java
+index 8778f83..7f4d230 100644
+--- a/src/main/java/dev/practice/board/service/ModerationService.java
++++ b/src/main/java/dev/practice/board/service/ModerationService.java
+@@ -31,9 +31,6 @@ public class ModerationService {
+     @Transactional
+     public Report report(User user, long postId, JsonNode reason) {
+         Post post = requirePost(postId);
+-        if (post.getAuthorId().equals(user.getId())) {
+-            throw new BadRequestException("You cannot report your own post");
+-        }
+         if (!reason.isString() || reason.stringValue().isBlank()) {
+             throw new BadRequestException("reason is required");
+         }

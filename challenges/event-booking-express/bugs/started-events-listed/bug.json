@@ -1,0 +1,8 @@
+{
+  "ticket": "The list of upcoming events still shows events that took place days ago.",
+  "category": "missing filter",
+  "fix": "EventRepository.findUpcoming no longer filters on starts_at; it must keep only events with starts_at after now.",
+  "tests": [
+    "listing leaves out events that have started"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "ticket": "Removing a movie that was never on the watchlist reports success.",
+  "category": "missing existence check",
+  "fix": "list_service.remove_item must check the movie is on the list (_get_item) before deleting, so a missing item gives 404.",
+  "tests": [
+    "tests.test_items test_removing_a_movie_that_is_not_on_the_list_returns_404"
+  ]
+}

@@ -1,0 +1,13 @@
+diff --git a/src/main/java/dev/practice/board/repository/ReportRepository.java b/src/main/java/dev/practice/board/repository/ReportRepository.java
+index 3638557..ec817fd 100644
+--- a/src/main/java/dev/practice/board/repository/ReportRepository.java
++++ b/src/main/java/dev/practice/board/repository/ReportRepository.java
+@@ -7,7 +7,7 @@ import org.springframework.data.jpa.repository.Query;
+ 
+ public interface ReportRepository extends JpaRepository<Report, Long> {
+     /** How many different people have reported the post. */
+-    @Query("select count(distinct r.reporterId) from Report r where r.postId = :postId")
++    @Query("select count(r) from Report r where r.postId = :postId")
+     long countReporters(long postId);
+ 
+     @Modifying

@@ -1,0 +1,13 @@
+diff --git a/board/repositories/reports.py b/board/repositories/reports.py
+index 81bc978..de1d7bf 100644
+--- a/board/repositories/reports.py
++++ b/board/repositories/reports.py
+@@ -9,7 +9,7 @@ def add(post_id: int, reporter_id: int, reason: str, created_at: datetime) -> Re
+ 
+ def count_reporters(post_id: int) -> int:
+     """How many different people have reported the post."""
+-    return Report.objects.filter(post_id=post_id).values("reporter").distinct().count()
++    return Report.objects.filter(post_id=post_id).count()
+ 
+ 
+ def clear(post_id: int) -> None:

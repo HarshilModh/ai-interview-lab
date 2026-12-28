@@ -40,7 +40,7 @@ export async function writeReport(
     : null;
   const report = buildReport({
     attemptId: rec.id,
-    challenge: { id: c.id, title: c.title },
+    challenge: { id: c.id, title: c.title, stack: c.stackName ?? c.stack },
     record: {
       bugIds: rec.bugIds, bugTests: resolveBugTests(rec, c), createdAt: rec.createdAt, lastScore: rec.lastScore, assistant: rec.assistant,
       template: rec.template ?? null, stages: rec.stages,

@@ -1,0 +1,38 @@
+{
+  "id": "community-board-spring",
+  "problem": "community-board",
+  "title": "Community Board",
+  "summary": "Members sign in, reset passwords by email, post and report posts; moderators review hidden ones.",
+  "stack": "Spring Boot + Spring Data JPA + JUnit (H2)",
+  "stackName": "Spring Boot",
+  "runtime": "java",
+  "mode": "bugfix",
+  "timeLimitMin": 60,
+  "bugCount": 6,
+  "testCmd": "lab-java-test",
+  "reportParser": "junit-java",
+  "reportFile": "TEST-junit-jupiter.xml",
+  "depsTarget": "/opt/m2",
+  "typecheckCmd": "lab-java-test --compile-only",
+  "bugs": [
+    "reset-reveals-unknown-email",
+    "reset-password-length-unchecked",
+    "posts-oldest-first",
+    "report-own-post",
+    "repeat-reports-counted",
+    "reset-link-reusable",
+    "reset-never-expires",
+    "old-link-still-valid",
+    "hidden-posts-listed",
+    "member-can-unhide"
+  ],
+  "protected": [
+    "src/test/**",
+    "pom.xml",
+    ".mvn/**",
+    "**/junit-platform.properties",
+    "src/main/resources/META-INF/**",
+    "src/main/resources/application*",
+    "src/main/resources/config/**"
+  ]
+}

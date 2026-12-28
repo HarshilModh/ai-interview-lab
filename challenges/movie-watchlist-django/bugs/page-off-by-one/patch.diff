@@ -1,0 +1,13 @@
+diff --git a/watchlists/pagination.py b/watchlists/pagination.py
+index dc07d48..7cb246f 100644
+--- a/watchlists/pagination.py
++++ b/watchlists/pagination.py
+@@ -15,7 +15,7 @@ class PageRequest:
+     @property
+     def offset(self) -> int:
+         """Number of rows to skip to reach the first row of the page."""
+-        return (self.page - 1) * self.page_size
++        return (self.page - 1) * (self.page_size - 1)
+ 
+ 
+ def positive_int(raw: str | None, name: str, default: int) -> int:

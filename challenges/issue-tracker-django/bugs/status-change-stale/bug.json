@@ -1,0 +1,8 @@
+{
+  "ticket": "After moving an issue to a new status, the response still shows the old status, so the board looks like nothing happened until it is refreshed.",
+  "category": "stale response",
+  "fix": "issue_service.change_status returns the issue it loaded before the update; it must reload it (require_issue) after set_status.",
+  "tests": [
+    "tests.test_status test_changing_the_status_returns_the_issue_with_its_new_status"
+  ]
+}

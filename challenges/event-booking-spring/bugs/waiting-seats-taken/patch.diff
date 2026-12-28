@@ -1,0 +1,13 @@
+diff --git a/src/main/java/dev/practice/booking/repository/EventRepository.java b/src/main/java/dev/practice/booking/repository/EventRepository.java
+index 3c2cc8a..b3a0fd3 100644
+--- a/src/main/java/dev/practice/booking/repository/EventRepository.java
++++ b/src/main/java/dev/practice/booking/repository/EventRepository.java
+@@ -11,7 +11,7 @@ import org.springframework.data.jpa.repository.Query;
+ public interface EventRepository extends JpaRepository<Event, Long> {
+     String SEATS_LEFT = """
+         (e.capacity - (select coalesce(sum(b.seats), 0) from Booking b
+-                       where b.event = e and b.status = CONFIRMED))""";
++                       where b.event = e and b.status <> CANCELLED))""";
+     String WAITING = "(select count(b) from Booking b where b.event = e and b.status = WAITLISTED)";
+     String DETAILS =
+         "select new dev.practice.booking.model.EventDetails(e, " + SEATS_LEFT + ", " + WAITING + ") from Event e ";

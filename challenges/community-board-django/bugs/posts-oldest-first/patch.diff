@@ -1,0 +1,13 @@
+diff --git a/board/repositories/posts.py b/board/repositories/posts.py
+index ffbc174..109c2b6 100644
+--- a/board/repositories/posts.py
++++ b/board/repositories/posts.py
+@@ -4,7 +4,7 @@ from django.db.models import QuerySet
+ 
+ from board.models import Post
+ 
+-BOARD_ORDER = "-id"
++BOARD_ORDER = "id"
+ 
+ 
+ def get(post_id: int) -> Post | None:

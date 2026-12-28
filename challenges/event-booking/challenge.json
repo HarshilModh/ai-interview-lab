@@ -3,6 +3,7 @@
   "title": "Event Booking",
   "summary": "Events with limited seats, group prices, cancellations and a waitlist that fills free seats.",
   "stack": "Django + Django REST Framework + pytest (SQLite)",
+  "stackName": "Django",
   "runtime": "python",
   "mode": "bugfix",
   "timeLimitMin": 60,

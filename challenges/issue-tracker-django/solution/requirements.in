@@ -1,0 +1,6 @@
+# The packages this service uses. requirements.txt pins them, and everything they need:
+#   pip-compile --generate-hashes requirements.in
+Django~=5.2.0
+djangorestframework~=3.18.0
+pytest~=9.2.0
+pytest-django~=4.14.0

@@ -19,6 +19,12 @@ const MUST_PROTECT: Record<Runtime, string[]> = {
     "conftest.py", "tests/conftest.py", "bookings/conftest.py", "pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml",
     "pyproject.toml", "setup.cfg", "tox.ini", "requirements.txt", "manage.py", "config/settings.py",
   ],
+  java: [
+    "src/test/java/dev/practice/AnyTest.java", "src/test/resources/junit-platform.properties", "pom.xml", ".mvn/maven.config",
+    "junit-platform.properties", "src/main/resources/junit-platform.properties", "src/main/java/junit-platform.properties",
+    "src/main/resources/META-INF/services/org.junit.jupiter.api.extension.Extension", "src/main/resources/META-INF/spring.factories",
+    "src/main/resources/application.properties", "src/main/resources/application-test.yml", "src/main/resources/config/application.properties",
+  ],
 };
 
 // Content rules every installed challenge must follow. The sandbox checks
@@ -39,7 +45,7 @@ describe.each(listChallenges().filter((ch) => ch.mode === "bugfix").map((ch) => 
 
   it("protects the tests, the test config and the package files", () => {
     const isProtected = protectedMatcher(ch.protected);
-    for (const f of ["tests/any/file", ...MUST_PROTECT[ch.runtime]]) expect(isProtected(f), f).toBe(true);
+    for (const f of [ch.runtime === "java" ? "src/test/any/file" : "tests/any/file", ...MUST_PROTECT[ch.runtime]]) expect(isProtected(f), f).toBe(true);
   });
 
   it("every bug has one test and a ticket that names no file, function or line", () => {
@@ -50,7 +56,7 @@ describe.each(listChallenges().filter((ch) => ch.mode === "bugfix").map((ch) => 
       // One test per bug, so the score out of N matches the N tickets.
       expect(bug.tests, b).toHaveLength(1);
       expect(Array.isArray(bug.conflictsWith)).toBe(true);
-      expect(bug.ticket, b).not.toMatch(/\.(ts|py)\b|src\/|bookings\/|\bline\b|Service|Repository|\(\)/);
+      expect(bug.ticket, b).not.toMatch(/\.(ts|py|java)\b|src\/|bookings\/|\bline\b|Service|Repository|\(\)/);
     }
   });
 });
@@ -122,7 +128,7 @@ describe("challenges", () => {
   it("public listing carries no answers", () => {
     for (const ch of listChallenges()) {
       const counts = ch.mode === "staged" ? ["stageCount"] : ["bugCount", "poolSize"];
-      expect(Object.keys(toPublic(ch)).sort(), ch.id).toEqual([...counts, "id", "mode", "stack", "summary", "title"].sort());
+      expect(Object.keys(toPublic(ch)).sort(), ch.id).toEqual([...counts, "id", "mode", "problem", "stack", "stackName", "summary", "title"].sort());
     }
     expect(JSON.stringify(listChallenges().map(toPublic))).not.toContain("typecheck");
     expect(toPublic(c)).toMatchObject({ bugCount: 6, poolSize: c.bugs.length });
@@ -147,7 +153,7 @@ describe("challenges", () => {
   it("leaves caches an author's local runs left in the solution out of the starting repo", async () => {
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "lab-sol-")));
     const sol = path.join(root, "demo", "solution");
-    for (const [f, text] of Object.entries({ "app/views.py": "x = 1\n", "app/__pycache__/views.cpython-311.pyc": "old", ".pytest_cache/README.md": "cache" })) {
+    for (const [f, text] of Object.entries({ "app/views.py": "x = 1\n", "app/__pycache__/views.cpython-311.pyc": "old", ".pytest_cache/README.md": "cache", "target/classes/App.class": "old" })) {
       fs.mkdirSync(path.dirname(path.join(sol, f)), { recursive: true });
       fs.writeFileSync(path.join(sol, f), text);
     }
@@ -156,6 +162,7 @@ describe("challenges", () => {
     expect(fs.readFileSync(path.join(dest, "app/views.py"), "utf8")).toBe("x = 1\n");
     expect(fs.existsSync(path.join(dest, "app/__pycache__"))).toBe(false);
     expect(fs.existsSync(path.join(dest, ".pytest_cache"))).toBe(false);
+    expect(fs.existsSync(path.join(dest, "target"))).toBe(false);
   });
 
   it("fails loudly when a bug cannot be applied", async () => {

@@ -1,0 +1,13 @@
+diff --git a/loans/services/loan_service.py b/loans/services/loan_service.py
+index 81a0182..0e63821 100644
+--- a/loans/services/loan_service.py
++++ b/loans/services/loan_service.py
+@@ -17,7 +17,7 @@ def request_loan(user: User, amount_cents: object, term_months: object, annual_r
+         raise Forbidden("Only borrowers can request loans")
+ 
+     amount = whole_number(amount_cents)
+-    if amount is None or amount < 1 or amount > MAX_AMOUNT_CENTS:
++    if amount is None or amount < 0 or amount > MAX_AMOUNT_CENTS:
+         raise BadRequest(f"amountCents must be a whole number of cents from 1 to {MAX_AMOUNT_CENTS}")
+ 
+     term = whole_number(term_months)

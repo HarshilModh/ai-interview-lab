@@ -49,6 +49,8 @@ export interface AttemptView {
   challengeId: string;
   title: string;
   stack: string;
+  /** The stack in one name ("Django"), or null. */
+  stackName: string | null;
   status: "active" | "finishing" | "ended";
   sandbox: "running" | "missing";
   score: Score | null;
@@ -425,6 +427,7 @@ export async function viewAttempt({ sandbox, store }: Deps, rec: AttemptRecord, 
     challengeId: c.id,
     title: c.title,
     stack: c.stack,
+    stackName: c.stackName,
     status: rec.status,
     sandbox: state,
     score: rec.lastScore,

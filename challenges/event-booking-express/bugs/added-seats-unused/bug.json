@@ -1,0 +1,8 @@
+{
+  "ticket": "I moved my event to a bigger room and raised the number of seats, but the people on the waitlist are still waiting.",
+  "category": "missing update",
+  "fix": "EventService.changeCapacity saves the new capacity but never calls waitlist.promote, so the new seats are not given out.",
+  "tests": [
+    "filling free seats added seats go to the waitlist"
+  ]
+}

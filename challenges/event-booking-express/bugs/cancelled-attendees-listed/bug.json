@@ -1,0 +1,8 @@
+{
+  "ticket": "As an organizer I see people in my attendee list who cancelled their booking.",
+  "category": "missing filter",
+  "fix": "BookingRepository.findByEvent returns every booking of the event; it must filter on the active statuses.",
+  "tests": [
+    "attendees organizer sees active bookings in order"
+  ]
+}

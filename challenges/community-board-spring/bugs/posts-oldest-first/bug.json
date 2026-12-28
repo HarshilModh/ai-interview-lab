@@ -1,0 +1,8 @@
+{
+  "ticket": "The board shows the oldest posts at the top, so new posts are buried at the bottom.",
+  "category": "wrong ordering",
+  "fix": "BOARD_ORDER in PostService sorts by id ascending; the board is newest first (descending).",
+  "tests": [
+    "dev.practice.board.PostsTest theBoardShowsTheNewestPostsFirst"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "ticket": "Asking for 5 issues per page still returns a full page of 20.",
+  "category": "ignored parameter",
+  "fix": "parse_page_request reads query.get(\"page_size\"), but clients send pageSize, so the page size always falls back to the default.",
+  "tests": [
+    "tests.test_issues test_pagesize_limits_how_many_issues_a_page_returns"
+  ]
+}

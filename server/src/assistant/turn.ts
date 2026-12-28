@@ -1,8 +1,10 @@
 import { experimental_createSteering, isStepCount, streamText, ToolChoiceViolationError, type Experimental_SteeringOutcome as SteeringOutcome } from "ai";
 import { baselineDir, requireActive, workspaceDir, type Deps } from "../attempts.js";
+import { loadChallenge } from "../challenges.js";
 import { ASSISTANT_LIMITS as L, type Tier } from "../config.js";
 import { HttpError } from "../errors.js";
 import { OUTPUT_FILE, runDirOf } from "../runner.js";
+import { RUNTIMES } from "../runtimes.js";
 import type { AssistantContext, AttemptRecord } from "../store/Store.js";
 import { budgetUsedUp, claimTurn, messagesLeft, modelFor, parseTier, providerOf, recordedProvider, releaseTurn, tokensUsed, usageOf } from "./attemptSettings.js";
 import { extractCodeBlocks } from "./codeBlocks.js";
@@ -331,6 +333,7 @@ export async function runTurn(
           rate: s.fallible.rate,
           cap: s.fallible.maxPlanted,
           planted: events.filter((e) => e.type === "planted-flaw").length,
+          kinds: RUNTIMES[loadChallenge(rec.challengeId)?.runtime ?? "node"].flawKinds,
         })
       : null;
     const sys = systemPrompt(s.context, s.style ?? "guide", flaw, !!rec.stages);

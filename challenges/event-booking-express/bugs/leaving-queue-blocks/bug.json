@@ -1,0 +1,11 @@
+{
+  "ticket": "The big group ahead of me left the waitlist and there is a free seat for me, but I am still waiting.",
+  "category": "wrong state check",
+  "fix": "BookingService.cancel only fills seats when a confirmed booking is cancelled. A waiting booking that leaves can unblock the ones behind it, so promote must always run.",
+  "tests": [
+    "filling free seats a large booking leaving the queue lets the next in"
+  ],
+  "conflictsWith": [
+    "newcomer-skips-queue"
+  ]
+}

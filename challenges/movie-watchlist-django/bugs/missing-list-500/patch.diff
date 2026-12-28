@@ -1,0 +1,13 @@
+diff --git a/watchlists/services/list_service.py b/watchlists/services/list_service.py
+index 6f4bd5f..a12e2b6 100644
+--- a/watchlists/services/list_service.py
++++ b/watchlists/services/list_service.py
+@@ -23,7 +23,7 @@ def items_of(watchlist: Watchlist) -> QuerySet[ListItem]:
+ 
+ 
+ def add_item(list_id: int, movie_id: int) -> ListItem:
+-    watchlist = get_list(list_id)
++    watchlist = lists.get(list_id)
+     movie = movies.get(movie_id)
+     if movie is None:
+         raise NotFound("Movie not found")

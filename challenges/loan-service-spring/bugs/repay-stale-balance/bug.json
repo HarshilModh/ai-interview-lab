@@ -1,0 +1,8 @@
+{
+  "ticket": "After making a payment, the confirmation still shows the balance from before the payment.",
+  "category": "stale response",
+  "fix": "PaymentService.pay builds the response (LoanView.of) before the payment changes the loan; it must build it afterwards.",
+  "tests": [
+    "dev.practice.loans.PaymentsTest aPaymentReturnsTheLoanWithItsNewBalance"
+  ]
+}

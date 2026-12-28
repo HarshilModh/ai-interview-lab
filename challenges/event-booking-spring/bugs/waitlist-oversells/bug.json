@@ -1,0 +1,8 @@
+{
+  "ticket": "After one couple cancelled, two couples from the waitlist were confirmed for the same two seats.",
+  "category": "missing update",
+  "fix": "Waitlist.promote never lowers `free` after confirming a booking, so every waiting booking is compared with the same number of seats.",
+  "tests": [
+    "dev.practice.booking.WaitlistTest$FillingFreeSeats theLongestWaitingGoesFirst"
+  ]
+}

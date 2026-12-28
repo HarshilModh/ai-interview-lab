@@ -1,8 +1,8 @@
 # Rehearse
 
-Rehearse is a local practice environment for AI-assisted coding interviews. You get a realistic multi-file repository with seeded bugs, a browser editor, and a sandboxed test runner that scores how many bugs you have fixed.
+Rehearse is a local practice environment for AI-assisted coding interviews. You get a realistic multi-file repository with seeded bugs to fix or a feature to build in stages, a browser editor, and a sandboxed test runner that scores how many bugs you have fixed or stages you have passed.
 
-This is an early version: five bug-fix challenges, each drawing six bugs from its pool: four Express + TypeScript services (a movie watchlist, an issue tracker, a loan service and a community board) and a Django service (event booking), a terminal, a recorded session log and an optional read-only AI assistant that you power with your own Gemini or Claude API key. See `PLAN.md` for where it is going.
+This is an early version: five bug-fix challenges, each drawing six bugs from its pool: a movie watchlist, an issue tracker, a loan service, a community board and event booking. You play each one in the tech stack you choose: Express (TypeScript), Django or Spring Boot. It is the same service with the same tickets, API and tests in all three; one staged challenge in Python (a maze solver, five stages); a terminal, a recorded session log and an optional read-only AI assistant that you power with your own Gemini or Claude API key. See `PLAN.md` for where it is going.
 
 ## Prerequisites
 
@@ -20,7 +20,7 @@ npm install
 npm run setup
 ```
 
-`npm run setup` runs once. It builds the `interview-sandbox` image (about 630 MB, from `node:22-bookworm-slim`, with Node and Python) and installs each challenge's packages into a Docker volume (`lab-deps-<challenge>`): npm packages for a Node challenge, a Python virtual environment for a Python one. This is the only step that uses the network; attempts run with networking disabled. Run it again after a challenge's dependencies change or after updating this project; the app tells you when the sandbox image is out of date. It does nothing when everything is current.
+`npm run setup` runs once. It builds the `interview-sandbox` image (about 950 MB, from `node:22-bookworm-slim`, with Node, Python and Java) and installs the packages of each version of a challenge into a Docker volume (`lab-deps-<challenge>`): npm packages for Express, a Python virtual environment for Django, and a Maven repository (about 110 MB) for Spring Boot. Versions with the same packages copy them from each other, so each set is downloaded once. This is the only step that uses the network; attempts run with networking disabled. Run it again after a challenge's dependencies change or after updating this project; the app tells you when the sandbox image is out of date. It does nothing when everything is current.
 
 ## Run
 
@@ -100,7 +100,7 @@ npm test
 npm run verify-challenges
 ```
 
-`npm test` runs the server's and the web app's tests; tests that need Docker are skipped with a notice when the engine is not running. The assistant is tested with a scripted fake model, so no key is needed. `npm run verify-challenges` proves that each challenge's solution passes its tests, that each bug in its pool breaks exactly the tests it declares without breaking the type check, and that bugs drawn together never interfere (it takes several minutes; `-- --challenge <id>` checks one challenge). `docs/authoring-bugs.md` explains how to add a bug.
+`npm test` runs the server's and the web app's tests; tests that need Docker are skipped with a notice when the engine is not running. The assistant is tested with a scripted fake model, so no key is needed. `npm run verify-challenges` proves that each challenge's solution passes its tests, that each bug in its pool breaks exactly the tests it declares without breaking the type check, and that bugs drawn together never interfere; for a staged challenge, that each stage's reference code passes every stage up to it and fails the next (it takes the better part of an hour for every version; `-- --problem <id>` checks one problem in all its stacks, `-- --challenge <id>` one version). `npm run compare-versions -- <problem>` sends the same requests to a problem's versions and compares the answers. `docs/authoring-bugs.md` explains how to add a bug, and `docs/authoring-stages.md` how to write a staged challenge.
 
 With `npm run dev` running and a key set, `node scripts/assistant-live-check.mjs` checks the assistant against the real model: answers cite real files, it hints instead of fixing, it cannot read outside the workspace, current-file mode makes no tool calls, a used-up budget refuses prompts, and steering works. It spends about 15 prompts on your key.
 
@@ -111,7 +111,7 @@ With `npm run dev` running and a key set, `node scripts/assistant-live-check.mjs
 | `web/` | Browser interface (Vite, React, Monaco) |
 | `server/` | API server (Express) |
 | `sandbox/` | Image that runs challenge code |
-| `challenges/<id>/` | A challenge: `solution/`, `bugs/`, task text |
+| `challenges/<id>/` | A challenge in one tech stack: `solution/`, `bugs/` or `stages/`, task text. `movie-watchlist-django` is the Django version of `movie-watchlist` |
 | `attempts/<id>/` | One practice attempt (not committed): `workspace/` is what you edit, `baseline/` is the untouched starting copy, `meta/` holds the session log, snapshots and run results |
 | `docs/findings/` | Results of the assumption checks behind the design |
 | `openspec/` | Specs and change history |

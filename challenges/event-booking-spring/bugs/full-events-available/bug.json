@@ -1,0 +1,8 @@
+{
+  "ticket": "I asked for events that still have seats, and the list includes events that are sold out.",
+  "category": "off-by-one",
+  "fix": "The AVAILABLE condition in EventRepository keeps events with seats left >= 0, so a full event passes; it must be > 0.",
+  "tests": [
+    "dev.practice.booking.EventsTest$Listing availableLeavesOutFullEvents"
+  ]
+}

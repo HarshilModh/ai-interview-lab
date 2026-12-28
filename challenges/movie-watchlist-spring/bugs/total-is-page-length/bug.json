@@ -1,0 +1,11 @@
+{
+  "ticket": "The catalogue's total number of movies only ever matches how many movies are on the current page.",
+  "category": "wrong response value",
+  "fix": "MovieService.browse reports items.size() as the total; it must report the number of matching movies across all pages (count, or countByGenre with a genre).",
+  "tests": [
+    "dev.practice.watchlist.MoviesTest reportsTheTotalNumberOfMovies"
+  ],
+  "conflictsWith": [
+    "genre-total-ignored"
+  ]
+}

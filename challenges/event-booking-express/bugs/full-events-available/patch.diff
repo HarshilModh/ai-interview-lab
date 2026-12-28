@@ -1,0 +1,13 @@
+diff --git a/src/repositories/eventRepository.ts b/src/repositories/eventRepository.ts
+index e6a5e08..51fbabf 100644
+--- a/src/repositories/eventRepository.ts
++++ b/src/repositories/eventRepository.ts
+@@ -51,7 +51,7 @@ export class EventRepository {
+     const conditions = ["e.status = 'scheduled'"];
+     conditions.push('e.starts_at > @now');
+     if (availableOnly) {
+-      conditions.push('seats_left > 0');
++      conditions.push('seats_left >= 0');
+     }
+     const sql = `${EVENTS} WHERE ${conditions.join(' AND ')} ORDER BY e.starts_at, e.id`;
+     return selectPage(this.db, sql, { now }, page, toModel);

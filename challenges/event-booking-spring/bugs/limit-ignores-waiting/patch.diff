@@ -1,0 +1,13 @@
+diff --git a/src/main/java/dev/practice/booking/repository/BookingRepository.java b/src/main/java/dev/practice/booking/repository/BookingRepository.java
+index e607f0d..bd119a9 100644
+--- a/src/main/java/dev/practice/booking/repository/BookingRepository.java
++++ b/src/main/java/dev/practice/booking/repository/BookingRepository.java
+@@ -18,7 +18,7 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
+ 
+     /** Seats this user has at the event, confirmed or waiting. */
+     @Query("select coalesce(sum(b.seats), 0) from Booking b"
+-        + " where b.event = :event and b.user = :user and b.status in " + ACTIVE)
++        + " where b.event = :event and b.user = :user and b.status = CONFIRMED")
+     long seatsHeldBy(User user, Event event);
+ 
+     /** Bookings waiting for seats, the longest waiting first. */

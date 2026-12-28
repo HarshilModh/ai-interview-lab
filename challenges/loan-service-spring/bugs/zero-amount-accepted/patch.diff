@@ -1,0 +1,13 @@
+diff --git a/src/main/java/dev/practice/loans/service/LoanService.java b/src/main/java/dev/practice/loans/service/LoanService.java
+index 424eaae..4a6af57 100644
+--- a/src/main/java/dev/practice/loans/service/LoanService.java
++++ b/src/main/java/dev/practice/loans/service/LoanService.java
+@@ -36,7 +36,7 @@ public class LoanService {
+             throw new ForbiddenException("Only borrowers can request loans");
+         }
+ 
+-        long amountCents = WholeNumbers.require(input.path("amountCents"), 1, MAX_AMOUNT_CENTS,
++        long amountCents = WholeNumbers.require(input.path("amountCents"), 0, MAX_AMOUNT_CENTS,
+             "amountCents must be a whole number of cents from 1 to " + MAX_AMOUNT_CENTS);
+         int termMonths = (int) WholeNumbers.require(input.path("termMonths"), 1, MAX_TERM_MONTHS,
+             "termMonths must be a whole number of months from 1 to " + MAX_TERM_MONTHS);

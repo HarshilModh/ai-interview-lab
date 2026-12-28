@@ -1,0 +1,8 @@
+{
+  "ticket": "The app says I am number 0 on the waitlist, and my friend right behind me is number 1.",
+  "category": "off-by-one",
+  "fix": "Waitlist.position returns the zero-based index in the queue; positions start at 1.",
+  "tests": [
+    "joining position counts from one"
+  ]
+}

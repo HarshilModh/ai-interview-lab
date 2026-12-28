@@ -1,0 +1,8 @@
+{
+  "ticket": "Any value is accepted for whether a movie was watched, so a request saying \"yes\" succeeds instead of being rejected.",
+  "category": "missing validation",
+  "fix": "The PATCH view converts the body's watched value with bool(), which hides bad input; it must pass the raw value so list_service.mark_watched can reject anything but true or false.",
+  "tests": [
+    "tests.test_items test_watched_must_be_a_boolean"
+  ]
+}

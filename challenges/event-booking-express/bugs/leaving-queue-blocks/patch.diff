@@ -1,0 +1,13 @@
+diff --git a/src/services/bookingService.ts b/src/services/bookingService.ts
+index fa99f83..4278bea 100644
+--- a/src/services/bookingService.ts
++++ b/src/services/bookingService.ts
+@@ -69,7 +69,7 @@ export class BookingService {
+     }
+ 
+     this.bookings.setStatus(booking.id, 'cancelled');
+-    this.waitlist.promote(event);
++    if (booking.status === 'confirmed') this.waitlist.promote(event);
+     return { ...booking, status: 'cancelled' };
+   }
+ }

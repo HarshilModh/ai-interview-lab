@@ -8,11 +8,11 @@ import { fileURLToPath } from "node:url";
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const IMAGE = process.env.SANDBOX_IMAGE ?? "interview-sandbox";
 /** Must match imageVersion in server/src/config.ts and the label in sandbox/Dockerfile. */
-export const IMAGE_VERSION = 3;
+export const IMAGE_VERSION = 4;
 export const CHALLENGES_DIR = path.join(ROOT, "challenges");
 
 /** Folders never copied out of a solution. Must match HIDDEN in server/src/protected.ts. */
-export const HIDDEN = new Set(["node_modules", ".git", ".lab", "__pycache__", ".pytest_cache"]);
+export const HIDDEN = new Set(["node_modules", ".git", ".lab", "__pycache__", ".pytest_cache", "target"]);
 
 /** fs.cpSync filter that leaves hidden folders out. */
 export const notHidden = (src) => !HIDDEN.has(path.basename(src));
@@ -52,6 +52,27 @@ export const RUNTIMES = {
       "python3 -m venv /opt/venv" +
       " && /opt/venv/bin/pip install --no-cache-dir --disable-pip-version-check --no-input --require-hashes -r /deps/requirements.txt" +
       " && chmod -R a+rX /opt/venv",
+  },
+  java: {
+    depsFiles: ["pom.xml"],
+    hashTag: "java-m2-1",
+    depsTarget: "/opt/m2",
+    installTarget: "/opt/m2",
+    // Maven picks some packages only while it runs a goal, so a small application is built,
+    // tested and packaged with the challenge's pom.xml. Then the test classpath is written
+    // down, for scored runs, which do not use Maven. MAVEN_ARGS would turn the network off.
+    install: [
+      "set -e; unset MAVEN_ARGS",
+      "mkdir -p /tmp/app/src/main/java/app /tmp/app/src/test/java/app && cp /deps/pom.xml /tmp/app/ && cd /tmp/app",
+      `echo 'package app; @org.springframework.boot.autoconfigure.SpringBootApplication public class App { public static void main(String[] a) { org.springframework.boot.SpringApplication.run(App.class, a); } }' > src/main/java/app/App.java`,
+      `echo 'package app; class AppTest { @org.junit.jupiter.api.Test void runs() {} }' > src/test/java/app/AppTest.java`,
+      `mvn="mvn -B -q -ntp --strict-checksums -Dmaven.repo.local=/opt/m2/repository"`,
+      "$mvn package",
+      "$mvn dependency:tree dependency:build-classpath -Dmdep.outputFile=/opt/m2/classpath -Dmdep.includeScope=test > /dev/null",
+      "$mvn spring-boot:help > /dev/null",
+      "test -s /opt/m2/classpath",
+      "chmod -R a+rX /opt/m2",
+    ].join("\n"),
   },
 };
 

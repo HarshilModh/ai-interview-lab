@@ -1,0 +1,8 @@
+{
+  "ticket": "My bookings start with the ones I made years ago; I have to go to the last page to find the one I just made.",
+  "category": "wrong ordering",
+  "fix": "BookingRepository.findByUser orders by created_at ascending; it must be descending, the newest first.",
+  "tests": [
+    "my bookings newest first with cancelled ones"
+  ]
+}

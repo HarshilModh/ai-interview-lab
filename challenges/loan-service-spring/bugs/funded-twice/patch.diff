@@ -1,0 +1,13 @@
+diff --git a/src/main/java/dev/practice/loans/service/LoanService.java b/src/main/java/dev/practice/loans/service/LoanService.java
+index 424eaae..d2417ee 100644
+--- a/src/main/java/dev/practice/loans/service/LoanService.java
++++ b/src/main/java/dev/practice/loans/service/LoanService.java
+@@ -75,7 +75,7 @@ public class LoanService {
+             throw new ForbiddenException("Only lenders can fund loans");
+         }
+         Loan loan = requireLoan(loanId);
+-        if (loan.getStatus() != LoanStatus.REQUESTED) {
++        if (loan.getStatus() == LoanStatus.REPAID) {
+             throw new ConflictException("A " + loan.getStatus().text() + " loan cannot be funded");
+         }
+         loan.markFunded(clock.instant());

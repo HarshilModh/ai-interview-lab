@@ -1,0 +1,12 @@
+diff --git a/src/services/waitlist.ts b/src/services/waitlist.ts
+index 062ea7c..8edede0 100644
+--- a/src/services/waitlist.ts
++++ b/src/services/waitlist.ts
+@@ -32,6 +32,6 @@ export class Waitlist {
+   position(booking: Booking): number | null {
+     if (booking.status !== 'waitlisted') return null;
+     const queue = this.bookings.findWaitlist(booking.eventId);
+-    return queue.findIndex((waiting) => waiting.id === booking.id) + 1;
++    return queue.findIndex((waiting) => waiting.id === booking.id);
+   }
+ }

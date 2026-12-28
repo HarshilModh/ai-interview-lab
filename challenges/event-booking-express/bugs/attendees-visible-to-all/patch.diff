@@ -1,0 +1,13 @@
+diff --git a/src/services/eventService.ts b/src/services/eventService.ts
+index 1434ab5..92c2ce9 100644
+--- a/src/services/eventService.ts
++++ b/src/services/eventService.ts
+@@ -31,7 +31,7 @@ export class EventService {
+   }
+ 
+   listBookings(user: User, eventId: number, query: PageQuery): Page<Booking> {
+-    const event = this.organizedBy(user, eventId);
++    const event = this.getEvent(eventId);
+     return this.bookings.findByEvent(event.id, parsePageRequest(query));
+   }
+ 

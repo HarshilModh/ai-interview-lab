@@ -1,0 +1,8 @@
+{
+  "ticket": "A watchlist shows its movies in a jumbled order instead of the order they were added.",
+  "category": "wrong sort order",
+  "fix": "items.for_list sorts by movie_id; it must sort by the item's own id, which follows the order items were added.",
+  "tests": [
+    "tests.test_lists test_fetching_a_list_returns_its_items_in_the_order_they_were_added"
+  ]
+}

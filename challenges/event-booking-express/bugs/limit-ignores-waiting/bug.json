@@ -1,0 +1,8 @@
+{
+  "ticket": "One person got around the limit of 6 seats at a sold-out event by joining the waitlist several times.",
+  "category": "wrong rows: status left out",
+  "fix": "BookingRepository.seatsHeldBy counts confirmed seats only; seats on the waitlist count towards the limit too.",
+  "tests": [
+    "seats per person waiting seats count"
+  ]
+}

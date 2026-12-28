@@ -1,0 +1,8 @@
+{
+  "ticket": "A watchlist shows its movies in a jumbled order instead of the order they were added.",
+  "category": "wrong sort order",
+  "fix": "ListItemRepository.findByList sorts by movieId; it must sort by the item's own id, which follows the order items were added.",
+  "tests": [
+    "dev.practice.watchlist.ListsTest fetchingAListReturnsItsItemsInTheOrderTheyWereAdded"
+  ]
+}

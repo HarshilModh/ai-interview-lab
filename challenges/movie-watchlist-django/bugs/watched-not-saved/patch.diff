@@ -1,0 +1,12 @@
+diff --git a/watchlists/services/list_service.py b/watchlists/services/list_service.py
+index 6f4bd5f..067b9ec 100644
+--- a/watchlists/services/list_service.py
++++ b/watchlists/services/list_service.py
+@@ -37,7 +37,6 @@ def mark_watched(list_id: int, movie_id: int, watched: object) -> ListItem:
+         raise BadRequest("watched must be true or false")
+     item = _get_item(list_id, movie_id)
+     item.watched = watched
+-    item.save(update_fields=["watched"])
+     return item
+ 
+ 

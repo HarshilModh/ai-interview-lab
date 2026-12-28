@@ -1,0 +1,8 @@
+{
+  "ticket": "After removing a movie from a watchlist, the movie still shows on the list.",
+  "category": "change never saved",
+  "fix": "items.remove looks for the list's id in the movie column and the other way round; the filter must be watchlist_id=list_id, movie_id=movie_id.",
+  "tests": [
+    "tests.test_items test_a_removed_movie_no_longer_appears_on_the_list"
+  ]
+}

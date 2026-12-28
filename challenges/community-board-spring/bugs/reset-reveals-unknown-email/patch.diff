@@ -1,0 +1,17 @@
+diff --git a/src/main/java/dev/practice/board/service/PasswordResetService.java b/src/main/java/dev/practice/board/service/PasswordResetService.java
+index f63dbd7..2b69958 100644
+--- a/src/main/java/dev/practice/board/service/PasswordResetService.java
++++ b/src/main/java/dev/practice/board/service/PasswordResetService.java
+@@ -40,10 +40,8 @@ public class PasswordResetService {
+         if (!email.isString() || email.stringValue().isBlank()) {
+             throw new BadRequestException("email is required");
+         }
+-        User user = users.findByEmailIgnoreCase(email.stringValue().strip()).orElse(null);
+-        if (user == null) {
+-            return;
+-        }
++        User user = users.findByEmailIgnoreCase(email.stringValue().strip())
++            .orElseThrow(() -> new BadRequestException("No account uses that email"));
+ 
+         // Only the newest link works.
+         tokens.deleteUnused(user.getId());

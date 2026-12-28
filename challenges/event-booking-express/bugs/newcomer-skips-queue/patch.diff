@@ -1,0 +1,14 @@
+diff --git a/src/services/bookingService.ts b/src/services/bookingService.ts
+index fa99f83..b441a88 100644
+--- a/src/services/bookingService.ts
++++ b/src/services/bookingService.ts
+@@ -28,8 +28,7 @@ export class BookingService {
+     if (this.bookings.seatsHeldBy(user.id, event.id) + seats > MAX_SEATS_PER_PERSON) {
+       throw new ConflictError(`a person can have at most ${MAX_SEATS_PER_PERSON} seats at an event`);
+     }
+-    // New bookings go behind anyone already waiting, even when they would fit.
+-    const fits = seats <= this.waitlist.freeSeats(event) && this.waitlist.isEmpty(event);
++    const fits = seats <= this.waitlist.freeSeats(event);
+     return this.bookings.create(
+       event.id,
+       user.id,

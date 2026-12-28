@@ -1,0 +1,13 @@
+diff --git a/board/services/password_reset_service.py b/board/services/password_reset_service.py
+index 336d00e..000ec3f 100644
+--- a/board/services/password_reset_service.py
++++ b/board/services/password_reset_service.py
+@@ -41,7 +41,7 @@ def request_reset(email: object) -> None:
+ 
+ @transaction.atomic
+ def reset_password(token: str, password: object) -> None:
+-    if not isinstance(password, str) or len(password) < MIN_PASSWORD_LENGTH:
++    if not isinstance(password, str) or len(token) < MIN_PASSWORD_LENGTH:
+         raise BadRequest(f"The new password must be at least {MIN_PASSWORD_LENGTH} characters")
+     stored = reset_tokens.get_by_hash(hash_token(token))
+     if stored is None or stored.used_at is not None or _is_expired(stored):

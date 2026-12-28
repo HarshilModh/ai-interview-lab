@@ -1,0 +1,11 @@
+{
+  "ticket": "Once a movie is on one watchlist, adding it to any other watchlist is refused as a duplicate.",
+  "category": "missing filter",
+  "fix": "items.exists looks for the movie on every list; it must only look on the given list (watchlist_id=list_id).",
+  "tests": [
+    "tests.test_items test_the_same_movie_can_be_on_two_different_lists"
+  ],
+  "conflictsWith": [
+    "duplicate-item"
+  ]
+}

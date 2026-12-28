@@ -1,0 +1,8 @@
+{
+  "ticket": "Our group booking cost one cent more than the price rules say it should.",
+  "category": "rounding",
+  "fix": "Pricing.totalCents cuts the discount down to a whole cent; it must round half up, by adding 50 before dividing by 100.",
+  "tests": [
+    "dev.practice.booking.BookingsTest$Prices theDiscountIsRoundedHalfUpOnTheWholeBooking"
+  ]
+}

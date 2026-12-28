@@ -1,0 +1,13 @@
+diff --git a/board/services/moderation_service.py b/board/services/moderation_service.py
+index 2139103..e144dc6 100644
+--- a/board/services/moderation_service.py
++++ b/board/services/moderation_service.py
+@@ -12,8 +12,6 @@ REPORTS_TO_HIDE = 3
+ @transaction.atomic
+ def report(user: User, post_id: int, reason: object) -> Report:
+     post = _require_post(post_id)
+-    if post.author_id == user.id:
+-        raise BadRequest("You cannot report your own post")
+     if not isinstance(reason, str) or not reason.strip():
+         raise BadRequest("reason is required")
+     new_report = reports.add(post_id, user.id, reason.strip(), clock.now())

@@ -79,6 +79,19 @@ describe("challenge runtimes", () => {
     expect(lockHash(c)).not.toBe(plain);
   });
 
+  it("a Java challenge mounts a Maven repository and hashes its pom.xml", () => {
+    const c = fakeChallenge({ runtime: "java" }, { "pom.xml": "<project/>\n" })!;
+    expect(c).toMatchObject({ runtime: "java", depsTarget: "/opt/m2" });
+    expect(lockHash(c)).toMatch(/^[0-9a-f]{16}$/);
+    expect(lockHash(c)).toBe(lib.lockHash(c.dir, "java"));
+  });
+
+  it("the Spring Boot versions share one pom.xml, so setup downloads their packages once", () => {
+    const java = listChallenges().filter((c) => c.runtime === "java");
+    expect(java.length).toBeGreaterThan(0);
+    expect(new Set(java.map((c) => lockHash(c))).size).toBe(1);
+  });
+
   it("a challenge's own mount point wins over its runtime's", () => {
     const c = fakeChallenge({ runtime: "node", depsTarget: "/deps" }, {})!;
     expect(c.depsTarget).toBe("/deps");

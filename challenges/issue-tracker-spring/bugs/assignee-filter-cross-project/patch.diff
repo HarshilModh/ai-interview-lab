@@ -1,0 +1,42 @@
+diff --git a/src/main/java/dev/practice/tracker/repository/IssueRepository.java b/src/main/java/dev/practice/tracker/repository/IssueRepository.java
+index b694f0e..9d7080d 100644
+--- a/src/main/java/dev/practice/tracker/repository/IssueRepository.java
++++ b/src/main/java/dev/practice/tracker/repository/IssueRepository.java
+@@ -10,7 +10,8 @@ import org.springframework.data.jpa.repository.Query;
+ /** Status is null in the queries when issues in every status are wanted. */
+ public interface IssueRepository extends JpaRepository<Issue, Long> {
+     String BY_PROJECT = " from Issue i where i.projectId = :projectId and (:status is null or i.status = :status)";
+-    String BY_ASSIGNEE = BY_PROJECT + " and i.assigneeId = :assigneeId";
++    String BY_ASSIGNEE =
++        " from Issue i where i.assigneeId = :assigneeId and (:status is null or i.status = :status)";
+ 
+     @Query("select i" + BY_PROJECT + " order by i.id limit :limit offset :offset")
+     List<Issue> findByProject(long projectId, Status status, long limit, long offset);
+@@ -19,10 +20,10 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
+     long countByProject(long projectId, Status status);
+ 
+     @Query("select i" + BY_ASSIGNEE + " order by i.id limit :limit offset :offset")
+-    List<Issue> findByAssignee(long projectId, long assigneeId, Status status, long limit, long offset);
++    List<Issue> findByAssignee(long assigneeId, Status status, long limit, long offset);
+ 
+     @Query("select count(i)" + BY_ASSIGNEE)
+-    long countByAssignee(long projectId, long assigneeId, Status status);
++    long countByAssignee(long assigneeId, Status status);
+ 
+     // These update the row directly: changes made so far are written first, and the next read fetches the row again.
+ 
+diff --git a/src/main/java/dev/practice/tracker/service/IssueService.java b/src/main/java/dev/practice/tracker/service/IssueService.java
+index cf4c696..b6ce421 100644
+--- a/src/main/java/dev/practice/tracker/service/IssueService.java
++++ b/src/main/java/dev/practice/tracker/service/IssueService.java
+@@ -33,8 +33,8 @@ public class IssueService {
+         if (assignee != null) {
+             long assigneeId = Ids.parse(assignee, "assignee");
+             return new IssuePage(
+-                issues.findByAssignee(projectId, assigneeId, wanted, page.pageSize(), page.offset()),
+-                issues.countByAssignee(projectId, assigneeId, wanted),
++                issues.findByAssignee(assigneeId, wanted, page.pageSize(), page.offset()),
++                issues.countByAssignee(assigneeId, wanted),
+                 page.page(),
+                 page.pageSize());
+         }

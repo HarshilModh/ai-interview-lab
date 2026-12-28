@@ -1,0 +1,8 @@
+{
+  "ticket": "Recommendations suggest movies that are already on the watchlist.",
+  "category": "reversed condition",
+  "fix": "RecommendationService.recommend must keep movies that are NOT on the list: the filter is inverted.",
+  "tests": [
+    "dev.practice.watchlist.RecommendationsTest neverRecommendsAMovieThatIsAlreadyOnTheList"
+  ]
+}

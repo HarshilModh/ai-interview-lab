@@ -1,0 +1,8 @@
+{
+  "ticket": "Asking for page 0 of the catalogue returns movies instead of an error.",
+  "category": "off-by-one",
+  "fix": "PageRequest.positive rejects only values below 0, so 0 slips through; it must reject values below 1.",
+  "tests": [
+    "dev.practice.watchlist.MoviesTest pageMustBeAPositiveInteger"
+  ]
+}

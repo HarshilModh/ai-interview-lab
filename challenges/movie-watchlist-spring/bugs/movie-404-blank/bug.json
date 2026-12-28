@@ -1,0 +1,8 @@
+{
+  "ticket": "Opening a movie that does not exist gives an empty answer instead of saying it was not found.",
+  "category": "missing existence check",
+  "fix": "MovieService.getMovie returns null for an unknown id; it must throw NotFoundException so the API answers 404.",
+  "tests": [
+    "dev.practice.watchlist.MoviesTest aMovieThatDoesNotExistReturns404"
+  ]
+}

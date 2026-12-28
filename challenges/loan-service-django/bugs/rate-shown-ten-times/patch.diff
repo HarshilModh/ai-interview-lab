@@ -1,0 +1,13 @@
+diff --git a/loans/serializers/loans.py b/loans/serializers/loans.py
+index 7c98451..5322fe9 100644
+--- a/loans/serializers/loans.py
++++ b/loans/serializers/loans.py
+@@ -24,7 +24,7 @@ class LoanSerializer(serializers.ModelSerializer):
+ 
+     def get_annualRatePercent(self, loan: Loan) -> float:
+         """The yearly rate as a percentage, e.g. 7.5 for 750 basis points."""
+-        return loan.annual_rate_bps / 100
++        return loan.annual_rate_bps / 10
+ 
+ 
+ class InstallmentSerializer(serializers.Serializer):

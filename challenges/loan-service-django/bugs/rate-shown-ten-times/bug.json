@@ -1,0 +1,8 @@
+{
+  "ticket": "A loan taken at 7.5% a year shows its rate as 75%.",
+  "category": "wrong unit conversion",
+  "fix": "LoanSerializer.get_annualRatePercent divides basis points by 10; there are 100 basis points in a percent.",
+  "tests": [
+    "tests.test_loans test_a_loan_shows_its_yearly_rate_as_a_percentage"
+  ]
+}

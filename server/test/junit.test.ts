@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseJunitXml } from "../src/reportParsers.js";
+import { parseJavaXml, parseJunitXml } from "../src/reportParsers.js";
 import { computeScore } from "../src/score.js";
 
 // Both files were written by pytest 9.2 in the sandbox, with `-o junit_family=xunit1`.
@@ -69,6 +69,48 @@ describe("parseJunitXml on files that could not run", () => {
     const r = parseJunitXml(suite(`<testcase classname="a" name="b"/><testcase classname="pytest" name="internal"><error message="internal error">boom</error></testcase>`))!;
     expect(r.fileErrors).toEqual([{ file: "internal", message: "boom" }]);
     expect(r.tests).toHaveLength(1);
+  });
+});
+
+// Written by JUnit 6's console runner in the sandbox, without its list of system properties.
+describe("parseJavaXml on a real JUnit report", () => {
+  const report = parseJavaXml(fixture("java-results.xml"))!;
+  const find = (name: string) => report.tests.find((t) => t.name === `dev.practice.shop.${name}`)!;
+
+  it("names a test by its class and method, and works out its file", () => {
+    expect(find("MoreTest hasADisplayName")).toEqual({
+      name: "dev.practice.shop.MoreTest hasADisplayName", status: "passed", file: "src/test/java/dev/practice/shop/MoreTest.java",
+    });
+    expect(report.tests.map((t) => t.name)).toEqual(report.tests.map((t) => t.name).sort());
+    expect(report.fileErrors).toEqual([]);
+  });
+
+  it("a nested class belongs to the file of the class around it", () => {
+    expect(find("PricesTest$NoItems costNothing")).toMatchObject({ status: "failed", file: "src/test/java/dev/practice/shop/PricesTest.java" });
+  });
+
+  it("a failed assertion is a failed test with its message as it was written", () => {
+    const t = find("MoreTest addsUp");
+    expect(t.status).toBe("failed");
+    // "&lt;" is what the test compared, not an escaped "<"; "]]>" is split over two CDATA sections.
+    expect(t.message).toContain('expected: <a <b> & "c" &lt; ]]> end> but was: <other>');
+    expect(t.message).toContain("MoreTest.java:18");
+  });
+
+  it("a failure before or after the test, or in the class's setup, fails the test", () => {
+    expect(find("MoreTest$WhenSetupFails isAFailedTest")).toMatchObject({ status: "failed", message: expect.stringContaining("cannot open") });
+    expect(find("MoreTest$WhenCleaningFails failsTwice").message).toMatch(/expected: <1> but was: <2>[\s\S]*cleanup failed/);
+    expect(find("BrokenSetupTest neverRuns")).toMatchObject({ status: "failed", message: expect.stringContaining("no database <here> & now") });
+  });
+
+  it("a skipped test is listed as skipped only", () => {
+    expect(report.skipped).toEqual(["dev.practice.shop.PricesTest largeOrdersAreCheaper"]);
+    expect(find("PricesTest largeOrdersAreCheaper")).toBeUndefined();
+  });
+
+  it("a report that was cut short is not usable", () => {
+    expect(parseJavaXml(fixture("java-results.xml").slice(0, 2000))).toBeNull();
+    expect(parseJavaXml("")).toBeNull();
   });
 });
 

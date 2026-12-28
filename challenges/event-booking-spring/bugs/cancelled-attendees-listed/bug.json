@@ -1,0 +1,8 @@
+{
+  "ticket": "As an organizer I see people in my attendee list who cancelled their booking.",
+  "category": "missing filter",
+  "fix": "The BY_EVENT condition in BookingRepository finds every booking of the event; it must keep only the active statuses.",
+  "tests": [
+    "dev.practice.booking.EventsTest$Attendees organizerSeesActiveBookingsInOrder"
+  ]
+}

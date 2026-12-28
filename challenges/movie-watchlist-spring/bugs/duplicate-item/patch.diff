@@ -1,0 +1,23 @@
+diff --git a/src/main/java/dev/practice/watchlist/service/ListService.java b/src/main/java/dev/practice/watchlist/service/ListService.java
+index 8c890e9..862cb2e 100644
+--- a/src/main/java/dev/practice/watchlist/service/ListService.java
++++ b/src/main/java/dev/practice/watchlist/service/ListService.java
+@@ -1,7 +1,6 @@
+ package dev.practice.watchlist.service;
+ 
+ import dev.practice.watchlist.error.BadRequestException;
+-import dev.practice.watchlist.error.ConflictException;
+ import dev.practice.watchlist.error.NotFoundException;
+ import dev.practice.watchlist.model.ListItem;
+ import dev.practice.watchlist.model.Watchlist;
+@@ -50,10 +49,6 @@ public class ListService {
+             throw new NotFoundException("Movie not found");
+         }
+ 
+-        if (items.isOnList(listId, movieId)) {
+-            throw new ConflictException("Movie is already on this list");
+-        }
+-
+         return items.save(new ListItem(listId, movieId, Instant.now()));
+     }
+ 

@@ -69,7 +69,11 @@ describe("loading a staged challenge", () => {
   it("a challenge that declares no mode loads as a bug-fix challenge with no stages", () => {
     const all = listChallenges().filter((c) => c.id !== "maze-solver");
     expect(all.map((c) => c.id)).toEqual([
-      "community-board", "event-booking", "issue-tracker", "loan-service", "movie-watchlist",
+      "community-board", "community-board-django", "community-board-spring",
+      "event-booking", "event-booking-express", "event-booking-spring",
+      "issue-tracker", "issue-tracker-django", "issue-tracker-spring",
+      "loan-service", "loan-service-django", "loan-service-spring",
+      "movie-watchlist", "movie-watchlist-django", "movie-watchlist-spring",
     ]);
     for (const c of all) expect([c.mode, c.stages, c.bugCount], c.id).toEqual(["bugfix", [], 6]);
   });
@@ -86,8 +90,8 @@ describe("loading a staged challenge", () => {
     try {
       expect(listChallenges().map(toPublic)).toEqual([
         {
-          id: "word-tools", title: fixture.title, summary: fixture.summary,
-          stack: fixture.stack, mode: "staged", stageCount: 3,
+          id: "word-tools", problem: "word-tools", title: fixture.title, summary: fixture.summary,
+          stack: fixture.stack, stackName: null, mode: "staged", stageCount: 3,
         },
       ]);
     } finally {

@@ -1,0 +1,8 @@
+{
+  "ticket": "I asked for events that still have seats, and the list includes events that are sold out.",
+  "category": "off-by-one",
+  "fix": "EventRepository.findUpcoming keeps events with seats_left >= 0, so a full event passes; it must be seats_left > 0.",
+  "tests": [
+    "listing available leaves out full events"
+  ]
+}

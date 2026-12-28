@@ -28,6 +28,10 @@ export interface Challenge {
   /** One line on what the service does, shown in the picker. */
   summary: string;
   stack: string;
+  /** The problem this challenge is a version of; its own id when it names none. The versions of a problem differ only in their tech stack. */
+  problem: string;
+  /** The stack in one name, as the candidate chooses it ("Express"). Null when the challenge declares none. */
+  stackName: string | null;
   /** Language the challenge is written in; decides how its dependencies are installed. */
   runtime: Runtime;
   /** bugfix: each attempt draws bugs from the pool. staged: a feature built in the listed stages. */
@@ -54,7 +58,7 @@ export interface Challenge {
 }
 
 /** The only challenge fields the browser may see: counts, never a bug's or a stage's name. */
-export type PublicChallenge = { id: string; title: string; summary: string; stack: string; } & (
+export type PublicChallenge = { id: string; title: string; summary: string; stack: string; problem: string; stackName: string | null } & (
   | {
       mode: "bugfix";
       /** Bugs per attempt. */
@@ -93,10 +97,19 @@ export function loadChallenge(id: string): Challenge | null {
   const runtime = parseRuntime(raw.runtime, id);
   const depsTarget = typeof raw.depsTarget === "string" && raw.depsTarget ? raw.depsTarget : RUNTIMES[runtime].depsTarget;
   return {
-    ...raw, summary, runtime, mode, depsTarget, bugs, bugCount, stages, timeLimitMin,
+    ...raw, summary, runtime, mode, problem: parseProblem(raw.problem, id), stackName: parseStackName(raw.stackName), depsTarget, bugs, bugCount, stages, timeLimitMin,
     protected: Array.isArray(raw.protected) ? raw.protected : [], id, dir,
   };
 }
+
+/** The problem a challenge is a version of: itself when it declares none. */
+export function parseProblem(value: unknown, challengeId: string): string {
+  if (value === undefined) return challengeId;
+  if (typeof value === "string" && ID_RE.test(value)) return value;
+  throw new Error(`challenge ${challengeId}: "problem" is ${JSON.stringify(value)}; expected lower-case letters, digits and dashes`);
+}
+
+const parseStackName = (value: unknown): string | null => (typeof value === "string" && value.trim() ? value.trim() : null);
 
 /** A challenge's mode: `bugfix` when it declares none. */
 function parseMode(value: unknown, challengeId: string): ChallengeMode {
@@ -106,7 +119,7 @@ function parseMode(value: unknown, challengeId: string): ChallengeMode {
 }
 
 export function toPublic(c: Challenge): PublicChallenge {
-  const about = { id: c.id, title: c.title, summary: c.summary, stack: c.stack };
+  const about = { id: c.id, title: c.title, summary: c.summary, stack: c.stack, problem: c.problem, stackName: c.stackName };
   return c.mode === "staged"
     ? { ...about, mode: c.mode, stageCount: c.stages.length }
     : { ...about, mode: c.mode, bugCount: c.bugCount, poolSize: c.bugs.length };

@@ -1,0 +1,11 @@
+{
+  "ticket": "Once a movie is on one watchlist, adding it to any other watchlist is refused as a duplicate.",
+  "category": "missing filter",
+  "fix": "ListItemRepository.isOnList looks for the movie on every list; it must only look on the given list (i.listId = :listId and i.movieId = :movieId).",
+  "tests": [
+    "dev.practice.watchlist.ItemsTest theSameMovieCanBeOnTwoDifferentLists"
+  ],
+  "conflictsWith": [
+    "duplicate-item"
+  ]
+}

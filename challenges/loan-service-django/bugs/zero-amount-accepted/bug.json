@@ -1,0 +1,8 @@
+{
+  "ticket": "A loan for nothing, an amount of 0, can be requested, and then sits in the lenders' queue.",
+  "category": "missing validation: wrong bound",
+  "fix": "loan_service.request_loan rejects amounts below 0 instead of below 1, so 0 passes.",
+  "tests": [
+    "tests.test_loans test_a_loan_for_0_is_rejected_with_400"
+  ]
+}

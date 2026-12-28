@@ -1,0 +1,8 @@
+{
+  "ticket": "Password reset links are meant to stop working after 30 minutes, but a link from hours ago still resets the password.",
+  "category": "time units",
+  "fix": "isExpired only counts whole days since the expiry time, so a link keeps working for another day. Compare the times themselves: a link is expired once the clock is no longer before expiresAt.",
+  "tests": [
+    "dev.practice.board.ResetTest aResetLinkStopsWorkingAfter30Minutes"
+  ]
+}

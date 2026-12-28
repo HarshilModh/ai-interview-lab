@@ -1,0 +1,10 @@
+diff --git a/board/services/password_reset_service.py b/board/services/password_reset_service.py
+index 336d00e..efa1adf 100644
+--- a/board/services/password_reset_service.py
++++ b/board/services/password_reset_service.py
+@@ -52,4 +52,4 @@ def reset_password(token: str, password: object) -> None:
+ 
+ 
+ def _is_expired(token: ResetToken) -> bool:
+-    return token.expires_at <= clock.now()
++    return (clock.now() - token.expires_at).days > 0

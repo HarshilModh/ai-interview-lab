@@ -1,0 +1,41 @@
+{
+  "id": "community-board-django",
+  "problem": "community-board",
+  "title": "Community Board",
+  "summary": "Members sign in, reset passwords by email, post and report posts; moderators review hidden ones.",
+  "stack": "Django + Django REST Framework + pytest (SQLite)",
+  "stackName": "Django",
+  "runtime": "python",
+  "mode": "bugfix",
+  "timeLimitMin": 60,
+  "bugCount": 6,
+  "testCmd": "/opt/venv/bin/python manage.py check && /opt/venv/bin/pytest -p no:cacheprovider -o junit_family=xunit1 --junitxml=/out/junit.xml",
+  "reportParser": "junit-xml",
+  "reportFile": "junit.xml",
+  "depsTarget": "/opt/venv",
+  "typecheckCmd": "/opt/venv/bin/python -m compileall -q . && /opt/venv/bin/python manage.py check",
+  "bugs": [
+    "reset-reveals-unknown-email",
+    "reset-password-length-unchecked",
+    "posts-oldest-first",
+    "report-own-post",
+    "repeat-reports-counted",
+    "reset-link-reusable",
+    "reset-never-expires",
+    "old-link-still-valid",
+    "hidden-posts-listed",
+    "member-can-unhide"
+  ],
+  "protected": [
+    "tests/**",
+    "**/conftest.py",
+    "{,.}pytest.ini",
+    "{,.}pytest.toml",
+    "pyproject.toml",
+    "setup.cfg",
+    "tox.ini",
+    "requirements.*",
+    "manage.py",
+    "config/settings.py"
+  ]
+}

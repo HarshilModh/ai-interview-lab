@@ -1,0 +1,8 @@
+{
+  "ticket": "Our group booking cost one cent more than the price rules say it should.",
+  "category": "rounding",
+  "fix": "totalCents in services/pricing.ts cuts the discount down to a whole cent; it must round half up (Math.round).",
+  "tests": [
+    "prices the discount is rounded half up on the whole booking"
+  ]
+}

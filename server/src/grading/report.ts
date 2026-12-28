@@ -58,7 +58,8 @@ export interface Report {
   rulesVersion: number;
   generatedAt: string;
   attemptId: string;
-  challenge: { id: string; title: string };
+  /** `stack` is absent on reports saved before a problem could be played in several stacks. */
+  challenge: { id: string; title: string; stack?: string };
   outcome: "finished" | "abandoned";
   finalScore: Score | null;
   /** How the run at Finish went; null when the attempt was abandoned or had no such run. */
@@ -126,7 +127,7 @@ function flawSection(f: FlawSummary): ReportFlaws {
 
 export interface ReportInput {
   attemptId: string;
-  challenge: { id: string; title: string };
+  challenge: { id: string; title: string; stack?: string };
   record: UnitRecord & {
     createdAt: string;
     lastScore: Score | null;
@@ -285,6 +286,7 @@ export function renderMarkdown(r: Report): string {
   const out: string[] = [];
   const score = r.finalScore ? `${r.finalScore.passed} of ${r.finalScore.total}` : "no scored run";
   out.push(`# ${r.challenge.title}: report`, "");
+  if (r.challenge.stack) out.push(`- Stack: ${r.challenge.stack}`);
   out.push(`- Outcome: ${r.outcome === "abandoned" ? "abandoned" : r.timeRanOut ? "finished when time ran out" : "finished"}`);
   // Reports saved before templates have no `template` field; null means started without one.
   if (r.template !== undefined) {

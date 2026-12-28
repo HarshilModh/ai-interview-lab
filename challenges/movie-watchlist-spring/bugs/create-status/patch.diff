@@ -1,0 +1,12 @@
+diff --git a/src/main/java/dev/practice/watchlist/web/ListController.java b/src/main/java/dev/practice/watchlist/web/ListController.java
+index c5b1471..3e493a0 100644
+--- a/src/main/java/dev/practice/watchlist/web/ListController.java
++++ b/src/main/java/dev/practice/watchlist/web/ListController.java
+@@ -39,7 +39,6 @@ class ListController {
+     }
+ 
+     @PostMapping
+-    @ResponseStatus(HttpStatus.CREATED)
+     Watchlist create(@RequestBody JsonNode body) {
+         return lists.createList(body.path("name"));
+     }

@@ -11,7 +11,11 @@
 // A staged challenge has no pool: its checks are in verify-staged.ts (docs/authoring-stages.md).
 // Tests run in the sandbox image with no network, like a real attempt.
 //
+// The versions of a problem in different stacks are compared first (versions.ts).
+//
 // Options: --challenge <id>   only this challenge (its pool may be empty while it is being authored)
+//          --problem <id>     only the versions of this problem
+//          --stack <name>     only this tech stack ("Express", "Django", "Spring Boot")
 //          --jobs <n>         test runs at once (default 4)
 //          --seed <n>         draws use seeds n..n+19 (default 1)
 //          --dir <path>       challenges folder (default ./challenges)
@@ -28,7 +32,9 @@ import {
 } from "../server/src/pool.js";
 // The same report readers the server scores with, so the two cannot disagree on a test's name or result.
 import { reportParsers, type ReportParser } from "../server/src/reportParsers.js";
+import { parseProblem } from "../server/src/challenges.js";
 import { applyPatch, copySolution } from "../server/src/stages.js";
+import { problemsOf, versionProblems, type Version } from "./versions.js";
 import { verifyStaged, type Prepared, type StagedRun } from "./verify-staged.js";
 
 const DRAWS = 20;
@@ -52,6 +58,8 @@ function intOption(name: string, fallback: number, min: number): number {
   return n;
 }
 const onlyChallenge = option("challenge");
+const onlyProblem = option("problem");
+const onlyStack = option("stack")?.toLowerCase();
 const jobs = intOption("jobs", 4, 1);
 const baseSeed = intOption("seed", 1, 0);
 const challengesDir = path.resolve(option("dir") ?? CHALLENGES_DIR);
@@ -73,6 +81,10 @@ function failStage(id: string, problems: string[]): never {
 interface ChallengeDef {
   id: string;
   dir: string;
+  title: string;
+  problem: string;
+  stackName: string | null;
+  timeLimitMin: number;
   testCmd: string;
   reportParser: ReportParser;
   reportFile: string;
@@ -98,7 +110,6 @@ function readChallenges(): ChallengeDef[] {
   return fs
     .readdirSync(challengesDir)
     .filter((d) => fs.existsSync(path.join(challengesDir, d, "challenge.json")))
-    .filter((d) => !onlyChallenge || d === onlyChallenge)
     .map((id) => {
       const raw = JSON.parse(fs.readFileSync(path.join(challengesDir, id, "challenge.json"), "utf8"));
       return {
@@ -106,6 +117,8 @@ function readChallenges(): ChallengeDef[] {
         id,
         dir: path.join(challengesDir, id),
         depsTarget: raw.depsTarget || runtimeOf({ ...raw, id }).depsTarget,
+        problem: parseProblem(raw.problem, id),
+        stackName: raw.stackName ?? null,
         bugs: Array.isArray(raw.bugs) ? raw.bugs : [],
         stages: Array.isArray(raw.stages) ? raw.stages : [],
         protected: Array.isArray(raw.protected) ? raw.protected : [],
@@ -123,6 +136,19 @@ function readBug(c: ChallengeDef, id: string): BugDef {
     tests: Array.isArray(json.tests) ? json.tests : [],
     conflictsWith: Array.isArray(json.conflictsWith) ? json.conflictsWith : [],
     patch: fs.existsSync(patchFile) ? fs.readFileSync(patchFile, "utf8") : "",
+  };
+}
+
+/** What the versions of a problem are compared by. A file that is missing is reported by the structure checks. */
+function asVersion(c: ChallengeDef): Version {
+  const task = path.join(c.dir, "README.md");
+  return {
+    id: c.id, problem: c.problem, stackName: c.stackName, title: c.title, summary: String(c.summary ?? ""),
+    task: fs.existsSync(task) ? fs.readFileSync(task, "utf8") : "", timeLimitMin: c.timeLimitMin, bugCount: c.bugCount, reportParser: c.reportParser,
+    bugs: c.bugs.filter((id) => fs.existsSync(path.join(c.dir, "bugs", id, "bug.json"))).map((id) => {
+      const b = readBug(c, id);
+      return { id, ticket: String(b.ticket ?? ""), category: String(b.category ?? ""), tests: b.tests };
+    }),
   };
 }
 
@@ -429,9 +455,20 @@ function conflictsOf(id: string, pool: string[], c: Conflicts): string[] {
 
 if (!engineRunning()) die("Docker is not running. Start it and try again.");
 if (!imageCurrent()) die("Sandbox image missing or out of date. Run `npm run setup` first.");
-const challenges = readChallenges();
-if (challenges.length === 0) die(onlyChallenge ? `No challenge "${onlyChallenge}" in ${challengesDir}.` : "No challenges found.");
+const all = readChallenges();
+const challenges = all.filter((c) =>
+  (!onlyChallenge || c.id === onlyChallenge) && (!onlyProblem || c.problem === onlyProblem) && (!onlyStack || c.stackName?.toLowerCase() === onlyStack));
+if (challenges.length === 0) {
+  const asked = [onlyChallenge && `challenge "${onlyChallenge}"`, onlyProblem && `problem "${onlyProblem}"`, onlyStack && `stack "${onlyStack}"`].filter(Boolean);
+  die(asked.length ? `No ${asked.join(" with ")} in ${challengesDir}.` : "No challenges found.");
+}
 
 const started = Date.now();
+const chosen = new Set(challenges.map((c) => c.problem));
+for (const versions of problemsOf(all.filter((c) => chosen.has(c.problem) && c.mode !== "staged").map(asVersion))) {
+  const problems = versionProblems(versions);
+  if (problems.length) failStage(versions[0].problem, problems);
+  console.log(`\n${versions[0].problem}: ${versions.map((v) => v.stackName).join(", ")} are the same problem`);
+}
 for (const c of challenges) await verify(c);
 console.log(`\nAll challenges verified: ${runCount} test runs in ${Math.round((Date.now() - started) / 1000)} s with ${jobs} at once.`);

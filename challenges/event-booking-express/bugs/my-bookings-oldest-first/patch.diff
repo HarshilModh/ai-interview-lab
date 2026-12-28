@@ -1,0 +1,13 @@
+diff --git a/src/repositories/bookingRepository.ts b/src/repositories/bookingRepository.ts
+index b8b31d8..86f2e6f 100644
+--- a/src/repositories/bookingRepository.ts
++++ b/src/repositories/bookingRepository.ts
+@@ -89,7 +89,7 @@ export class BookingRepository {
+ 
+   /** Everything a user has booked, cancelled bookings included, the newest first. */
+   findByUser(userId: number, page: PageRequest): Page<Booking> {
+-    const sql = `${BOOKINGS} WHERE b.user_id = @userId ORDER BY b.created_at DESC, b.id DESC`;
++    const sql = `${BOOKINGS} WHERE b.user_id = @userId ORDER BY b.created_at, b.id`;
+     return selectPage(this.db, sql, { userId }, page, toModel);
+   }
+ 

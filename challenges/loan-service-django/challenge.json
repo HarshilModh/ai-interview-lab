@@ -1,0 +1,41 @@
+{
+  "id": "loan-service-django",
+  "problem": "loan-service",
+  "title": "Loan Service",
+  "summary": "Borrowers request loans, lenders fund them, and repayments follow a monthly schedule in cents.",
+  "stack": "Django + Django REST Framework + pytest (SQLite)",
+  "stackName": "Django",
+  "runtime": "python",
+  "mode": "bugfix",
+  "timeLimitMin": 60,
+  "bugCount": 6,
+  "testCmd": "/opt/venv/bin/python manage.py check && /opt/venv/bin/pytest -p no:cacheprovider -o junit_family=xunit1 --junitxml=/out/junit.xml",
+  "reportParser": "junit-xml",
+  "reportFile": "junit.xml",
+  "depsTarget": "/opt/venv",
+  "typecheckCmd": "/opt/venv/bin/python -m compileall -q . && /opt/venv/bin/python manage.py check",
+  "bugs": [
+    "zero-amount-accepted",
+    "term-limit-off-by-one",
+    "loans-oldest-first",
+    "rate-shown-ten-times",
+    "repay-stale-balance",
+    "negative-payment-accepted",
+    "funded-twice",
+    "repay-before-funding",
+    "schedule-cents-lost",
+    "status-filter-leaks"
+  ],
+  "protected": [
+    "tests/**",
+    "**/conftest.py",
+    "{,.}pytest.ini",
+    "{,.}pytest.toml",
+    "pyproject.toml",
+    "setup.cfg",
+    "tox.ini",
+    "requirements.*",
+    "manage.py",
+    "config/settings.py"
+  ]
+}

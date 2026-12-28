@@ -1,0 +1,26 @@
+diff --git a/src/main/java/dev/practice/tracker/repository/CommentRepository.java b/src/main/java/dev/practice/tracker/repository/CommentRepository.java
+index c8627b1..d5e7b6e 100644
+--- a/src/main/java/dev/practice/tracker/repository/CommentRepository.java
++++ b/src/main/java/dev/practice/tracker/repository/CommentRepository.java
+@@ -5,6 +5,6 @@ import java.util.List;
+ import org.springframework.data.jpa.repository.JpaRepository;
+ 
+ public interface CommentRepository extends JpaRepository<Comment, Long> {
+-    /** An issue's comments, in the order they were written. */
+-    List<Comment> findByIssueIdOrderById(long issueId);
++    /** An issue's comments. */
++    List<Comment> findByIssueIdOrderByIdDesc(long issueId);
+ }
+diff --git a/src/main/java/dev/practice/tracker/service/CommentService.java b/src/main/java/dev/practice/tracker/service/CommentService.java
+index 2eacce5..696b194 100644
+--- a/src/main/java/dev/practice/tracker/service/CommentService.java
++++ b/src/main/java/dev/practice/tracker/service/CommentService.java
+@@ -32,7 +32,7 @@ public class CommentService {
+ 
+     public List<Comment> listComments(User user, long issueId) {
+         issues.requireIssueForMember(user, issueId);
+-        return comments.findByIssueIdOrderById(issueId);
++        return comments.findByIssueIdOrderByIdDesc(issueId);
+     }
+ 
+     @Transactional

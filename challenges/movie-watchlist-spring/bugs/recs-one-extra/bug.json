@@ -1,0 +1,8 @@
+{
+  "ticket": "Asking for a certain number of recommendations returns one more than was asked for.",
+  "category": "off-by-one",
+  "fix": "RecommendationService.recommend keeps limit + 1 movies; it must keep limit.",
+  "tests": [
+    "dev.practice.watchlist.RecommendationsTest returnsAtMostTheRequestedNumberOfRecommendations"
+  ]
+}

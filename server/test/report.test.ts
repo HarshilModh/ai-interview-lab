@@ -92,6 +92,14 @@ function input(over: Partial<ReportInput> = {}): ReportInput {
 }
 
 describe("report", () => {
+  it("names the stack without changing anything else, and a report saved without one still renders", () => {
+    const without = buildReport(input());
+    const withStack = buildReport(input({ challenge: { id: "c", title: "Challenge", stack: "Django" } }));
+    expect(withStack).toEqual({ ...without, challenge: { id: "c", title: "Challenge", stack: "Django" } });
+    expect(renderMarkdown(withStack)).toContain("- Stack: Django\n");
+    expect(renderMarkdown(without)).not.toContain("Stack");
+  });
+
   it("lists each ticket as fixed or missed with where, kind, fix and the candidate's explanation", () => {
     const r = buildReport(input());
     expect(r.tickets).toEqual([

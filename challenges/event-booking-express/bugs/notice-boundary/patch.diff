@@ -1,0 +1,13 @@
+diff --git a/src/services/bookingService.ts b/src/services/bookingService.ts
+index fa99f83..805df20 100644
+--- a/src/services/bookingService.ts
++++ b/src/services/bookingService.ts
+@@ -64,7 +64,7 @@ export class BookingService {
+     this.events.ensureOpen(event);
+     // Organizers can cancel until the start, and leaving the waitlist costs nobody a seat.
+     const needsNotice = booking.status === 'confirmed' && user.id !== event.organizer.id;
+-    if (needsNotice && event.startsAt - this.clock.now() < CANCELLATION_NOTICE_MS) {
++    if (needsNotice && event.startsAt - this.clock.now() <= CANCELLATION_NOTICE_MS) {
+       throw new ConflictError('confirmed seats can only be cancelled up to 24 hours before the start');
+     }
+ 

@@ -1,0 +1,12 @@
+diff --git a/src/repositories/eventRepository.ts b/src/repositories/eventRepository.ts
+index e6a5e08..611cad5 100644
+--- a/src/repositories/eventRepository.ts
++++ b/src/repositories/eventRepository.ts
+@@ -49,7 +49,6 @@ export class EventRepository {
+   /** Events people can still book, the soonest first. */
+   findUpcoming(now: number, availableOnly: boolean, page: PageRequest): Page<Event> {
+     const conditions = ["e.status = 'scheduled'"];
+-    conditions.push('e.starts_at > @now');
+     if (availableOnly) {
+       conditions.push('seats_left > 0');
+     }

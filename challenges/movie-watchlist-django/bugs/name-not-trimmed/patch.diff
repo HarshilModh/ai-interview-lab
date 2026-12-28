@@ -1,0 +1,13 @@
+diff --git a/watchlists/services/list_service.py b/watchlists/services/list_service.py
+index 6f4bd5f..7a9c497 100644
+--- a/watchlists/services/list_service.py
++++ b/watchlists/services/list_service.py
+@@ -8,7 +8,7 @@ from watchlists.repositories import items, lists, movies
+ def create_list(name: object) -> Watchlist:
+     if not isinstance(name, str) or not name.strip():
+         raise BadRequest("name is required")
+-    return lists.create(name.strip())
++    return lists.create(name)
+ 
+ 
+ def get_list(list_id: int) -> Watchlist:

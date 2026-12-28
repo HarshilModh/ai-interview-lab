@@ -1,0 +1,14 @@
+diff --git a/src/main/java/dev/practice/loans/service/PaymentService.java b/src/main/java/dev/practice/loans/service/PaymentService.java
+index ab8c8f8..dcb9ba5 100644
+--- a/src/main/java/dev/practice/loans/service/PaymentService.java
++++ b/src/main/java/dev/practice/loans/service/PaymentService.java
+@@ -54,7 +54,8 @@ public class PaymentService {
+ 
+         Instant paidAt = clock.instant();
+         payments.save(new Payment(loanId, amountCents, paidAt));
++        LoanView confirmation = LoanView.of(loan);
+         loan.pay(amountCents, paidAt);
+-        return LoanView.of(loan);
++        return confirmation;
+     }
+ }

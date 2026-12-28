@@ -13,6 +13,7 @@
     "setup": "node scripts/setup.mjs",
     "test": "npm test -w server && npm test -w web",
     "verify-challenges": "tsx scripts/verify-challenges.ts",
+    "compare-versions": "tsx scripts/compare-versions.ts",
     "make-bug": "node scripts/make-bug.mjs"
   },
   "devDependencies": {

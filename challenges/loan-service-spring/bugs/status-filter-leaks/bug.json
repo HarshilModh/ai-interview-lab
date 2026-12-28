@@ -1,0 +1,8 @@
+{
+  "ticket": "Filtering my loans by more than one status, such as requested and funded, also shows other borrowers' loans.",
+  "category": "wrong rows: operator precedence",
+  "fix": "LoanRepository.findByBorrower adds every status after the first with or(), so any loan in one of those statuses matches, whoever it belongs to. The borrower must be combined with all the statuses together: and(inAnyOf(statuses)).",
+  "tests": [
+    "dev.practice.loans.LoansTest filteringBySeveralStatusesShowsOnlyMyLoans"
+  ]
+}

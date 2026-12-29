@@ -306,6 +306,8 @@ function stepFor(e: LabEvent, minute: number, afterFinish: boolean, staged: bool
       const s = scoreOf(d.finalScore);
       return { ...base, kind: "end", data: { passed: s.passed, total: s.total }, label: "Attempt ended" };
     }
+    case "files-left":
+      return { ...base, kind: "other", data: null, label: "The last files could not be taken from the sandbox" };
     case "migrated":
       return { ...base, kind: "migrated", data: null, label: "The log starts here: this attempt was upgraded from an older layout" };
     default:

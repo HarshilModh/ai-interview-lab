@@ -13,7 +13,7 @@ import { explainKeys, finalRunMissing, resolveBugTests } from "./grading/outcome
 import { buildReport, renderMarkdown, type Report } from "./grading/report.js";
 import { feedbackLinks, type FeedbackLinks } from "./replay/links.js";
 import { isRunning, OUTPUT_FILE, requireSandboxReady, RESULT_FILE, runDirOf, runTests, type RunEvent, type RunResult } from "./runner.js";
-import { pullFiles } from "./sandbox/sync.js";
+import { pullFiles, stopSandbox, takeLastFiles } from "./sandbox/sync.js";
 import type { AttemptRecord } from "./store/Store.js";
 
 export const EXPLANATION_LIMIT = 600;
@@ -65,7 +65,7 @@ export async function writeReport(
 async function closeAttempt(deps: Deps, rec: AttemptRecord, c: Challenge, outcome: "finished" | "abandoned"): Promise<AttemptRecord> {
   const { sandbox, store } = deps;
   await deps.onAttemptEnd?.(rec.id);
-  await sandbox.stop(rec.id);
+  await stopSandbox(sandbox, rec.id);
   const report = await writeReport(deps, rec, c, outcome);
   await logEvent(store, rec.id, "report", { outcome, band: report.band, rulesVersion: report.rulesVersion });
   const ended = await store.update(rec.id, { status: "ended", endedAt: new Date().toISOString(), outcome });
@@ -87,12 +87,12 @@ async function afterFinalRun(deps: Deps, rec: AttemptRecord, c: Challenge): Prom
 
 /**
  * Bring the last files here, then remove the sandbox. Throws, and leaves the sandbox alone, when
- * the files cannot be brought here: the round is never scored without the candidate's last work.
+ * the sandbox cannot be reached: the round is never scored without the candidate's last work. Only
+ * files that can never be taken (over a limit, for example) are left, because the candidate can no
+ * longer correct them and the round would never finish. The report says so.
  */
-async function collectAndStop({ sandbox }: Deps, id: string): Promise<void> {
-  await pullFiles(sandbox, id);
-  await sandbox.stop(id).catch(() => {});
-}
+const collectAndStop = ({ sandbox, store }: Deps, id: string): Promise<void> =>
+  takeLastFiles(sandbox, id, (reason) => logEvent(store, id, "files-left", { reason }));
 
 /**
  * Finish: freeze the attempt, remove its sandbox and terminals, run the tests
@@ -122,7 +122,7 @@ export async function finishAttempt(
     disarmDeadline(rec.id);
     const frozen = await store.update(rec.id, { status: "finishing" });
     await deps.onAttemptEnd?.(rec.id);
-    if (trigger === "candidate") await sandbox.stop(rec.id);
+    if (trigger === "candidate") await stopSandbox(sandbox, rec.id);
     await logEvent(store, rec.id, "finish", { score: frozen.lastScore, trigger });
     if (trigger === "time-up") {
       try {

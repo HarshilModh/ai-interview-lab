@@ -2,7 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { placeInWorkspace, readTree, readWorkspaceFile, resolveInside, versionOf, writeWorkspaceFile } from "../src/workspace.js";
+import {
+  checkWorkspaceWrite, lookInWorkspace, placeFolder, placeInWorkspace, placeLink, removeFromWorkspace, readTree, readWorkspaceFile, resolveInside, versionOf, writeWorkspaceFile } from "../src/workspace.js";
 
 let base: string, ws: string, outside: string;
 
@@ -229,5 +230,55 @@ describe("placing the lab's own files", () => {
   it("refuses a path that leaves the workspace", () => {
     const { root } = fresh();
     for (const p of ["../x", "a/../../x", "/etc/x", "a//b", "./x"]) expect(() => placeInWorkspace(root, p, content)).toThrow("not a path in the workspace");
+  });
+
+  it("removes a file, a link or a folder, but nothing behind a link", () => {
+    const { root, away } = fresh();
+    placeInWorkspace(root, "dir/c.txt", content);
+    fs.symlinkSync(away, path.join(root, "out"));
+    for (const p of ["out/keep.txt", "out/keep.txt/x", "missing", "missing/x", "dir/c.txt/x"]) {
+      removeFromWorkspace(root, p);
+      expect(lookInWorkspace(root, p)).toBeUndefined();
+    }
+    expect(read(away, "keep.txt")).toBe("keep");
+    removeFromWorkspace(root, "out");
+    removeFromWorkspace(root, "dir");
+    expect(fs.readdirSync(root)).toEqual([]);
+    expect(read(away, "keep.txt")).toBe("keep");
+    for (const p of ["..", "../x", "", "/", "."]) expect(() => removeFromWorkspace(root, p)).toThrow("not a path in the workspace");
+  });
+
+  it("puts folders and links in the place of anything", () => {
+    const { root, away } = fresh();
+    fs.symlinkSync(away, path.join(root, "a"));
+    placeFolder(root, "a/b");
+    expect(fs.lstatSync(path.join(root, "a")).isDirectory()).toBe(true);
+    placeLink(root, "a/b", "../../anywhere");
+    expect(fs.readlinkSync(path.join(root, "a/b"))).toBe("../../anywhere");
+    placeLink(root, "a", away);
+    placeLink(root, "a/x", "y"); // under the link: the link goes, not what it points at
+    expect(fs.readdirSync(path.join(root, "a"))).toEqual(["x"]);
+    expect(fs.readdirSync(away)).toEqual(["keep.txt"]);
+  });
+});
+
+describe("a checked save", () => {
+  it("names the file itself when the path leads through a link in the workspace", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "lab-save-"));
+    fs.mkdirSync(path.join(root, "src"));
+    fs.writeFileSync(path.join(root, "src/a.ts"), "a");
+    fs.symlinkSync("src", path.join(root, "again"));
+    fs.symlinkSync("src/a.ts", path.join(root, "a.ts"));
+    const target = (p: string) => checkWorkspaceWrite(root, p, "x").path;
+    expect(["src/a.ts", "again/a.ts", "a.ts", "again/new/b.ts", "c.ts"].map(target)).toEqual(["src/a.ts", "src/a.ts", "src/a.ts", "src/new/b.ts", "c.ts"]);
+    fs.rmSync(root, { recursive: true });
+  });
+
+  it("is no conflict when the file already holds this very text", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "lab-save-"));
+    fs.writeFileSync(path.join(root, "a"), "mine");
+    expect(writeWorkspaceFile(root, "a", "mine", { baseVersion: versionOf("older") })).toEqual({ version: versionOf("mine"), overwroteChange: false });
+    expect(() => writeWorkspaceFile(root, "a", "other", { baseVersion: versionOf("older") })).toThrow(/changed on disk/);
+    fs.rmSync(root, { recursive: true });
   });
 });

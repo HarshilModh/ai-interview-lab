@@ -18,7 +18,7 @@ import { getHealth } from "./health.js";
 import { narrativeFor, writeNarrativeFor } from "./narrative/service.js";
 import { fileAtStep, filesAtStep, timelineFor } from "./replay/read.js";
 import { isRunning, runTests, type RunEvent } from "./runner.js";
-import { pullFiles, pushFiles } from "./sandbox/sync.js";
+import { pullFiles, withFiles } from "./sandbox/sync.js";
 import type { AttemptRecord } from "./store/Store.js";
 import { checkWorkspaceWrite, readTree, readWorkspaceFile, resolveInside } from "./workspace.js";
 
@@ -225,27 +225,34 @@ export function createApp(deps: Deps) {
     requireActive(rec);
     const content = req.body?.content;
     const baseVersion = req.body?.baseVersion;
-    const save = checkWorkspaceWrite(await currentWorkspace(rec), req.query.path, content, {
-      baseVersion: baseVersion === null || typeof baseVersion === "string" ? baseVersion : undefined,
-      force: req.body?.force === true,
-    });
-    // The sandbox first: when it cannot be reached, nothing was saved and the save can be tried again.
-    await pushFiles(deps.sandbox, rec.id, [{ path: save.path, content: Buffer.from(save.content) }]);
-    // Bringing the files in step takes time, and the round may have been finished meanwhile.
-    requireActive((await deps.store.get(rec.id)) ?? rec);
-    save.write();
-    // Snapshot and log after the write has succeeded; neither can fail the save.
-    try {
-      const hash = await deps.store.putSnapshot(rec.id, content);
-      await logEvent(deps.store, rec.id, "file-save", {
-        path: String(req.query.path),
-        bytes: Buffer.byteLength(content),
-        snapshot: hash,
-        overwroteChange: save.overwroteChange,
+    // The round may have been finished while the save waited for something.
+    const stillActive = async () => requireActive((await deps.store.get(rec.id)) ?? rec);
+    // One save at a time, and none while the sandbox's files are being brought here.
+    const save = await withFiles(deps.sandbox, rec.id, async (files) => {
+      await stillActive();
+      await files.pull();
+      const checked = checkWorkspaceWrite(workspaceDir(deps.store, rec.id), req.query.path, content, {
+        baseVersion: baseVersion === null || typeof baseVersion === "string" ? baseVersion : undefined,
+        force: req.body?.force === true,
       });
-    } catch (e) {
-      console.error(`[session-log] could not snapshot a save for attempt ${rec.id}:`, e instanceof Error ? e.message : e);
-    }
+      // The sandbox first: when it cannot be reached, nothing was saved and the save can be tried again.
+      await files.push([{ path: checked.path, content: Buffer.from(checked.content) }]);
+      await stillActive();
+      checked.write();
+      // Snapshot and log after the write has succeeded; neither can fail the save.
+      try {
+        const hash = await deps.store.putSnapshot(rec.id, checked.content);
+        await logEvent(deps.store, rec.id, "file-save", {
+          path: String(req.query.path),
+          bytes: Buffer.byteLength(checked.content),
+          snapshot: hash,
+          overwroteChange: checked.overwroteChange,
+        });
+      } catch (e) {
+        console.error(`[session-log] could not snapshot a save for attempt ${rec.id}:`, e instanceof Error ? e.message : e);
+      }
+      return checked;
+    });
     res.json({ ok: true, version: save.version });
   }));
 

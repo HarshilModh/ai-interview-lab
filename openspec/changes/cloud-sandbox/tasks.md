@@ -20,9 +20,9 @@ Tests that use E2B run only with `E2B_LIVE_TEST=1` and a key, and each removes w
 
 ## 3. Files in step
 
-- [ ] 3.1 Write the listing program and the comparison with the last list. Verify with unit tests for edit, add, delete, rename, link, change of type, and hidden folders.
-- [ ] 3.2 Write the unpacking with the rules and limits of decision 4. Verify with hostile archives: `..`, absolute paths, links to outside, files under a link, entries not asked for, too large, too many. Nothing may appear outside the workspace.
-- [ ] 3.3 Order the calls for one attempt and share waiting ones. Verify with tests of a save during a pull, two reads at once, and a lost connection half way.
+- [x] 3.1 Write the listing program and the comparison with the last list. Verify with unit tests for edit, add, delete, rename, link, change of type, and hidden folders.
+- [x] 3.2 Write the unpacking with the rules and limits of decision 4. Verify with hostile archives: `..`, absolute paths, links to outside, files under a link, entries not asked for, too large, too many. Nothing may appear outside the workspace.
+- [x] 3.3 Order the calls for one attempt and share waiting ones. Verify with tests of a save during a pull, two reads at once, and a lost connection half way.
 
 ## 4. Rounds in the cloud
 

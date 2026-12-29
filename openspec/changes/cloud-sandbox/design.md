@@ -76,12 +76,16 @@ Alternative: send every file operation to the sandbox. That makes some 20 files 
 
 A failure refuses the action with the reason. Two moments have nobody to refuse:
 
-- Time runs out: the attempt is frozen, its sandbox is kept, and the final run waits until the files are here. It is tried again with each status request, like a final run with the engine stopped.
+- Time runs out: the attempt is frozen, its sandbox is kept, and the final run waits until the files are here. It is tried again with each status request, like a final run with the engine stopped. If the files can never be taken, because they are over a limit of decision 4, waiting would not help, and the candidate can no longer delete anything. Then the round is scored with the files as last brought in step, and the report says so.
 - A stage unlocks: the run counts, and the next request adds the stage's files again.
 
 Ending a round without finishing is refused too, because its report shows the final files. A sandbox that no longer exists has nothing to bring, so a lost one does not block it.
 
-For Docker both do nothing. For the cloud, `pull` runs a small program from the image that lists path, type, size, modification time and SHA-256 of every file outside the hidden folders. It compares the list with that of the last pull and fetches only what differs, as one archive. Calls for one attempt run one after another, and calls made while one waits share its result.
+For Docker both do nothing. For the cloud, `pull` runs a small program from the image (`sandbox/lab-files.mjs`) that lists path, type, size, SHA-256 and the permission to execute of every file outside the hidden folders. It compares the list with that of the last pull and fetches only what differs, as one archive. Where the last state is not certain (the server has just started, a push or a write may have failed), it compares with the copy itself, so nothing has to be stored for a restart. The copy is changed only when everything has arrived and was checked.
+
+Everything that touches the files of one attempt waits in one line: pulls, a save as a whole (pull, check, push, write), the files of a stage, and the removal of the sandbox. A read asked for while another one waits shares it. A read that has already begun is not shared, because it may have looked before the change.
+
+A save whose answer was lost may have arrived. The next pull brings it here, and saving the same text again is not a conflict.
 
 E2B can also report changes as they happen. Its documentation warns that such events come late and may be missed for new nested folders, so they could only be an addition. A listing is always complete.
 
@@ -94,8 +98,12 @@ The candidate controls everything the listing and the archive contain. So the se
 
 - accepts only relative paths without `..`, not in hidden folders, and only files, folders and links;
 - writes through `placeInWorkspace`, which never follows a link; links are stored as links and read through the existing path guard;
-- unpacks the archive itself in memory, entry by entry, taking only paths it asked for;
-- allows 10 MB per file, 50 MB and 5,000 files per workspace. Above that `pull` fails with the limit's name.
+- unpacks the archive itself in memory, entry by entry, taking only paths it asked for. The archive is a plain sequence of header line and bytes, not compressed, so it cannot be larger inside than outside;
+- takes a listing or an archive without its end marker for a lost connection, never for a smaller workspace;
+- allows 10 MB per file, 50 MB and 5,000 files and folders per workspace. Above that `pull` fails with the limit's name, and the program does not read what is over it;
+- refuses with a reason what a copy on another system could not keep: names that are not valid text or contain a backslash, and two names that differ only in capital letters or in how an accent is written.
+
+Sockets, pipes and devices are left out of the list, because a running service may create them.
 
 ### 5. A scored run is a second sandbox
 `runOnce` starts a sandbox from the same image, uploads the staging copy, runs the test command, downloads `/out` and removes the sandbox. This keeps today's rule that no program the candidate left running can touch a run. It has a lifetime of the test limit plus one minute, after which E2B removes it even if the server is gone. The report file is limited to 10 MB.

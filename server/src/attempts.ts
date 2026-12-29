@@ -15,7 +15,7 @@ import { HttpError } from "./errors.js";
 import { getHealth } from "./health.js";
 import { diffTrees, listFiles } from "./protected.js";
 import type { Sandbox, SandboxSpec, WorkspaceChange } from "./sandbox/Sandbox.js";
-import { pushFiles } from "./sandbox/sync.js";
+import { withFiles } from "./sandbox/sync.js";
 import { explainKeys, finalRunMissing } from "./grading/outcome.js";
 import { addStageFiles, loadStage, matchBaselineToStages, stageFiles, stageTask, type StagedSource } from "./stages.js";
 import type { AttemptRecord, Score, StageProgress, Store } from "./store/Store.js";
@@ -214,16 +214,18 @@ export const stagesOf = (rec: AttemptRecord, stages: StageProgress, c: Challenge
  * the sandbox cannot be reached.
  */
 export async function placeStage({ sandbox, store }: Pick<Deps, "sandbox" | "store">, id: string, source: StagedSource, n: number): Promise<void> {
-  const placed: WorkspaceChange[] = [];
-  for (const f of stageFiles(source, n)) {
-    try {
-      placeInWorkspace(workspaceDir(store, id), f.path, f.content);
-      placed.push({ path: f.path, content: f.content });
-    } catch (e) {
-      console.error(`[stages] could not add ${f.path} to the workspace of ${id}:`, e instanceof Error ? e.message : e);
+  await withFiles(sandbox, id, async (files) => {
+    const placed: WorkspaceChange[] = [];
+    for (const f of stageFiles(source, n)) {
+      try {
+        placeInWorkspace(workspaceDir(store, id), f.path, f.content);
+        placed.push({ path: f.path, content: f.content });
+      } catch (e) {
+        console.error(`[stages] could not add ${f.path} to the workspace of ${id}:`, e instanceof Error ? e.message : e);
+      }
     }
-  }
-  await pushFiles(sandbox, id, placed);
+    await files.push(placed);
+  });
 }
 
 /** Log that stage `n` unlocked. Names its files, never their content, and nothing about later stages. */

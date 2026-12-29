@@ -13,6 +13,7 @@ import { config } from "../src/config.js";
 import { finishForTimeUp } from "../src/finish.js";
 import { getHealth } from "../src/health.js";
 import { SandboxError, type Sandbox, type Todo } from "../src/sandbox/Sandbox.js";
+import { UnusableFiles } from "../src/sandbox/untrusted.js";
 import { loadStage } from "../src/stages.js";
 import { FsStore } from "../src/store/FsStore.js";
 import { attachTerminals } from "../src/terminal.js";
@@ -324,6 +325,25 @@ describe("when the files cannot be brought in step, the action is refused with t
     expect(calls).toEqual(["pull", "pull", "stop", "run in the last second"]);
   });
 
+  it("time running out with files that can never be taken: the round finishes without them, and says so", async () => {
+    const id = await start({ assistant: undefined, templateId: "staged-build" });
+    await api("GET", `/attempts/${id}/tree`);
+    calls = [];
+    vi.spyOn(sandbox, "pull").mockRejectedValue(new UnusableFiles('"big.bin" is larger than 10 MB, the most one file may have.'));
+    // While the candidate can still correct it, it is refused with the reason.
+    const r = await api("POST", `/attempts/${id}/finish`);
+    expect(r).toMatchObject({ status: 503, body: { error: expect.stringContaining('"big.bin" is larger than 10 MB') } });
+    const late = Date.now() + 46 * 60_000;
+    clock.now = () => late;
+    await finishForTimeUp(deps, id);
+    expect(calls[0]).toBe("stop");
+    expect(calls[1]).toMatch(/^run /);
+    expect((await types(id)).slice(1, 4)).toEqual(["finish", "files-left", "test-run"]);
+    await api("POST", `/attempts/${id}/explanations`, { skip: true });
+    const report = (await api("GET", `/attempts/${id}/report`)).body;
+    expect(JSON.stringify(report)).toContain("The last files could not be taken from the sandbox");
+  });
+
   it("a stage: the run counts, and the stage arrives with the next request", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const id = await start();
@@ -368,4 +388,78 @@ it("a sandbox that is not ready speaks for itself everywhere", async () => {
   // Dependencies are checked by the shared code, but what to do is still the sandbox's to say.
   todo = null;
   expect(await getHealth({ ...sandbox, depsReady: async () => false })).toMatchObject({ ready: false, title: "Finish setup", action: "Set up the stub." });
+});
+
+describe("one line for each round's files", () => {
+  it("two saves of one file from the same version: one is written, the other is told of the conflict", async () => {
+    const id = await start();
+    const { version } = (await read(id)).body;
+    pullMs = 30;
+    const both = await Promise.all(["one", "two"].map((t) => save(id, t, version)));
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect((await read(id)).body.content).toBe(both[0].status === 200 ? "one" : "two");
+    expect((await types(id)).filter((t) => t === "file-save")).toHaveLength(1);
+  });
+
+  it("a save during a pull waits for it, and sees what it brought", async () => {
+    const id = await start();
+    const { version } = (await read(id)).body;
+    calls = [];
+    pullMs = 100;
+    there = { "words/text.py": "changed there" };
+    const reading = api("GET", `/attempts/${id}/tree`);
+    await new Promise((r) => setTimeout(r, 30));
+    expect((await save(id, "mine", version)).status).toBe(409);
+    await reading;
+    expect(calls).toEqual(["pull", "pull"]);
+  });
+
+  it("a save whose answer was lost can simply be repeated", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const id = await start();
+    const { version } = (await read(id)).body;
+    // It arrives in the sandbox, but the server never hears so.
+    vi.spyOn(sandbox, "push").mockImplementationOnce(async (_id, changes) => {
+      there = { "words/text.py": changes[0].content!.toString() };
+      throw new Error("socket hang up");
+    });
+    expect((await save(id, "mine", version)).status).toBe(503);
+    expect((await save(id, "mine", version)).status).toBe(200);
+    expect(await save(id, "other", version)).toMatchObject({ status: 409 });
+  });
+
+  it("a save that waited until the round was over reaches neither side", async () => {
+    const id = await start();
+    const before = fs.readFileSync(workspace(id, "words/text.py"), "utf8");
+    pullMs = 150;
+    const reading = api("GET", `/attempts/${id}/tree`);
+    await new Promise((r) => setTimeout(r, 40));
+    const saving = save(id, "too late");
+    await new Promise((r) => setTimeout(r, 40));
+    await deps.store.update(id, { status: "finishing" });
+    await reading;
+    expect((await saving).status).toBe(409);
+    expect(calls).toEqual(["pull"]);
+    // The same when it ends while the save is on its way: the server's copy stays as it was scored.
+    await deps.store.update(id, { status: "active" });
+    pullMs = 0;
+    vi.spyOn(sandbox, "push").mockImplementationOnce(async () => void (await deps.store.update(id, { status: "finishing" })));
+    expect((await save(id, "too late")).status).toBe(409);
+    expect(fs.readFileSync(workspace(id, "words/text.py"), "utf8")).toBe(before);
+  });
+
+  it("a save that is still waiting when the round is finished is refused, and never reaches the sandbox", async () => {
+    const id = await start();
+    pullMs = 80;
+    const finishing = api("POST", `/attempts/${id}/finish`);
+    await until(async () => (await deps.store.get(id))!.status !== "active" || calls.length > 0, "the finish to begin");
+    pullMs = 0;
+    const late = await save(id, "too late");
+    await finishing;
+    if (late.status !== 200) expect(late.status).toBe(409);
+    // Either it was in time and is part of the final run, or it changed nothing.
+    const ran = calls.find((c) => c.startsWith("run "))!;
+    expect(ran === "run too late").toBe(late.status === 200);
+    expect(calls.indexOf("push words/text.py")).toBeLessThan(calls.indexOf("stop"));
+  });
 });

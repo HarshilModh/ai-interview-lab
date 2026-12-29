@@ -1,5 +1,6 @@
 import { HttpError } from "../errors.js";
 import { SandboxError, type Sandbox, type WorkspaceChange } from "./Sandbox.js";
+import { UnusableFiles } from "./untrusted.js";
 
 /**
  * KEEPING THE FILES IN STEP
@@ -12,26 +13,86 @@ import { SandboxError, type Sandbox, type WorkspaceChange } from "./Sandbox.js";
  *   push   a file was saved, or a stage unlocked
  *
  * A failure refuses the action (503) with the reason, so old files are never used silently.
+ *
+ * Everything that touches an attempt's files waits in one line, so a save and a pull never
+ * overlap. A pull that has not begun serves everyone who asks for one meanwhile: it will see
+ * all they could want to see. One that has begun does not, because it may have looked already.
  */
+interface Line {
+  /** Settles when everything in the line is done. Never rejects. */
+  end: Promise<void>;
+  waitingPull: Promise<void> | null;
+}
+const lines = new WeakMap<Sandbox, Map<string, Line>>();
+
+function inLine<T>(sandbox: Sandbox, attemptId: string, work: (line: Line) => Promise<T>): { line: Line; result: Promise<T> } {
+  let byId = lines.get(sandbox);
+  if (!byId) lines.set(sandbox, (byId = new Map()));
+  let line = byId.get(attemptId);
+  if (!line) byId.set(attemptId, (line = { end: Promise.resolve(), waitingPull: null }));
+  const own = line;
+  const result = own.end.then(() => work(own));
+  const end = result.then(() => {}, () => {}).then(() => {
+    if (own.end === end) byId.delete(attemptId); // nobody came after
+  });
+  own.end = end;
+  return { line: own, result };
+}
+
 function outOfStep(e: unknown): HttpError {
   if (!(e instanceof SandboxError)) console.error("[sandbox] could not bring the files in step:", e instanceof Error ? e.message : e);
   const reason = e instanceof SandboxError ? e.message : "The sandbox could not be reached. Try again in a moment.";
   return new HttpError(503, `The files could not be brought in step with the sandbox. ${reason}`);
 }
+const orRefuse = (p: Promise<void>) => p.catch((e) => { throw outOfStep(e); });
 
-export async function pullFiles(sandbox: Sandbox, attemptId: string): Promise<void> {
-  try {
-    await sandbox.pull(attemptId);
-  } catch (e) {
-    throw outOfStep(e);
-  }
+export function pullFiles(sandbox: Sandbox, attemptId: string): Promise<void> {
+  const waiting = lines.get(sandbox)?.get(attemptId)?.waitingPull;
+  if (waiting) return waiting;
+  const { line, result } = inLine(sandbox, attemptId, (own) => {
+    own.waitingPull = null;
+    return orRefuse(sandbox.pull(attemptId));
+  });
+  line.waitingPull = result;
+  return result;
 }
 
-export async function pushFiles(sandbox: Sandbox, attemptId: string, changes: WorkspaceChange[]): Promise<void> {
-  if (changes.length === 0) return;
-  try {
-    await sandbox.push(attemptId, changes);
-  } catch (e) {
-    throw outOfStep(e);
-  }
+export interface FilesInStep {
+  pull(): Promise<void>;
+  push(changes: WorkspaceChange[]): Promise<void>;
+}
+
+/**
+ * Do several steps with nothing in between, for example check a save, send it and write it.
+ * `work` must use the calls it is given: pullFiles would wait for `work` itself, for ever.
+ */
+export function withFiles<T>(sandbox: Sandbox, attemptId: string, work: (files: FilesInStep) => Promise<T>): Promise<T> {
+  return inLine(sandbox, attemptId, () => work({
+    pull: () => orRefuse(sandbox.pull(attemptId)),
+    push: async (changes) => {
+      if (changes.length > 0) await orRefuse(sandbox.push(attemptId, changes));
+    },
+  })).result;
+}
+
+/** Remove the sandbox once nothing is using its files. */
+export const stopSandbox = (sandbox: Sandbox, attemptId: string): Promise<void> =>
+  inLine(sandbox, attemptId, () => sandbox.stop(attemptId)).result;
+
+/**
+ * Bring the last files here, then remove the sandbox: for a round that is over, where the
+ * candidate can no longer do anything. Rejects, and keeps the sandbox, when it cannot be reached,
+ * so that it can be tried again. When the files themselves cannot be taken, trying again would
+ * never help: `leftBehind` is told why, and the copy stays as it was last brought in step.
+ */
+export function takeLastFiles(sandbox: Sandbox, attemptId: string, leftBehind: (reason: string) => Promise<void>): Promise<void> {
+  return inLine(sandbox, attemptId, async () => {
+    try {
+      await sandbox.pull(attemptId);
+    } catch (e) {
+      if (!(e instanceof UnusableFiles)) throw outOfStep(e);
+      await leftBehind(e.message);
+    }
+    await sandbox.stop(attemptId).catch(() => {});
+  }).result;
 }

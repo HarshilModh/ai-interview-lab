@@ -34,6 +34,10 @@ Files brought back from a cloud sandbox SHALL be written only inside the attempt
 - **WHEN** a command in the sandbox writes more than the limit into the workspace
 - **THEN** the candidate is told which limit was exceeded, and test runs are refused until the files are removed
 
+#### Scenario: Time runs out over a limit
+- **WHEN** the time of a round runs out while its workspace is over a limit
+- **THEN** the round is scored with the files as last brought in step, and the report says so
+
 ### Requirement: A cloud sandbox holds no secrets
 A cloud sandbox SHALL receive only the attempt's workspace files, the dependencies and the tools. It MUST NOT receive the bug definitions, solutions, locked stages, drawn bugs, session log, AI keys or the cloud service's key. Programs in it MUST NOT be reachable from the internet, and the candidate MUST NOT be able to obtain access rights to the cloud account from inside it.
 

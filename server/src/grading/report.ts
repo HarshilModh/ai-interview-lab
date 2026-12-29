@@ -242,6 +242,9 @@ export function buildReport(input: ReportInput): Report {
 
   const notes: string[] = [];
   if (timeRanOut) notes.push("The round ended when its time ran out; the server finished it.");
+  if (events.some((e) => e.type === "files-left")) {
+    notes.push("The last files could not be taken from the sandbox, because the workspace was over a limit or held a name that cannot be used. The final score and this report use the files as they were before that.");
+  }
   if (input.outcome === "abandoned") notes.push("This attempt was abandoned. The report is built from what was logged, with no final run and no explanations.");
   if (finalRun?.note) notes.push(finalRun.note);
   if (!signals.logComplete) notes.push("The session log starts partway through this attempt, so areas that need the early history are not scored.");

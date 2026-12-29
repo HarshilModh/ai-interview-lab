@@ -3,6 +3,8 @@ export interface Health {
   image: boolean;
   depsMissing: string[];
   ready: boolean;
+  /** What to do when not ready: a heading and the text under it. */
+  title: string | null;
   action: string | null;
 }
 export type ChallengeInfo = {

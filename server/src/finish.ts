@@ -13,6 +13,7 @@ import { explainKeys, finalRunMissing, resolveBugTests } from "./grading/outcome
 import { buildReport, renderMarkdown, type Report } from "./grading/report.js";
 import { feedbackLinks, type FeedbackLinks } from "./replay/links.js";
 import { isRunning, OUTPUT_FILE, requireSandboxReady, RESULT_FILE, runDirOf, runTests, type RunEvent, type RunResult } from "./runner.js";
+import { pullFiles } from "./sandbox/sync.js";
 import type { AttemptRecord } from "./store/Store.js";
 
 export const EXPLANATION_LIMIT = 600;
@@ -85,6 +86,15 @@ async function afterFinalRun(deps: Deps, rec: AttemptRecord, c: Challenge): Prom
 }
 
 /**
+ * Bring the last files here, then remove the sandbox. Throws, and leaves the sandbox alone, when
+ * the files cannot be brought here: the round is never scored without the candidate's last work.
+ */
+async function collectAndStop({ sandbox }: Deps, id: string): Promise<void> {
+  await pullFiles(sandbox, id);
+  await sandbox.stop(id).catch(() => {});
+}
+
+/**
  * Finish: freeze the attempt, remove its sandbox and terminals, run the tests
  * one last time and record the result as the final score. The status is written
  * before the run, so a crash leaves a frozen attempt, never an editable one.
@@ -100,21 +110,23 @@ export async function finishAttempt(
   if (rec.status === "finishing") throw new HttpError(409, "this attempt has already been finished");
   if (rec.status !== "active") throw new HttpError(409, "this attempt has ended");
   if (busy(rec.id)) throw new HttpError(409, "A test run is in progress. Wait for it to finish, then finish the attempt.");
-  // The candidate's Finish needs the sandbox engine. Time running out does not wait for it:
-  // the attempt is frozen anyway, and the final run is made later by resumeFinalRun.
-  if (trigger === "candidate") await requireSandboxReady(deps);
-
+  // Claimed before anything is waited for, so a second request cannot slip in.
   finalRunsInFlight.add(rec.id);
-  disarmDeadline(rec.id);
   try {
+    // The candidate's Finish needs the sandbox engine and the latest files. Time running out does
+    // not wait for them: the attempt is frozen anyway, and resumeFinalRun does the rest later.
+    if (trigger === "candidate") {
+      await requireSandboxReady(deps);
+      await pullFiles(sandbox, rec.id);
+    }
+    disarmDeadline(rec.id);
     const frozen = await store.update(rec.id, { status: "finishing" });
     await deps.onAttemptEnd?.(rec.id);
-    await sandbox.stop(rec.id).catch((e) => {
-      if (trigger === "candidate") throw e;
-    });
+    if (trigger === "candidate") await sandbox.stop(rec.id);
     await logEvent(store, rec.id, "finish", { score: frozen.lastScore, trigger });
     if (trigger === "time-up") {
       try {
+        await collectAndStop(deps, rec.id);
         await runTests(deps, frozen, c, emit);
       } catch (e) {
         console.error(`[finish] final run for ${rec.id} did not complete; it is retried on the next status request:`, e instanceof Error ? e.message : e);
@@ -199,7 +211,7 @@ export function finishForTimeUp(deps: Deps, id: string): Promise<void> {
     if (!fresh || fresh.status !== "active") return; // finished by the candidate meanwhile
     try {
       // Through requireAttempt like any request: after a restart this may be the first to touch the attempt.
-      const { rec: ready, challenge } = await requireAttempt(deps.store, id);
+      const { rec: ready, challenge } = await requireAttempt(deps, id);
       await finishAttempt(deps, ready, challenge, () => {}, "time-up");
     } catch (e) {
       // Already finishing (the candidate pressed Finish at the same moment): nothing to do.
@@ -223,10 +235,11 @@ export function resumeFinalRun(deps: Deps, rec: AttemptRecord, c: Challenge, eve
   finalRunsInFlight.add(rec.id);
   void (async () => {
     try {
+      await collectAndStop(deps, rec.id); // still there if it could not be reached when the round was finished
       await runTests(deps, rec, c, () => {});
       await afterFinalRun(deps, rec, c);
     } catch (e) {
-      // Docker down or similar: the attempt stays finishing and is tried again on the next status request.
+      // Sandbox engine down or similar: the attempt stays finishing and is tried again on the next status request.
       console.error(`[finish] final run for ${rec.id} did not complete:`, e instanceof Error ? e.message : e);
     } finally {
       finalRunsInFlight.delete(rec.id);
@@ -283,6 +296,7 @@ export async function submitExplanations(deps: Deps, rec: AttemptRecord, c: Chal
 export async function abandonAttempt(deps: Deps, rec: AttemptRecord, c: Challenge): Promise<AttemptRecord> {
   if (rec.status === "ended") throw new HttpError(409, "this attempt has ended");
   if (busy(rec.id)) throw new HttpError(409, "A test run is in progress. Wait for it to finish, then end the attempt.");
+  await pullFiles(deps.sandbox, rec.id); // the report shows the final files
   await logEvent(deps.store, rec.id, "abandon", { score: rec.lastScore });
   return closeAttempt(deps, rec, c, "abandoned");
 }

@@ -7,7 +7,8 @@ export interface Health {
   /** Challenge ids whose dependencies are missing or out of date. */
   depsMissing: string[];
   ready: boolean;
-  /** What the user should do, when not ready. */
+  /** What the user should do, when not ready: a heading and the text under it. */
+  title: string | null;
   action: string | null;
 }
 
@@ -16,7 +17,7 @@ export async function getHealth(sandbox: Sandbox): Promise<Health> {
   if (!a.engine) {
     return {
       engine: false, image: "missing", depsMissing: [], ready: false,
-      action: "Docker is not running. Start your Docker engine (Docker Desktop, OrbStack, ...).",
+      title: a.todo?.title ?? null, action: a.todo?.message ?? null,
     };
   }
   const depsMissing: string[] = [];
@@ -24,12 +25,6 @@ export async function getHealth(sandbox: Sandbox): Promise<Health> {
     if (!(await sandbox.depsReady(depsVolume(c.id), lockHash(c)))) depsMissing.push(c.id);
   }
   const ready = a.image === "current" && depsMissing.length === 0;
-  return {
-    engine: true, image: a.image, depsMissing, ready,
-    action: ready
-      ? null
-      : a.image === "outdated"
-        ? "The sandbox image is from an earlier version. Run `npm run setup` in the project folder."
-        : "Setup is incomplete. Run `npm run setup` in the project folder.",
-  };
+  const todo = ready ? null : (a.todo ?? sandbox.setupTodo);
+  return { engine: true, image: a.image, depsMissing, ready, title: todo?.title ?? null, action: todo?.message ?? null };
 }

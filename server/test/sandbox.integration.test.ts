@@ -17,7 +17,7 @@ describe.skipIf(!dockerReady)("DockerSandbox (needs Docker)", () => {
   }, 60_000);
 
   it("reports availability", async () => {
-    expect(await sandbox.available()).toEqual({ engine: true, image: "current" });
+    expect(await sandbox.available()).toEqual({ engine: true, image: "current", todo: null });
   });
 
   it("starts a labelled container named for the attempt", async () => {

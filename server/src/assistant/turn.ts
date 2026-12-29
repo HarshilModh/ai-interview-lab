@@ -5,6 +5,7 @@ import { ASSISTANT_LIMITS as L, type Tier } from "../config.js";
 import { HttpError } from "../errors.js";
 import { OUTPUT_FILE, runDirOf } from "../runner.js";
 import { RUNTIMES } from "../runtimes.js";
+import { pullFiles } from "../sandbox/sync.js";
 import type { AssistantContext, AttemptRecord } from "../store/Store.js";
 import { budgetUsedUp, claimTurn, messagesLeft, modelFor, parseTier, providerOf, recordedProvider, releaseTurn, tokensUsed, usageOf } from "./attemptSettings.js";
 import { extractCodeBlocks } from "./codeBlocks.js";
@@ -297,6 +298,10 @@ export async function runTurn(
 
   try {
     const started = Date.now();
+    // The assistant reads the files as they are now. A failure is thrown before the prompt is
+    // logged, so it costs no message.
+    await pullFiles(deps.sandbox, rec.id);
+    requireActive((await deps.store.get(rec.id)) ?? rec); // the round may have ended meanwhile
     const events = await deps.store.readEvents(rec.id);
 
     // ---------------- 2. LOG THE PROMPT ----------------

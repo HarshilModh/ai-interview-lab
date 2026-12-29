@@ -11,6 +11,7 @@ import { buildStaging, diffProtected, type FileChange } from "./protected.js";
 import { reportParsers, type TestResult } from "./reportParsers.js";
 import { computeScore, computeStageScore } from "./score.js";
 import { addStageToBaseline, loadStage } from "./stages.js";
+import { pullFiles } from "./sandbox/sync.js";
 import type { AttemptRecord, Score } from "./store/Store.js";
 
 export type RunEvent =
@@ -48,11 +49,10 @@ export function isRunning(attemptId: string): boolean {
   return running.has(attemptId);
 }
 
-/** Refuse with a 503 unless Docker is up and the test image is current. Used before any run (including the final one). */
+/** Refuse with a 503 unless the sandbox engine is up and its image is current. Used before any run (including the final one). */
 export async function requireSandboxReady(deps: Pick<Deps, "sandbox">): Promise<void> {
-  const health = await deps.sandbox.available();
-  if (!health.engine) throw new HttpError(503, "Docker is not running. Start your Docker engine, then try again.");
-  if (health.image !== "current") throw new HttpError(503, "Setup is incomplete. Run `npm run setup`, then try again.");
+  const { todo } = await deps.sandbox.available();
+  if (todo) throw new HttpError(503, `${todo.short}, then try again.`);
 }
 
 /**
@@ -76,6 +76,8 @@ export async function runTests(
   running.add(rec.id);
   try {
     await requireSandboxReady(deps);
+    // Before the final run the files were brought in step when the attempt was finished.
+    if (rec.status === "active") await pullFiles(deps.sandbox, rec.id);
   } catch (e) {
     running.delete(rec.id);
     throw e;
@@ -212,7 +214,7 @@ async function unlockNextStage(deps: Deps, id: string, challenge: Challenge, run
     const { title } = loadStage(source, number);
     addStageToBaseline(source, number, baselineDir(store, id));
     await store.update(id, { stages: { ...rec.stages, unlocked: number } });
-    placeStage(store, id, source, number);
+    await placeStage(deps, id, source, number);
     return { unlocked: { number, title }, log: () => logUnlock(store, id, source, number, run) };
   } catch (e) {
     console.error(`[stages] could not unlock the next stage of ${id}:`, e instanceof Error ? e.message : e);

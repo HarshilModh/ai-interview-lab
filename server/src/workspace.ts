@@ -106,13 +106,19 @@ export interface WriteOptions {
   force?: boolean;
 }
 
-/** Returns the new version and whether a changed file was overwritten. */
-export function writeWorkspaceFile(
-  workspaceRoot: string,
-  relPath: unknown,
-  content: unknown,
-  opts: WriteOptions = {},
-): { version: string; overwroteChange: boolean } {
+export interface CheckedWrite {
+  /** Where the file is in the workspace, with forward slashes. */
+  path: string;
+  content: string;
+  /** The version the file will have. */
+  version: string;
+  /** A file that had changed on disk is overwritten. */
+  overwroteChange: boolean;
+  write(): void;
+}
+
+/** Check a save without writing anything. Throws when it must be refused. */
+export function checkWorkspaceWrite(workspaceRoot: string, relPath: unknown, content: unknown, opts: WriteOptions = {}): CheckedWrite {
   if (typeof content !== "string") throw new HttpError(400, "content must be a string");
   if (Buffer.byteLength(content) > MAX_FILE_BYTES) throw new HttpError(413, "file is too large");
   const target = resolveInside(workspaceRoot, relPath);
@@ -132,9 +138,28 @@ export function writeWorkspaceFile(
       overwroteChange = true;
     }
   }
-  fs.mkdirSync(path.dirname(target), { recursive: true });
-  fs.writeFileSync(target, content);
-  return { version: versionOf(content), overwroteChange };
+  return {
+    path: path.relative(fs.realpathSync(workspaceRoot), target).split(path.sep).join("/"),
+    content,
+    version: versionOf(content),
+    overwroteChange,
+    write: () => {
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, content);
+    },
+  };
+}
+
+/** Returns the new version and whether a changed file was overwritten. */
+export function writeWorkspaceFile(
+  workspaceRoot: string,
+  relPath: unknown,
+  content: unknown,
+  opts: WriteOptions = {},
+): { version: string; overwroteChange: boolean } {
+  const { write, version, overwroteChange } = checkWorkspaceWrite(workspaceRoot, relPath, content, opts);
+  write();
+  return { version, overwroteChange };
 }
 
 /**

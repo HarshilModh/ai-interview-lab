@@ -347,8 +347,11 @@ export function App() {
     if (!attemptId) return;
     try {
       setTree(await api.tree(attemptId));
-    } catch {
-      return; // server unreachable: the health notice covers it
+    } catch (e) {
+      // 503: the sandbox's files could not be read, so what is shown may be old. Any other
+      // failure is an unreachable server, which the health notice covers.
+      if (e instanceof ApiError && e.status === 503) setNotice(e.message);
+      return;
     }
     for (const path of tabsRef.current) {
       const b = buffersRef.current[path];
@@ -803,7 +806,7 @@ export function App() {
           </div>
         </div>
       )}
-      {/* Docker down or setup missing blocks everything. An unreachable server does not:
+      {/* A sandbox that is not ready blocks everything. An unreachable server does not:
           the candidate can keep typing, and saving resumes when it is back. */}
       {blocked && !frozen && !healthError && <BlockingNotice health={health} error={null} />}
     </div>

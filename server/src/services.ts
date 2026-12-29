@@ -1,12 +1,47 @@
 import type { Deps } from "./attempts.js";
 import { configuredAssistant } from "./assistant/select.js";
-import { config } from "./config.js";
+import { config, type Env } from "./config.js";
 import { DockerSandbox } from "./sandbox/DockerSandbox.js";
+import { notConnected } from "./sandbox/notConnected.js";
 import { FsStore } from "./store/FsStore.js";
 
-/** The implementations used in the local phase. */
-export const deps: Deps = {
-  sandbox: new DockerSandbox({ image: config.image, label: config.label, containerPrefix: config.containerPrefix, imageVersion: config.imageVersion }),
-  store: new FsStore(config.attemptsDir),
-  assistant: configuredAssistant(),
-};
+/**
+ * THE TWO MODES
+ *
+ * local    everything on this computer: code runs in Docker, rounds are files in attempts/
+ * hosted   nothing on the player's computer: code runs in cloud sandboxes
+ *
+ * The mode decides everything together, here and nowhere else. No other setting chooses a
+ * sandbox or a store, so the two can never be mixed.
+ */
+export type Mode = "local" | "hosted";
+
+/** The mode the server was started in: local unless REHEARSE_MODE says otherwise. Throws for any other value. */
+export function readMode(env: Env = process.env): Mode {
+  const mode = env.REHEARSE_MODE?.trim() || "local";
+  if (mode !== "local" && mode !== "hosted") {
+    throw new Error(`REHEARSE_MODE is ${JSON.stringify(mode)}, but it must be "local" or "hosted".`);
+  }
+  return mode;
+}
+
+/**
+ * The implementations a mode uses. Async because what belongs to the hosted version only is
+ * imported inside its branch, so local mode never loads it.
+ */
+export async function createServices(mode: Mode): Promise<Deps> {
+  if (mode === "hosted") {
+    return {
+      sandbox: notConnected,
+      // Files for now, in a folder of their own. A database comes with accounts.
+      store: new FsStore(config.hostedAttemptsDir),
+      // API keys only. A provider that signs in through a program on this computer belongs to local mode.
+      assistant: configuredAssistant(),
+    };
+  }
+  return {
+    sandbox: new DockerSandbox({ image: config.image, label: config.label, containerPrefix: config.containerPrefix, imageVersion: config.imageVersion }),
+    store: new FsStore(config.attemptsDir),
+    assistant: configuredAssistant(),
+  };
+}

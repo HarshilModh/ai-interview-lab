@@ -36,12 +36,16 @@ if (!process.env.VITEST || process.env.ASSISTANT_LIVE_TEST === "1") {
 }
 
 export const config = {
+  /** This computer only, in both modes: there are no accounts yet that could tell people apart. */
   host: "127.0.0.1",
   port: Number(process.env.API_PORT ?? 4310),
   challengesDir: process.env.CHALLENGES_DIR ?? path.join(ROOT, "challenges"),
   /** Round templates (templates/*.json); overridable for tests and live checks. */
   templatesDir: process.env.TEMPLATES_DIR ?? path.join(ROOT, "templates"),
+  /** Rounds of local mode. */
   attemptsDir: process.env.ATTEMPTS_DIR ?? path.join(ROOT, "attempts"),
+  /** Rounds of hosted mode. Not a setting, so the two can never be the same folder by mistake. */
+  hostedAttemptsDir: path.join(ROOT, "attempts-hosted"),
   image: process.env.SANDBOX_IMAGE ?? "interview-sandbox",
   /** Label on every container we create; orphan cleanup removes by this label only. */
   label: process.env.SANDBOX_LABEL ?? "ai-interview-lab=1",

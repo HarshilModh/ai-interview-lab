@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
-import type { Availability, ExecOptions, ExecResult, RunSpec, Sandbox, SandboxSpec, SandboxState } from "./Sandbox.js";
+import * as pty from "node-pty";
+import type { Availability, ExecOptions, ExecResult, RunSpec, Sandbox, SandboxSpec, SandboxState, Shell, ShellSize, Todo } from "./Sandbox.js";
 
 export interface DockerSandboxOptions {
   image: string;
@@ -39,6 +40,21 @@ function docker(args: string[], timeoutMs = 60_000): Promise<Run> {
   });
 }
 
+const START_ENGINE: Todo = {
+  title: "Start Docker",
+  message: "Docker is not running. Start your Docker engine (Docker Desktop, OrbStack, ...).",
+  short: "Docker is not running. Start your Docker engine",
+};
+const RUN_SETUP: Todo = {
+  title: "Finish setup",
+  message: "Setup is incomplete. Run `npm run setup` in the project folder.",
+  short: "Setup is incomplete. Run `npm run setup`",
+};
+const RERUN_SETUP: Todo = {
+  ...RUN_SETUP,
+  message: "The sandbox image is from an earlier version. Run `npm run setup` in the project folder.",
+};
+
 const ID_RE = /^[a-z0-9]{6,40}$/;
 
 /**
@@ -56,6 +72,8 @@ done
 true`;
 
 export class DockerSandbox implements Sandbox {
+  readonly setupTodo = RUN_SETUP;
+
   constructor(private readonly opts: DockerSandboxOptions) {}
 
   private name(attemptId: string): string {
@@ -66,10 +84,12 @@ export class DockerSandbox implements Sandbox {
   async available(): Promise<Availability> {
     const info = await docker(["info", "--format", "{{.ServerVersion}}"], 10_000);
     const engine = info.code === 0 && info.stdout.trim() !== "";
-    if (!engine) return { engine: false, image: "missing" };
+    if (!engine) return { engine: false, image: "missing", todo: START_ENGINE };
     const img = await docker(["image", "inspect", "--format", '{{index .Config.Labels "lab.image.version"}}', this.opts.image], 10_000);
-    if (img.code !== 0) return { engine: true, image: "missing" };
-    return { engine: true, image: Number(img.stdout.trim()) >= this.opts.imageVersion ? "current" : "outdated" };
+    if (img.code !== 0) return { engine: true, image: "missing", todo: RUN_SETUP };
+    return Number(img.stdout.trim()) >= this.opts.imageVersion
+      ? { engine: true, image: "current", todo: null }
+      : { engine: true, image: "outdated", todo: RERUN_SETUP };
   }
 
   /** Flags shared by attempt containers and one-off run containers. */
@@ -157,12 +177,29 @@ export class DockerSandbox implements Sandbox {
     });
   }
 
-  shell(attemptId: string): { file: string; args: string[] } {
+  async openShell(attemptId: string, { cols, rows }: ShellSize): Promise<Shell> {
+    const args = ["exec", "-it", "-e", "TERM=xterm-256color", this.name(attemptId), "bash", "--rcfile", "/etc/lab/bashrc", "-i"];
+    const proc = pty.spawn("docker", args, {
+      name: "xterm-256color", cols, rows, encoding: null,
+      // The shell runs in the sandbox; the client only needs to find the program.
+      env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", DOCKER_HOST: process.env.DOCKER_HOST ?? "" },
+    });
+    // Resizing and killing throw once the client has exited; the exit is reported by onExit.
+    const ifOpen = (fn: () => void) => {
+      try { fn(); } catch { /* already closed */ }
+    };
     return {
-      file: "docker",
-      args: ["exec", "-it", "-e", "TERM=xterm-256color", this.name(attemptId), "bash", "--rcfile", "/etc/lab/bashrc", "-i"],
+      onData: (listener) => void proc.onData((raw) => listener(Buffer.isBuffer(raw) ? raw : Buffer.from(raw as unknown as string, "utf8"))),
+      onExit: (listener) => void proc.onExit(() => listener()),
+      write: (data) => proc.write(data),
+      resize: (size) => ifOpen(() => proc.resize(size.cols, size.rows)),
+      kill: () => ifOpen(() => proc.kill()),
     };
   }
+
+  // The workspace folder is mounted in the container, so both sides always see the same files.
+  async push(): Promise<void> {}
+  async pull(): Promise<void> {}
 
   async ensure(spec: SandboxSpec): Promise<void> {
     if ((await this.status(spec.attemptId)) === "running") return;
@@ -219,6 +256,7 @@ export class DockerSandbox implements Sandbox {
     await docker(["rm", "-f", this.name(attemptId)]);
   }
 
+  /** Removes every container of an earlier run: their files are on this computer, so a new container loses nothing. */
   async cleanupOrphans(): Promise<number> {
     const r = await docker(["ps", "-aq", "--filter", `label=${this.opts.label}`]);
     const ids = r.stdout.split("\n").map((s) => s.trim()).filter(Boolean);

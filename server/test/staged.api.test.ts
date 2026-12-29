@@ -40,7 +40,7 @@ const sandbox: Sandbox = {
   ...stubSandbox(),
   available: async () => {
     if (dockerDelayMs) await new Promise((r) => setTimeout(r, dockerDelayMs));
-    return { engine: true, image: "current" };
+    return { engine: true, image: "current", todo: null };
   },
   runOnce: async (spec) => {
     duringRun();

@@ -26,7 +26,7 @@ E2B's documentation, read on 28 December 2026. The trial's measurements are belo
 ## Decisions
 
 ### 0. One switch for everything
-`REHEARSE_MODE` is `local` (default) or `hosted`. `npm run dev` sets `local` and `npm run dev:hosted` sets `hosted`, so a line in `.env` cannot change what the normal command does. One function in `services.ts` builds the set of services for a mode, and it is the only place that asks for the mode:
+`REHEARSE_MODE` is `local` (default) or `hosted`. `npm run dev` sets `local` and `npm run dev:hosted` sets `hosted`, so a line in `.env` cannot change what the normal command does. Both go through `scripts/dev.mjs`, because setting a variable in front of a command does not work on Windows. One function in `services.ts` builds the set of services for a mode, and it is the only place that asks for the mode:
 
 | | Local | Hosted |
 |---|---|---|
@@ -71,8 +71,15 @@ Alternative: send every file operation to the sandbox. That makes some 20 files 
 ### 3. Two operations bring files in step
 `Sandbox` gains:
 
-- `push(attemptId, changes)`: put these files into the sandbox, or delete them there. Called when a file is saved and when a stage unlocks. The save is confirmed after it.
+- `push(attemptId, changes)`: put these files into the sandbox, or delete them there. Called when a file is saved and when a stage unlocks. A save goes to the sandbox before it is written to the copy, so a save that fails has changed nothing here and can be repeated.
 - `pull(attemptId)`: bring the sandbox's changes into the copy. Called when a terminal command ends (before the browser is told to refresh), before the tree or a file is read, before the stale-save check, before a scored run, before the assistant reads, and before pause, finish and end.
+
+A failure refuses the action with the reason. Two moments have nobody to refuse:
+
+- Time runs out: the attempt is frozen, its sandbox is kept, and the final run waits until the files are here. It is tried again with each status request, like a final run with the engine stopped.
+- A stage unlocks: the run counts, and the next request adds the stage's files again.
+
+Ending a round without finishing is refused too, because its report shows the final files. A sandbox that no longer exists has nothing to bring, so a lost one does not block it.
 
 For Docker both do nothing. For the cloud, `pull` runs a small program from the image that lists path, type, size, modification time and SHA-256 of every file outside the hidden folders. It compares the list with that of the last pull and fetches only what differs, as one archive. Calls for one attempt run one after another, and calls made while one waits share its result.
 
@@ -132,7 +139,7 @@ If a sandbox is gone, a new one starts from the copy. At most the changes of a c
 The attempt record gains `cloudUsage`: seconds and vCPU and GiB of the round's sandbox and of its runs. It is not shown to the candidate. It answers what a round costs, which later pieces need.
 
 ### 12. Messages
-`available()` also returns what the user should do, written by the implementation, so "Docker is not running" no longer appears in shared code. A cloud answer is remembered for 30 seconds, so the page's status checks do not call E2B each time.
+`available()` also returns what the user should do, written by the implementation, so "Docker is not running" no longer appears in shared code. Until group 4 connects the cloud, hosted mode has a stand-in that says so and runs nothing. A cloud answer is remembered for 30 seconds, so the page's status checks do not call E2B each time.
 
 ## Risks / Trade-offs
 

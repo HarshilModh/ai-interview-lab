@@ -1,5 +1,6 @@
 node_modules/
 attempts/
+attempts-hosted/
 dist/
 # Bug drafts made by `npm run make-bug`
 .bug-drafts/

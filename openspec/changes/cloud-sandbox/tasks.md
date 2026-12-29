@@ -13,10 +13,10 @@ Tests that use E2B run only with `E2B_LIVE_TEST=1` and a key, and each removes w
 
 ## 2. A sandbox interface that fits both
 
-- [ ] 2.1 Replace `shell()` with `openShell()` and move `node-pty` into `DockerSandbox`. Verify that the terminal integration tests pass unchanged.
-- [ ] 2.2 Let `available()` say what to do, and use it in the health answer, the terminal, the runner and the blocking notice. Verify that the Docker messages are the same as before and that none is left in shared code.
-- [ ] 2.3 Add `push` and `pull`, which do nothing for Docker, and call them at the moments in decision 3. Verify with a recording stand-in that each moment calls them in the right order, and that a failure stops the action with a reason.
-- [ ] 2.4 Give `cleanupOrphans` the attempts to keep, and add the two modes of decision 0 with `npm run dev:hosted` and `attempts-hosted/` ignored by git. Verify the `run-mode` scenarios: local mode with an E2B key set contacts and loads nothing of E2B, a mistyped mode does not start, each mode lists only its own rounds, and hosted mode offers no CLI sign-in and listens only on this computer.
+- [x] 2.1 Replace `shell()` with `openShell()` and move `node-pty` into `DockerSandbox`. Verify that the terminal integration tests pass unchanged.
+- [x] 2.2 Let `available()` say what to do, and use it in the health answer, the terminal, the runner and the blocking notice. Verify that the Docker messages are the same as before and that none is left in shared code.
+- [x] 2.3 Add `push` and `pull`, which do nothing for Docker, and call them at the moments in decision 3. Verify with a recording stand-in that each moment calls them in the right order, and that a failure stops the action with a reason.
+- [x] 2.4 Give `cleanupOrphans` the attempts to keep, and add the two modes of decision 0 with `npm run dev:hosted` and `attempts-hosted/` ignored by git. Verify the `run-mode` scenarios: local mode with an E2B key set contacts and loads nothing of E2B, a mistyped mode does not start, each mode lists only its own rounds, and hosted mode offers no CLI sign-in and listens only on this computer.
 
 ## 3. Files in step
 

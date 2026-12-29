@@ -14,7 +14,8 @@ import { draw, isValidDraw, NoDrawError } from "./pool.js";
 import { HttpError } from "./errors.js";
 import { getHealth } from "./health.js";
 import { diffTrees, listFiles } from "./protected.js";
-import type { Sandbox, SandboxSpec } from "./sandbox/Sandbox.js";
+import type { Sandbox, SandboxSpec, WorkspaceChange } from "./sandbox/Sandbox.js";
+import { pushFiles } from "./sandbox/sync.js";
 import { explainKeys, finalRunMissing } from "./grading/outcome.js";
 import { addStageFiles, loadStage, matchBaselineToStages, stageFiles, stageTask, type StagedSource } from "./stages.js";
 import type { AttemptRecord, Score, StageProgress, Store } from "./store/Store.js";
@@ -207,15 +208,22 @@ async function rebuildBaseline(store: Store, rec: AttemptRecord, c: Challenge): 
 export const stagesOf = (rec: AttemptRecord, stages: StageProgress, c: Challenge): StagedSource =>
   ({ id: rec.challengeId, dir: c.dir, stages: stages.ids });
 
-/** Add an unlocked stage's files to the workspace. A failure is reported and nothing more: scored runs use the baseline's copy. */
-export function placeStage(store: Store, id: string, source: StagedSource, n: number): void {
+/**
+ * Add an unlocked stage's files to the workspace and the sandbox. A file that cannot be added to
+ * the workspace is reported and nothing more: scored runs use the baseline's copy. Throws when
+ * the sandbox cannot be reached.
+ */
+export async function placeStage({ sandbox, store }: Pick<Deps, "sandbox" | "store">, id: string, source: StagedSource, n: number): Promise<void> {
+  const placed: WorkspaceChange[] = [];
   for (const f of stageFiles(source, n)) {
     try {
       placeInWorkspace(workspaceDir(store, id), f.path, f.content);
+      placed.push({ path: f.path, content: f.content });
     } catch (e) {
       console.error(`[stages] could not add ${f.path} to the workspace of ${id}:`, e instanceof Error ? e.message : e);
     }
   }
+  await pushFiles(sandbox, id, placed);
 }
 
 /** Log that stage `n` unlocked. Names its files, never their content, and nothing about later stages. */
@@ -233,20 +241,22 @@ export function unsettle(store: Store, id: string): void {
   settled.get(store)?.delete(id);
 }
 
-function settleStages(store: Store, rec: AttemptRecord, c: Challenge): Promise<void> {
+function settleStages(deps: Pick<Deps, "sandbox" | "store">, rec: AttemptRecord, c: Challenge): Promise<void> {
+  const { store } = deps;
   if (!rec.stages || rec.status !== "active") return Promise.resolve();
   let byId = settled.get(store);
   if (!byId) settled.set(store, (byId = new Map()));
   let work = byId.get(rec.id);
   if (!work) {
-    work = settle(store, rec.id, stagesOf(rec, rec.stages, c), rec.stages.unlocked);
+    work = settle(deps, rec.id, stagesOf(rec, rec.stages, c), rec.stages.unlocked);
     byId.set(rec.id, work);
     work.catch(() => unsettle(store, rec.id));
   }
   return work;
 }
 
-async function settle(store: Store, id: string, source: StagedSource, unlocked: number): Promise<void> {
+async function settle(deps: Pick<Deps, "sandbox" | "store">, id: string, source: StagedSource, unlocked: number): Promise<void> {
+  const { store } = deps;
   try {
     matchBaselineToStages(source, unlocked, baselineDir(store, id));
   } catch (e) {
@@ -258,17 +268,18 @@ async function settle(store: Store, id: string, source: StagedSource, unlocked: 
   if (unlocked < 2) return;
   const logged = (await store.readEvents(id)).some((e) => e.type === "stage-unlock" && e.data.stage === unlocked);
   if (logged) return;
-  placeStage(store, id, source, unlocked);
+  await placeStage(deps, id, source, unlocked);
   await logUnlock(store, id, source, unlocked, lastRunNumber(store, id));
 }
 
-export async function requireAttempt(store: Store, id: string): Promise<{ rec: AttemptRecord; challenge: Challenge }> {
+export async function requireAttempt(deps: Pick<Deps, "sandbox" | "store">, id: string): Promise<{ rec: AttemptRecord; challenge: Challenge }> {
+  const { store } = deps;
   const rec = await store.get(id);
   if (!rec) throw new HttpError(404, "attempt not found");
   const challenge = loadChallenge(rec.challengeId);
   if (!challenge) throw new HttpError(500, "this attempt's challenge is no longer installed");
   await ensureBaseline(store, rec, challenge);
-  await settleStages(store, rec, challenge);
+  await settleStages(deps, rec, challenge);
   return { rec, challenge };
 }
 

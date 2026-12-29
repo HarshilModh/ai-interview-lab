@@ -32,12 +32,51 @@ export interface ExecResult {
   output: string;
 }
 
+/** What the user should do before rounds can be played. Written by the implementation, which knows its own engine. */
+export interface Todo {
+  /** The heading of the page's notice, e.g. "Finish setup". */
+  title: string;
+  /** Full sentences, for the page's notice. */
+  message: string;
+  /** The same in short and without its last full stop, so ", then try again." can follow. */
+  short: string;
+}
+
 export interface Availability {
   /** The sandbox engine answers. */
   engine: boolean;
   /** missing: never built. outdated: built by an earlier version; setup must be rerun. */
   image: "current" | "outdated" | "missing";
+  /** Null when the engine answers and the image is current. */
+  todo: Todo | null;
 }
+
+export interface ShellSize {
+  cols: number;
+  rows: number;
+}
+
+/** An open interactive shell. */
+export interface Shell {
+  /** Called with everything the shell prints, in order. Nothing printed before this call is lost. */
+  onData(listener: (data: Buffer) => void): void;
+  onExit(listener: () => void): void;
+  write(data: string): void;
+  resize(size: ShellSize): void;
+  /** Close the connection to the shell. Does nothing when it is already closed. */
+  kill(): void;
+}
+
+/** A file the server changed in its copy of the workspace. */
+export interface WorkspaceChange {
+  /** Relative to the workspace, with forward slashes. */
+  path: string;
+  /** The new content, or null when the file was deleted. */
+  content: Buffer | null;
+}
+
+/** An error whose message may be shown to the candidate. It must hold no key and no path of this computer. */
+export class SandboxError extends Error {}
 
 export type SandboxState = "running" | "missing";
 
@@ -47,6 +86,8 @@ export type SandboxState = "running" | "missing";
  */
 export interface Sandbox {
   available(): Promise<Availability>;
+  /** What to do when setup was never completed, e.g. when `depsReady` is false. */
+  readonly setupTodo: Todo;
   /** True when the named dependency volume exists and matches the given hash. */
   depsReady(volume: string, lockHash: string): Promise<boolean>;
   start(spec: SandboxSpec): Promise<void>;
@@ -59,10 +100,24 @@ export interface Sandbox {
    * no processes with the attempt's sandbox. Always removed afterwards.
    */
   runOnce(spec: RunSpec, cmd: string[], opts?: ExecOptions): Promise<ExecResult>;
-  /** Program and arguments that open an interactive shell in the attempt's sandbox. */
-  shell(attemptId: string): { file: string; args: string[] };
+  /** Open an interactive shell in the attempt's sandbox, in the workspace. */
+  openShell(attemptId: string, size: ShellSize): Promise<Shell>;
+  /**
+   * Put files the server changed into the attempt's sandbox. Does nothing where the sandbox
+   * shares the workspace folder. Call it through sync.ts, which turns a failure into a refusal.
+   */
+  push(attemptId: string, changes: WorkspaceChange[]): Promise<void>;
+  /**
+   * Bring files changed in the attempt's sandbox into the server's copy of the workspace.
+   * Does nothing where they share the folder, or when the sandbox no longer exists. Rejects
+   * when the sandbox cannot be reached, so that old files are never taken for new ones.
+   */
+  pull(attemptId: string): Promise<void>;
   stop(attemptId: string): Promise<void>;
   status(attemptId: string): Promise<SandboxState>;
-  /** Remove sandboxes left by an earlier server run. Returns how many. */
-  cleanupOrphans(): Promise<number>;
+  /**
+   * Remove sandboxes left by an earlier server run. Returns how many. `keep` names the
+   * attempts that have not ended: a sandbox that holds files of its own is kept for them.
+   */
+  cleanupOrphans(keep: string[]): Promise<number>;
 }

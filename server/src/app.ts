@@ -18,7 +18,9 @@ import { getHealth } from "./health.js";
 import { narrativeFor, writeNarrativeFor } from "./narrative/service.js";
 import { fileAtStep, filesAtStep, timelineFor } from "./replay/read.js";
 import { isRunning, runTests, type RunEvent } from "./runner.js";
-import { readTree, readWorkspaceFile, resolveInside, writeWorkspaceFile } from "./workspace.js";
+import { pullFiles, pushFiles } from "./sandbox/sync.js";
+import type { AttemptRecord } from "./store/Store.js";
+import { checkWorkspaceWrite, readTree, readWorkspaceFile, resolveInside } from "./workspace.js";
 
 type Handler = (req: Request, res: Response) => Promise<unknown>;
 const wrap = (h: Handler) => (req: Request, res: Response, next: NextFunction) => {
@@ -99,9 +101,15 @@ export function createApp(deps: Deps) {
    * timer was missed. Writes are refused by requireActive in the same moment.
    */
   const attemptFor = async (id: string) => {
-    const found = await requireAttempt(deps.store, id);
+    const found = await requireAttempt(deps, id);
     if (found.rec.status === "active" && pastDeadline(found.rec.deadline)) void finishForTimeUp(deps, found.rec.id);
     return found;
+  };
+
+  /** The attempt's workspace, with what its sandbox changed. Once the round is over there is only the server's copy. */
+  const currentWorkspace = async (rec: AttemptRecord) => {
+    if (rec.status === "active") await pullFiles(deps.sandbox, rec.id);
+    return workspaceDir(deps.store, rec.id);
   };
 
   app.get("/api/challenges", wrap(async (_req, res) => {
@@ -130,7 +138,7 @@ export function createApp(deps: Deps) {
   app.post("/api/attempts", wrap(async (req, res) => {
     const rec = await startAttempt(deps, req.body?.challengeId, req.body?.assistant, req.body?.templateId);
     armDeadline(deps, rec);
-    const { challenge } = await requireAttempt(deps.store, rec.id);
+    const { challenge } = await requireAttempt(deps, rec.id);
     res.status(201).json(await viewAttempt(deps, rec, challenge));
   }));
 
@@ -203,13 +211,13 @@ export function createApp(deps: Deps) {
 
   app.get("/api/attempts/:id/tree", wrap(async (req, res) => {
     const { rec } = await attemptFor(req.params.id);
-    res.json({ tree: readTree(workspaceDir(deps.store, rec.id)) });
+    res.json({ tree: readTree(await currentWorkspace(rec)) });
   }));
 
   app.get("/api/attempts/:id/file", wrap(async (req, res) => {
     const { rec } = await attemptFor(req.params.id);
     const p = req.query.path;
-    res.json({ path: p, ...readWorkspaceFile(workspaceDir(deps.store, rec.id), p) });
+    res.json({ path: p, ...readWorkspaceFile(await currentWorkspace(rec), p) });
   }));
 
   app.put("/api/attempts/:id/file", wrap(async (req, res) => {
@@ -217,10 +225,15 @@ export function createApp(deps: Deps) {
     requireActive(rec);
     const content = req.body?.content;
     const baseVersion = req.body?.baseVersion;
-    const result = writeWorkspaceFile(workspaceDir(deps.store, rec.id), req.query.path, content, {
+    const save = checkWorkspaceWrite(await currentWorkspace(rec), req.query.path, content, {
       baseVersion: baseVersion === null || typeof baseVersion === "string" ? baseVersion : undefined,
       force: req.body?.force === true,
     });
+    // The sandbox first: when it cannot be reached, nothing was saved and the save can be tried again.
+    await pushFiles(deps.sandbox, rec.id, [{ path: save.path, content: Buffer.from(save.content) }]);
+    // Bringing the files in step takes time, and the round may have been finished meanwhile.
+    requireActive((await deps.store.get(rec.id)) ?? rec);
+    save.write();
     // Snapshot and log after the write has succeeded; neither can fail the save.
     try {
       const hash = await deps.store.putSnapshot(rec.id, content);
@@ -228,12 +241,12 @@ export function createApp(deps: Deps) {
         path: String(req.query.path),
         bytes: Buffer.byteLength(content),
         snapshot: hash,
-        overwroteChange: result.overwroteChange,
+        overwroteChange: save.overwroteChange,
       });
     } catch (e) {
       console.error(`[session-log] could not snapshot a save for attempt ${rec.id}:`, e instanceof Error ? e.message : e);
     }
-    res.json({ ok: true, version: result.version });
+    res.json({ ok: true, version: save.version });
   }));
 
   // Events the browser reports. Only these two types are accepted from it;

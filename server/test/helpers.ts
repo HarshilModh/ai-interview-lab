@@ -83,7 +83,8 @@ export function fakeAssistant(
  */
 export function stubSandbox(): Sandbox {
   return {
-    available: async () => ({ engine: true, image: "current" }),
+    available: async () => ({ engine: true, image: "current", todo: null }),
+    setupTodo: { title: "Finish setup", message: "Set up the stub.", short: "Set up the stub" },
     depsReady: async () => true,
     start: async () => {},
     ensure: async () => {},
@@ -91,7 +92,9 @@ export function stubSandbox(): Sandbox {
     runOnce: async () => {
       throw new Error("the stub sandbox cannot run tests");
     },
-    shell: () => ({ file: "true", args: [] }),
+    openShell: async () => ({ onData: () => {}, onExit: () => {}, write: () => {}, resize: () => {}, kill: () => {} }),
+    push: async () => {},
+    pull: async () => {},
     stop: async () => {},
     status: async () => "running",
     cleanupOrphans: async () => 0,

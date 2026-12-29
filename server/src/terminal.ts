@@ -2,7 +2,6 @@ import fs from "node:fs";
 import type http from "node:http";
 import path from "node:path";
 import type { Duplex } from "node:stream";
-import * as pty from "node-pty";
 import { WebSocketServer, type WebSocket } from "ws";
 import { LOCAL_HOSTS } from "./app.js";
 import { logEvent, metaDir, requireAttempt, specFor, type Deps } from "./attempts.js";
@@ -10,6 +9,8 @@ import { config } from "./config.js";
 import { HttpError } from "./errors.js";
 import { pastDeadline } from "./clock.js";
 import { decodeCommand, MarkerParser } from "./markers.js";
+import type { Shell } from "./sandbox/Sandbox.js";
+import { pullFiles } from "./sandbox/sync.js";
 
 const ROUTE = /^\/api\/attempts\/([a-z0-9]{6,40})\/terminal(?:\?(.*))?$/;
 const TRANSCRIPT_CAP_BYTES = 20 * 1024 * 1024;
@@ -18,7 +19,7 @@ interface Session {
   id: number;
   attemptId: string;
   ws: WebSocket;
-  proc: pty.IPty;
+  shell: Shell;
   shellPid: number | null;
   pending: { command: string; startedAt: number } | null;
   closed: boolean;
@@ -86,16 +87,15 @@ export function attachTerminals(server: http.Server, deps: Deps): Terminals {
     let spec;
     let deadline: string | undefined;
     try {
-      const { rec, challenge } = await requireAttempt(deps.store, attemptId);
+      const { rec, challenge } = await requireAttempt(deps, attemptId);
       if (rec.status !== "active") return reject(ws, "This attempt has ended, so its terminal is closed.");
       if (pastDeadline(rec.deadline)) return reject(ws, "Time is up for this round, so its terminal is closed.");
       deadline = rec.deadline;
       if ((sessions.get(attemptId)?.size ?? 0) >= config.maxTerminalsPerAttempt) {
         return reject(ws, `At most ${config.maxTerminalsPerAttempt} terminals can be open for one attempt.`);
       }
-      const a = await deps.sandbox.available();
-      if (!a.engine) return reject(ws, "Docker is not running. Start your Docker engine, then reconnect.");
-      if (a.image !== "current") return reject(ws, "Setup is incomplete. Run `npm run setup`, then reconnect.");
+      const { todo } = await deps.sandbox.available();
+      if (todo) return reject(ws, `${todo.short}, then reconnect.`);
       spec = specFor(deps.store, rec, challenge);
       await deps.sandbox.ensure(spec);
     } catch (e) {
@@ -103,17 +103,14 @@ export function attachTerminals(server: http.Server, deps: Deps): Terminals {
     }
     if (ws.readyState !== ws.OPEN) return;
 
-    const { file, args } = deps.sandbox.shell(attemptId);
-    let proc: pty.IPty;
+    let shell: Shell;
     try {
-      proc = pty.spawn(file, args, {
-        name: "xterm-256color", cols, rows, encoding: null,
-        // The shell runs in the sandbox; the client only needs to find the program.
-        env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", DOCKER_HOST: process.env.DOCKER_HOST ?? "" },
-      });
+      shell = await deps.sandbox.openShell(attemptId, { cols, rows });
     } catch {
       return reject(ws, "The terminal could not be started.");
     }
+    // The page may have gone away while the shell was opening.
+    if (ws.readyState !== ws.OPEN) return shell.kill();
 
     const id = nextSession++;
     const started = Date.now();
@@ -138,7 +135,7 @@ export function attachTerminals(server: http.Server, deps: Deps): Terminals {
     };
 
     const session: Session = {
-      id, attemptId, ws, proc, shellPid: null, pending: null, closed: false,
+      id, attemptId, ws, shell, shellPid: null, pending: null, closed: false,
       close: async (message: string) => {
         if (session.closed) return;
         session.closed = true;
@@ -148,7 +145,7 @@ export function attachTerminals(server: http.Server, deps: Deps): Terminals {
             session: id, command: session.pending.command, exitStatus: null, durationMs: Date.now() - session.pending.startedAt,
           });
         }
-        try { proc.kill(); } catch { /* already gone */ }
+        shell.kill();
         // Killing the client does not always end the shell inside the sandbox,
         // so end the shell's whole session there too.
         if (session.shellPid) {
@@ -167,8 +164,8 @@ export function attachTerminals(server: http.Server, deps: Deps): Terminals {
     if (!sessions.has(attemptId)) sessions.set(attemptId, new Set());
     sessions.get(attemptId)!.add(session);
 
-    proc.onData((raw) => {
-      const { clean, markers } = parser.feed(Buffer.isBuffer(raw) ? raw : Buffer.from(raw as unknown as string, "utf8"));
+    shell.onData((data) => {
+      const { clean, markers } = parser.feed(data);
       for (const mk of markers) {
         if (mk.kind === "P") session.shellPid = clamp(mk.value, 1, 4_194_304, 0) || null;
         else if (mk.kind === "C") session.pending = { command: decodeCommand(mk.value), startedAt: Date.now() };
@@ -178,7 +175,10 @@ export function attachTerminals(server: http.Server, deps: Deps): Terminals {
           void logEvent(deps.store, attemptId, "terminal-cmd", {
             session: id, command, exitStatus: clamp(mk.value, 0, 255, 0), durationMs: Date.now() - startedAt,
           });
-          if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: "cmd" }));
+          // The page reads the files again when told, so they must be here first. If they could
+          // not be brought here it is told anyway: its request then fails with the reason.
+          const tell = () => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: "cmd" })); };
+          pullFiles(deps.sandbox, attemptId).then(tell, tell);
         }
       }
       if (clean.length) {
@@ -186,7 +186,7 @@ export function attachTerminals(server: http.Server, deps: Deps): Terminals {
         if (ws.readyState === ws.OPEN) ws.send(clean, { binary: true });
       }
     });
-    proc.onExit(() => void session.close("The shell exited."));
+    shell.onExit(() => void session.close("The shell exited."));
 
     ws.on("message", (data, isBinary) => {
       if (isBinary || session.closed) return;
@@ -202,10 +202,10 @@ export function attachTerminals(server: http.Server, deps: Deps): Terminals {
           if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: "error", message: "Time is up for this round." }));
           return;
         }
-        proc.write(msg.data);
+        shell.write(msg.data);
       }
       else if (msg?.type === "resize") {
-        try { proc.resize(clamp(msg.cols, 2, 500, 80), clamp(msg.rows, 2, 300, 24)); } catch { /* shell already gone */ }
+        shell.resize({ cols: clamp(msg.cols, 2, 500, 80), rows: clamp(msg.rows, 2, 300, 24) });
       }
     });
     ws.on("close", () => void session.close("Disconnected."));

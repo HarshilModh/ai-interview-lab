@@ -1,5 +1,5 @@
 import { HttpError } from "../errors.js";
-import { SandboxError, type Sandbox, type WorkspaceChange } from "./Sandbox.js";
+import { SandboxError, type Sandbox, type SandboxSpec, type WorkspaceChange } from "./Sandbox.js";
 import { UnusableFiles } from "./untrusted.js";
 
 /**
@@ -74,6 +74,13 @@ export function withFiles<T>(sandbox: Sandbox, attemptId: string, work: (files: 
     },
   })).result;
 }
+
+/**
+ * Start the sandbox if it is not running. A new one starts from the server's copy, so nothing may
+ * be written there meanwhile: the old file would come back with the next pull.
+ */
+export const ensureSandbox = (sandbox: Sandbox, spec: SandboxSpec): Promise<void> =>
+  inLine(sandbox, spec.attemptId, () => sandbox.ensure(spec)).result;
 
 /** Remove the sandbox once nothing is using its files. */
 export const stopSandbox = (sandbox: Sandbox, attemptId: string): Promise<void> =>

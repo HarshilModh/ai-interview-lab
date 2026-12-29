@@ -8,7 +8,7 @@ import { ROOT } from "../src/config.js";
 import { HIDDEN } from "../src/protected.js";
 import { SandboxError, type WorkspaceChange } from "../src/sandbox/Sandbox.js";
 import { maxListingBytes, UnusableFiles, WORKSPACE_LIMITS, type Entry, type FileLimits } from "../src/sandbox/untrusted.js";
-import { compare, listingOptions, WorkspaceCopy, type RemoteFiles } from "../src/sandbox/WorkspaceCopy.js";
+import { archiveOf, compare, listingOptions, readFolder, WorkspaceCopy, type Packed, type RemoteFiles } from "../src/sandbox/WorkspaceCopy.js";
 
 // `there` is the sandbox's workspace and `here` the server's copy. The listing program is the
 // real one, run on this computer.
@@ -484,5 +484,50 @@ describe("a sandbox that lies", () => {
   it("a content that is not what was listed is kept as what it is", async () => {
     expect(await pull(listing(file("a", "honest")), packed(["a", "PWNED"]))).toBeNull();
     expect(fs.readFileSync(path.join(here, "a"), "utf8")).toBe("PWNED");
+  });
+});
+
+describe("putting files into the sandbox", () => {
+  const unpack = (bytes: Buffer) => execFileSync(process.execPath, [PROGRAM, "unpack", there], { input: bytes, stdio: "pipe" });
+  const put = (...entries: Packed[]) => unpack(archiveOf(entries));
+  const file = (p: string, text: string, exec = false): Packed => ({ path: p, type: "file", content: Buffer.from(text), exec });
+
+  it("a whole folder arrives as it is", () => {
+    fs.mkdirSync(path.join(here, "a/b"), { recursive: true });
+    fs.writeFileSync(path.join(here, "a/x.sh"), "echo\n", { mode: 0o755 });
+    fs.writeFileSync(path.join(here, "a/é\nname"), Buffer.from([0, 10, 255]));
+    fs.symlinkSync("../nowhere", path.join(here, "a/l"));
+    unpack(archiveOf(readFolder(here)));
+    expect(look(there)).toMatchObject(look(here));
+  });
+
+  it("replaces what is of another kind, and never writes through a link", () => {
+    const outside = path.join(tmp, "outside");
+    fs.mkdirSync(outside);
+    fs.writeFileSync(path.join(outside, "f"), "untouched");
+    fs.symlinkSync(outside, at("dir"));
+    fs.symlinkSync(path.join(outside, "f"), at("link"));
+    fs.mkdirSync(at("was-dir/deep"), { recursive: true });
+    fs.writeFileSync(at("was-file"), "x");
+    put(file("dir/f", "new"), file("link", "new"), file("was-dir", "new"), file("was-file/f", "new"));
+    expect(fs.readdirSync(outside)).toEqual(["f"]);
+    expect(fs.readFileSync(path.join(outside, "f"), "utf8")).toBe("untouched");
+    for (const p of ["dir/f", "link", "was-dir", "was-file/f"]) expect(fs.readFileSync(at(p), "utf8"), p).toBe("new");
+  });
+
+  it("changes nothing when not all of it arrived", () => {
+    fs.writeFileSync(at("a"), "old");
+    const before = look(there);
+    const whole = archiveOf([file("a", "new"), file("b", "new"), { path: "a", type: "gone" }]);
+    for (const n of [0, 5, 40, whole.length - 1]) {
+      expect(() => unpack(whole.subarray(0, n)), String(n)).toThrow();
+      expect(look(there)).toEqual(before);
+    }
+  });
+
+  it("deletes files and folders, and does not mind what is not there", () => {
+    fs.mkdirSync(at("d/e"), { recursive: true });
+    put({ path: "d", type: "gone" }, { path: "never/was", type: "gone" });
+    expect(fs.existsSync(at("d"))).toBe(false);
   });
 });

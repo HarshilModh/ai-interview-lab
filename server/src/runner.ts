@@ -3,7 +3,7 @@ import path from "node:path";
 import {
   baselineDir, changedManifest, lastRunNumber, logEvent, logUnlock, metaDir, placeStage, stagesOf, unsettle, workspaceDir, type Deps,
 } from "./attempts.js";
-import { depsVolume, type Challenge } from "./challenges.js";
+import { packagesOf, type Challenge } from "./challenges.js";
 import { pastDeadline } from "./clock.js";
 import { ASSISTANT_LIMITS, config } from "./config.js";
 import { HttpError } from "./errors.js";
@@ -100,7 +100,7 @@ export async function runTests(
     const keep = ASSISTANT_LIMITS.testOutputChars;
     let output = "";
     const res = await deps.sandbox.runOnce(
-      { attemptId: rec.id, runId: String(n), workDir: work, outDir: out, deps: [{ volume: depsVolume(challenge.id), target: challenge.depsTarget }] },
+      { attemptId: rec.id, runId: String(n), workDir: work, outDir: out, deps: [packagesOf(challenge)] },
       ["sh", "-lc", challenge.testCmd],
       {
         timeoutMs,

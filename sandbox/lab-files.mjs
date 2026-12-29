@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Runs inside a cloud sandbox, as the candidate's user. Tells the server which files the
-// workspace holds, and sends the ones it asks for. The server trusts nothing printed here.
+// workspace holds, sends the ones it asks for, and puts there what the server sends. The server
+// trusts nothing printed here.
 //
 //   lab-files.mjs list <folder> <options>   one JSON object per line, folders before their content:
 //       {"path":"src","type":"dir"}
@@ -14,6 +15,11 @@
 //       {"path":"src/a.js","gone":true}              when it is no longer a file
 //       {"end":2}
 //
+//   lab-files.mjs unpack <folder>           reads the same, and also {"path":"src","type":"dir"} and
+//       {"path":"b.js","type":"link","target":"src/a.js"}. "gone" deletes. A file that exists keeps
+//       its permissions. Nothing is changed unless all of it arrived. When something cannot be
+//       written it ends with status 1 and prints the reason's code, such as ENOSPC.
+//
 // <options> is JSON: hidden (folder names to leave out), fileBytes, totalBytes, entries (limits).
 // Past a limit, a file is listed without its hash and packed without its bytes, so a huge file
 // costs nothing, and the server names the limit.
@@ -21,7 +27,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 
 const [command, folder, optionsJson] = process.argv.slice(2);
-const options = JSON.parse(optionsJson);
+const options = JSON.parse(optionsJson ?? "{}");
 const hidden = new Set(options.hidden);
 
 const print = (data) => {
@@ -127,6 +133,60 @@ function pack() {
   line({ end: paths.length });
 }
 
+function unpack() {
+  const bytes = fs.readFileSync(0);
+  const entries = [];
+  for (let at = 0; ; ) {
+    const nl = bytes.indexOf(10, at);
+    if (nl === -1) throw new Error("incomplete");
+    const o = JSON.parse(bytes.subarray(at, nl).toString("utf8"));
+    at = nl + 1;
+    if ("end" in o) break;
+    if (o.size !== undefined) {
+      if (at + o.size > bytes.length) throw new Error("incomplete");
+      o.bytes = bytes.subarray(at, at + o.size);
+      at += o.size;
+    }
+    entries.push(o);
+  }
+  const kindOf = (p) => fs.lstatSync(p, { throwIfNoEntry: false });
+  const makeFolder = (parts) => {
+    let dir = folder;
+    for (const part of parts) {
+      dir += `/${part}`;
+      const st = kindOf(dir);
+      if (st?.isDirectory()) continue;
+      if (st) fs.unlinkSync(dir);
+      fs.mkdirSync(dir);
+    }
+  };
+  for (const o of entries) {
+    const file = `${folder}/${o.path}`;
+    if (o.gone) {
+      fs.rmSync(file, { recursive: true, force: true });
+      continue;
+    }
+    const parts = o.path.split("/");
+    makeFolder(o.type === "dir" ? parts : parts.slice(0, -1));
+    if (o.type === "dir") continue;
+    const st = kindOf(file);
+    if (o.type !== "link" && st?.isFile()) {
+      fs.writeFileSync(file, o.bytes);
+      continue;
+    }
+    if (st) fs.rmSync(file, { recursive: true });
+    if (o.type === "link") fs.symlinkSync(o.target, file);
+    else fs.writeFileSync(file, o.bytes, { mode: o.exec ? 0o777 : 0o666 });
+  }
+}
+
 if (command === "list") list();
 else if (command === "pack") pack();
-else throw new Error("use list or pack");
+else if (command === "unpack") {
+  try {
+    unpack();
+  } catch (e) {
+    print(e.code ?? e.message);
+    process.exitCode = 1;
+  }
+} else throw new Error("use list, pack or unpack");

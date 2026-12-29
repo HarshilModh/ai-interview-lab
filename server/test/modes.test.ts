@@ -4,6 +4,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { loadChallenge, packagesOf } from "../src/challenges.js";
 import { config, ROOT } from "../src/config.js";
 import { DockerSandbox } from "../src/sandbox/DockerSandbox.js";
 import { createServices, readMode } from "../src/services.js";
@@ -19,6 +20,8 @@ afterAll(() => {
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 vi.setConfig({ testTimeout: 30_000 });
+
+const packages = [packagesOf(loadChallenge("movie-watchlist")!)];
 
 const freePort = () =>
   new Promise<number>((resolve) => {
@@ -102,26 +105,30 @@ describe("local mode", () => {
 });
 
 describe("hosted mode", () => {
-  it("uses no Docker, and says what is missing instead of using it", async () => {
-    const { sandbox } = await createServices("hosted");
-    expect(sandbox).not.toBeInstanceOf(DockerSandbox);
+  it("runs code at E2B and uses no Docker: without a key it says which setting is missing", async () => {
+    const { sandbox } = await createServices("hosted", {});
+    expect(sandbox.constructor.name).toBe("E2BSandbox");
     const a = await sandbox.available();
     expect(a.engine).toBe(false);
+    expect(a.todo?.message).toMatch(/set E2B_API_KEY in \.env/);
+    expect(sandbox.setupTodo.message).toMatch(/npm run setup:hosted/);
     expect(JSON.stringify([a, sandbox.setupTodo])).not.toMatch(/docker/i);
-    await expect(sandbox.runOnce({ attemptId: "abcdef", runId: "1", workDir: tmp, outDir: tmp, deps: [] }, ["true"])).rejects.toThrow(/no cloud sandbox yet/);
+    await expect(sandbox.runOnce({ attemptId: "abcdef", runId: "1", workDir: tmp, outDir: tmp, deps: packages }, ["true"])).rejects.toThrow(/E2B_API_KEY/);
+    await expect(sandbox.start({ attemptId: "abcdef", workspaceDir: tmp, deps: packages })).rejects.toThrow(/E2B_API_KEY/);
   });
 
   it("offers connections by API key only", async () => {
-    const { assistant } = await createServices("hosted");
+    const { assistant } = await createServices("hosted", {});
     expect(assistant.providers().map((p) => p.id)).toEqual(["gemini", "claude"]);
   });
 
-  it("answers on this computer only, and has none of the local rounds", async () => {
-    const s = await launch({ REHEARSE_MODE: "hosted", E2B_API_KEY: "" });
+  it("starts without Docker, and answers on this computer only", async () => {
+    // As on a computer whose Docker is stopped, or that has none.
+    const s = await launch({ REHEARSE_MODE: "hosted", E2B_API_KEY: "", PATH: path.join(tmp, "no-programs"), DOCKER_HOST: "unix:///nowhere.sock" });
     await s.listening();
     expect(s.out()).toMatch(/hosted mode/);
     const health = await (await fetch(`http://127.0.0.1:${s.port}/api/health`)).json();
-    expect(health).toMatchObject({ ready: false, title: "Hosted mode is not ready" });
+    expect(health).toMatchObject({ ready: false, title: "Add your E2B key" });
     const other = Object.values(os.networkInterfaces()).flat().find((n) => n && n.family === "IPv4" && !n.internal);
     if (!other) return; // a computer without a network has no other address to try
     const answer = await new Promise((resolve) => {
@@ -137,7 +144,7 @@ describe("hosted mode", () => {
 it("each mode has only its own rounds, and leaves the other's alone", async () => {
   config.attemptsDir = path.join(tmp, "local");
   config.hostedAttemptsDir = path.join(tmp, "hosted");
-  const [local, hosted] = [await createServices("local"), await createServices("hosted")];
+  const [local, hosted] = [await createServices("local"), await createServices("hosted", {})];
   const rec = (id: string) => ({ id, challengeId: "x", bugIds: [], targetTests: [], status: "active", createdAt: new Date().toISOString(), endedAt: null, lastScore: null }) as unknown as AttemptRecord;
   await local.store.create(rec("localround"));
   await hosted.store.create(rec("hostedround"));

@@ -1,8 +1,7 @@
-import type { Deps } from "./attempts.js";
+import { workspaceDir, type Deps } from "./attempts.js";
 import { configuredAssistant } from "./assistant/select.js";
 import { config, type Env } from "./config.js";
 import { DockerSandbox } from "./sandbox/DockerSandbox.js";
-import { notConnected } from "./sandbox/notConnected.js";
 import { FsStore } from "./store/FsStore.js";
 
 /**
@@ -29,12 +28,14 @@ export function readMode(env: Env = process.env): Mode {
  * The implementations a mode uses. Async because what belongs to the hosted version only is
  * imported inside its branch, so local mode never loads it.
  */
-export async function createServices(mode: Mode): Promise<Deps> {
+export async function createServices(mode: Mode, env: Env = process.env): Promise<Deps> {
   if (mode === "hosted") {
+    const { E2BSandbox } = await import("./sandbox/E2BSandbox.js");
+    // Files for now, in a folder of their own. A database comes with accounts.
+    const store = new FsStore(config.hostedAttemptsDir);
     return {
-      sandbox: notConnected,
-      // Files for now, in a folder of their own. A database comes with accounts.
-      store: new FsStore(config.hostedAttemptsDir),
+      sandbox: new E2BSandbox({ apiKey: env.E2B_API_KEY?.trim() || undefined, workspaceDir: (id) => workspaceDir(store, id) }),
+      store,
       // API keys only. A provider that signs in through a program on this computer belongs to local mode.
       assistant: configuredAssistant(),
     };

@@ -8,14 +8,14 @@ import {
 import { clock, pastDeadline, secondsUntil, TIME_UP } from "./clock.js";
 import { modeFits, shippedTemplates, type Template } from "./templates.js";
 import {
-  buildStartingRepo, challengeConflicts, depsVolume, loadBug, loadChallenge, taskText, type Challenge,
+  buildStartingRepo, challengeConflicts, loadBug, loadChallenge, packagesOf, taskText, type Challenge,
 } from "./challenges.js";
 import { draw, isValidDraw, NoDrawError } from "./pool.js";
 import { HttpError } from "./errors.js";
 import { getHealth } from "./health.js";
 import { diffTrees, listFiles } from "./protected.js";
 import type { Sandbox, SandboxSpec, WorkspaceChange } from "./sandbox/Sandbox.js";
-import { withFiles } from "./sandbox/sync.js";
+import { ensureSandbox, withFiles } from "./sandbox/sync.js";
 import { explainKeys, finalRunMissing } from "./grading/outcome.js";
 import { addStageFiles, loadStage, matchBaselineToStages, stageFiles, stageTask, type StagedSource } from "./stages.js";
 import type { AttemptRecord, Score, StageProgress, Store } from "./store/Store.js";
@@ -111,7 +111,7 @@ export function specFor(store: Store, rec: AttemptRecord, c: Challenge): Sandbox
   return {
     attemptId: rec.id,
     workspaceDir: workspaceDir(store, rec.id),
-    deps: [{ volume: depsVolume(c.id), target: c.depsTarget }],
+    deps: [packagesOf(c)],
   };
 }
 
@@ -422,7 +422,7 @@ export async function viewAttempt({ sandbox, store }: Deps, rec: AttemptRecord, 
     // Recovery: an active attempt whose sandbox vanished gets a new one when possible.
     state = await sandbox.status(rec.id);
     if (state === "missing" && (await sandbox.available()).image === "current") {
-      await sandbox.ensure(specFor(store, rec, c)).catch(() => {});
+      await ensureSandbox(sandbox, specFor(store, rec, c)).catch(() => {});
       state = await sandbox.status(rec.id);
     }
   }

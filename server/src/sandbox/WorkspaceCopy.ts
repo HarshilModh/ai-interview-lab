@@ -22,6 +22,42 @@ export interface RemoteFiles {
 /** What `lab-files.mjs` is given as its options. */
 export const listingOptions = (limits: FileLimits = WORKSPACE_LIMITS) => JSON.stringify({ hidden: [...HIDDEN], ...limits });
 
+/** Something to put into a sandbox, or to delete there. */
+export type Packed =
+  | { path: string; type: "dir" | "gone" }
+  | { path: string; type: "link"; target: string }
+  | { path: string; type: "file"; content: Buffer; exec?: boolean };
+
+/** What `lab-files.mjs unpack` reads. */
+export function archiveOf(entries: Packed[]): Buffer {
+  const line = (o: object) => Buffer.from(JSON.stringify(o) + "\n");
+  const parts = entries.flatMap((e) => {
+    if (e.type === "gone") return [line({ path: e.path, gone: true })];
+    if (e.type !== "file") return [line(e)];
+    return [line({ path: e.path, size: e.content.length, exec: e.exec ?? false }), e.content];
+  });
+  return Buffer.concat([...parts, line({ end: entries.length })]);
+}
+
+/** Everything in a folder of this computer except the hidden folders. Links are taken as links, never followed. */
+export function readFolder(root: string): Packed[] {
+  const out: Packed[] = [];
+  const walk = (dir: string, rel: string) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (HIDDEN.has(e.name)) continue;
+      const file = path.join(dir, e.name);
+      const p = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) {
+        out.push({ path: p, type: "dir" });
+        walk(file, p);
+      } else if (e.isSymbolicLink()) out.push({ path: p, type: "link", target: fs.readlinkSync(file) });
+      else if (e.isFile()) out.push({ path: p, type: "file", content: fs.readFileSync(file), exec: (fs.statSync(file).mode & 0o100) !== 0 });
+    }
+  };
+  walk(root, "");
+  return out;
+}
+
 /** What is known of a path. Null: it is or was there, but what it holds must be looked up. */
 type Known = Map<string, Entry | null>;
 

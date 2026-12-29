@@ -5,6 +5,7 @@ import { config } from "./config.js";
 import { conflicts, type Conflicts, type PoolBug } from "./pool.js";
 import type { ReportParser } from "./reportParsers.js";
 import { parseRuntime, RUNTIMES, type Runtime } from "./runtimes.js";
+import type { Packages } from "./sandbox/Sandbox.js";
 import { applyPatch, buildStagedStart, copySolution } from "./stages.js";
 
 export interface Bug {
@@ -165,6 +166,11 @@ export function lockHash(c: Pick<Challenge, "dir" | "runtime">): string {
   }
   return h.digest("hex").slice(0, 16);
 }
+
+/** The packages a challenge needs, as a sandbox finds them. */
+export const packagesOf = (c: Challenge): Packages => ({
+  volume: depsVolume(c.id), target: c.depsTarget, runtime: c.runtime, hash: lockHash(c),
+});
 
 /** Intro text shown to the candidate (tickets are added separately). */
 export function taskText(c: Challenge): string {

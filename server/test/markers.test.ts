@@ -50,6 +50,12 @@ describe("marker parser", () => {
     expect(r.markers).toEqual(expectMarkers);
   });
 
+  it("reads the number that a cloud sandbox adds", () => {
+    const r = feedAll([Buffer.from("a\x1b]697;P;42;1\x07b\x1b]697;C;bHM=;2\x07c\x1b]697;D;0;3\x07")]);
+    expect(r.clean).toBe("abc");
+    expect(r.markers).toEqual([{ kind: "P", value: "42", n: 1 }, { kind: "C", value: "bHM=", n: 2 }, { kind: "D", value: "0", n: 3 }]);
+  });
+
   it("passes through look-alike sequences that are not ours", () => {
     const other = "\x1b]0;window title\x07text\x1b]697";
     const r = feedAll([Buffer.from(other), Buffer.from("X;not-ours\x07end")]);

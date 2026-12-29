@@ -18,6 +18,7 @@ import { getHealth } from "./health.js";
 import { narrativeFor, writeNarrativeFor } from "./narrative/service.js";
 import { fileAtStep, filesAtStep, timelineFor } from "./replay/read.js";
 import { isRunning, runTests, type RunEvent } from "./runner.js";
+import { SandboxError } from "./sandbox/Sandbox.js";
 import { pullFiles, withFiles } from "./sandbox/sync.js";
 import type { AttemptRecord } from "./store/Store.js";
 import { checkWorkspaceWrite, readTree, readWorkspaceFile, resolveInside } from "./workspace.js";
@@ -69,7 +70,7 @@ async function streamRun(res: Response, failMessage: string, run: (emit: (e: Run
     await run((e) => (e.type === "output" ? send("output", { chunk: e.chunk }) : send("result", e)));
   } catch (e) {
     if (!opened()) throw e;
-    send("error", { message: e instanceof HttpError ? e.message : failMessage });
+    send("error", { message: e instanceof HttpError || e instanceof SandboxError ? e.message : failMessage });
   }
   res.end();
 }
@@ -363,6 +364,10 @@ export function createApp(deps: Deps) {
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof HttpError) {
       res.status(err.status).json({ error: err.message, ...err.extra });
+      return;
+    }
+    if (err instanceof SandboxError) {
+      res.status(503).json({ error: err.message });
       return;
     }
     if (err instanceof SyntaxError) {

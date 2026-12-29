@@ -1,10 +1,23 @@
+import type { Runtime } from "../runtimes.js";
+
+/** A set of installed packages. Read-only in the sandbox. */
+export interface Packages {
+  /** The Docker volume that holds them. */
+  volume: string;
+  /** Where that volume is mounted. */
+  target: string;
+  /** What is in them: a cloud image is named after these two. */
+  runtime: Runtime;
+  hash: string;
+}
+
 /** What a sandbox needs to know to host one attempt (its terminal lives here). */
 export interface SandboxSpec {
   attemptId: string;
   /** Host folder mounted read-write at /workspace. */
   workspaceDir: string;
-  /** Read-only dependency mounts, e.g. a volume at /workspace/node_modules. */
-  deps: { volume: string; target: string }[];
+  /** What is installed for the challenge. A cloud sandbox takes exactly one. */
+  deps: Packages[];
 }
 
 /** A one-off scored run: its own folders, shared with nothing else. */
@@ -16,7 +29,7 @@ export interface RunSpec {
   workDir: string;
   /** Host folder mounted read-write at /out for this run only. */
   outDir: string;
-  deps: { volume: string; target: string }[];
+  deps: Packages[];
 }
 
 export interface ExecOptions {
@@ -60,7 +73,8 @@ export interface ShellSize {
 export interface Shell {
   /** Called with everything the shell prints, in order. Nothing printed before this call is lost. */
   onData(listener: (data: Buffer) => void): void;
-  onExit(listener: () => void): void;
+  /** Called once. `reason` is a sentence for the candidate, when it was not the shell itself that ended. */
+  onExit(listener: (reason?: string) => void): void;
   write(data: string): void;
   resize(size: ShellSize): void;
   /** Close the connection to the shell. Does nothing when it is already closed. */
@@ -88,8 +102,8 @@ export interface Sandbox {
   available(): Promise<Availability>;
   /** What to do when setup was never completed, e.g. when `depsReady` is false. */
   readonly setupTodo: Todo;
-  /** True when the named dependency volume exists and matches the given hash. */
-  depsReady(volume: string, lockHash: string): Promise<boolean>;
+  /** True when setup has installed exactly these packages. */
+  depsReady(packages: Packages): Promise<boolean>;
   start(spec: SandboxSpec): Promise<void>;
   /** Start the sandbox if it is not running (recovery after an engine restart). */
   ensure(spec: SandboxSpec): Promise<void>;

@@ -39,6 +39,8 @@ export const config = {
   /** This computer only, in both modes: there are no accounts yet that could tell people apart. */
   host: "127.0.0.1",
   port: Number(process.env.API_PORT ?? 4310),
+  /** What the sandbox images are made from. */
+  sandboxDir: path.join(ROOT, "sandbox"),
   challengesDir: process.env.CHALLENGES_DIR ?? path.join(ROOT, "challenges"),
   /** Round templates (templates/*.json); overridable for tests and live checks. */
   templatesDir: process.env.TEMPLATES_DIR ?? path.join(ROOT, "templates"),

@@ -9,8 +9,8 @@ import { config } from "./config.js";
 import { HttpError } from "./errors.js";
 import { pastDeadline } from "./clock.js";
 import { decodeCommand, MarkerParser } from "./markers.js";
-import type { Shell } from "./sandbox/Sandbox.js";
-import { pullFiles } from "./sandbox/sync.js";
+import { SandboxError, type Shell } from "./sandbox/Sandbox.js";
+import { ensureSandbox, pullFiles } from "./sandbox/sync.js";
 
 const ROUTE = /^\/api\/attempts\/([a-z0-9]{6,40})\/terminal(?:\?(.*))?$/;
 const TRANSCRIPT_CAP_BYTES = 20 * 1024 * 1024;
@@ -97,17 +97,17 @@ export function attachTerminals(server: http.Server, deps: Deps): Terminals {
       const { todo } = await deps.sandbox.available();
       if (todo) return reject(ws, `${todo.short}, then reconnect.`);
       spec = specFor(deps.store, rec, challenge);
-      await deps.sandbox.ensure(spec);
+      await ensureSandbox(deps.sandbox, spec);
     } catch (e) {
-      return reject(ws, e instanceof HttpError ? e.message : "The terminal could not be started.");
+      return reject(ws, e instanceof HttpError || e instanceof SandboxError ? e.message : "The terminal could not be started.");
     }
     if (ws.readyState !== ws.OPEN) return;
 
     let shell: Shell;
     try {
       shell = await deps.sandbox.openShell(attemptId, { cols, rows });
-    } catch {
-      return reject(ws, "The terminal could not be started.");
+    } catch (e) {
+      return reject(ws, e instanceof SandboxError ? e.message : "The terminal could not be started.");
     }
     // The page may have gone away while the shell was opening.
     if (ws.readyState !== ws.OPEN) return shell.kill();
@@ -186,7 +186,7 @@ export function attachTerminals(server: http.Server, deps: Deps): Terminals {
         if (ws.readyState === ws.OPEN) ws.send(clean, { binary: true });
       }
     });
-    shell.onExit(() => void session.close("The shell exited."));
+    shell.onExit((reason) => void session.close(reason ?? "The shell exited."));
 
     ws.on("message", (data, isBinary) => {
       if (isBinary || session.closed) return;

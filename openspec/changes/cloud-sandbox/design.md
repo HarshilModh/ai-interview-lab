@@ -105,6 +105,8 @@ The candidate controls everything the listing and the archive contain. So the se
 
 Sockets, pipes and devices are left out of the list, because a running service may create them.
 
+The way there uses the same format. The server puts one upload into a folder that belongs to root, where the candidate can neither change it nor put a link in its place. `lab-files.mjs unpack` then reads it as the candidate's user. So the server never writes in the workspace as root, and a link there leads nowhere the candidate could not go anyway. What comes back is sent as base64, because the service hands output over as text.
+
 ### 5. A scored run is a second sandbox
 `runOnce` starts a sandbox from the same image, uploads the staging copy, runs the test command, downloads `/out` and removes the sandbox. This keeps today's rule that no program the candidate left running can touch a run. It has a lifetime of the test limit plus one minute, after which E2B removes it even if the server is gone. The report file is limited to 10 MB.
 
@@ -115,17 +117,19 @@ A run is slower than a local one, because a fresh machine loads each file it nee
 
 E2B starts its own login shell, so the image's start file for the candidate's user loads `/etc/lab/bashrc`. It does so only in an interactive shell: E2B also runs plain commands through a login shell, and the trial showed the markers in their output.
 
-Output printed while the connection is down is not sent again. So the shell also adds each marker to a file, and after a reconnection the server reads the ones it missed. The page says that some output may be missing.
+Output printed while the connection is down is not sent again. So the shell numbers its markers and also adds each to a file. After a reconnection the server reads the file, passes on the ones it missed and, by the number, none twice. The page says that output is missing. What is typed meanwhile is kept (up to 64 KB) and sent once, in order. The server tries for a minute. A sandbox that is gone is told apart from one that does not answer, and the page offers a new one.
+
+A connection that dies without a word is noticed by the library's own check, which asks once a minute. Keys pressed in that minute may be lost, and the notice says so.
 
 ### 7. The candidate's user and the machine's limits
-The image has a user `sandbox` without `sudo`; E2B's default user is not used, because it is meant for installing tools. The packages belong to root and are not writable. A process limit of 512 is set for the user.
+The image has a user `sandbox` without `sudo`; E2B's default user is not used, because it is meant for installing tools. The packages belong to root and are not writable. A process limit of 512 is set for the user, by the file in `/etc/profile.d` that also sets `PATH` and loads `bashrc`.
 
-E2B finishes every image with steps of its own, after ours: they empty the passwords of `root` and `user`, give `user` `sudo`, and make `/usr/local` writable for everyone. So the image has a start command, which runs as root after those steps and before the machine is stored: it locks both accounts, removes the `sudo` rules and every set-user-ID bit, takes back the write access, and stops the SSH and port-mapping services. The live tests check this for every image, because E2B may change its steps. CPU and memory are the machine's: 2 vCPU and 2 GiB, like the container. A program that overloads the machine harms only its own round, which gets a new sandbox from the copy.
+E2B finishes every image with steps of its own, after ours: they empty the passwords of `root` and `user`, give `user` `sudo`, and let everyone write to `/usr/local` and a few files such as `/etc/inittab`. So the image has a start command, which runs as root after those steps and before the machine is stored: it locks both accounts, removes the `sudo` rules and every set-user-ID bit, takes back the write access everywhere, and stops the SSH and port-mapping services. E2B may change its steps, so `setup:hosted` tries to become root in every image it builds and removes one where that works. The live tests do the same. CPU and memory are the machine's: 2 vCPU and 2 GiB, like the container. A program that overloads the machine harms only its own round, which gets a new sandbox from the copy.
 
 Internet access is off and the public address needs a token that only the server has.
 
 ### 8. Eight images, named by what is in them
-The 16 versions use 8 sets of packages: one for the five Django versions, one for the five Spring Boot versions, one for Maze Solver and one for each of the five Express versions. An image is the tools plus one set, named `rehearse-<runtime>-<lock hash>-v<image version>`. Changed packages or tools therefore give a new name, and "is setup complete" is "does the name exist", remembered while the server runs.
+The 16 versions use 8 sets of packages: one for the five Django versions, one for the five Spring Boot versions, one for Maze Solver and one for each of the five Express versions. An image is the tools plus one set, named `rehearse-<runtime>-<lock hash>-<tools hash>`. The second hash is computed from the description of the tools and the files of `sandbox/` that go in, so there is no version number to forget. Changed packages or tools therefore give a new name, and "is setup complete" is "does an image of that name exist that was built successfully", remembered while the server runs.
 
 `npm run setup:hosted` builds the missing ones. Only the package files (`package.json`, lock files, `requirements.txt`, `pom.xml`) are sent to the build, never a solution folder. They are built on E2B's side because its machines are x86 and many developers' computers, including this one, are ARM.
 
@@ -147,7 +151,12 @@ If a sandbox is gone, a new one starts from the copy. At most the changes of a c
 The attempt record gains `cloudUsage`: seconds and vCPU and GiB of the round's sandbox and of its runs. It is not shown to the candidate. It answers what a round costs, which later pieces need.
 
 ### 12. Messages
-`available()` also returns what the user should do, written by the implementation, so "Docker is not running" no longer appears in shared code. Until group 4 connects the cloud, hosted mode has a stand-in that says so and runs nothing. A cloud answer is remembered for 30 seconds, so the page's status checks do not call E2B each time.
+`available()` also returns what the user should do, written by the implementation, so "Docker is not running" no longer appears in shared code. A cloud answer is remembered for 30 seconds, so the page's status checks do not call E2B each time.
+
+### 13. When it is not known whether a sandbox still exists
+A sandbox that does not answer may hold the only copy of the last edits. So a new one is started only when E2B itself says that the old one is gone. If E2B cannot be asked, the action is refused with a reason and can be tried again.
+
+E2B's list is not used for that: it showed a removed machine as running for up to 0.8 seconds, in 3 of 28 tries. A question about the machine itself was answered correctly every time.
 
 ## Risks / Trade-offs
 

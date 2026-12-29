@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { depsVolume, loadChallenge, taskText } from "../src/challenges.js";
+import { packagesOf, loadChallenge, taskText } from "../src/challenges.js";
 import { listFiles, protectedMatcher } from "../src/protected.js";
 import { reportParsers } from "../src/reportParsers.js";
 import { addStageFiles, buildStageReference, loadStage, stageTask } from "../src/stages.js";
@@ -83,7 +83,7 @@ describe.skipIf(!dockerReady)("a scored run of the Maze Solver (needs Docker)", 
     if (solver) fs.writeFileSync(path.join(work, "maze/solver.py"), solver);
     let output = "";
     await sandbox.runOnce(
-      { attemptId: name, runId: "1", workDir: work, outDir: out, deps: [{ volume: depsVolume(maze.id), target: maze.depsTarget }] },
+      { attemptId: name, runId: "1", workDir: work, outDir: out, deps: [packagesOf(maze)] },
       ["sh", "-lc", command],
       { timeoutMs: 120_000, onOutput: (c) => (output += c) },
     );

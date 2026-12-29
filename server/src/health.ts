@@ -1,4 +1,4 @@
-import { depsVolume, listChallenges, lockHash } from "./challenges.js";
+import { listChallenges, packagesOf } from "./challenges.js";
 import type { Sandbox } from "./sandbox/Sandbox.js";
 
 export interface Health {
@@ -22,7 +22,7 @@ export async function getHealth(sandbox: Sandbox): Promise<Health> {
   }
   const depsMissing: string[] = [];
   for (const c of listChallenges()) {
-    if (!(await sandbox.depsReady(depsVolume(c.id), lockHash(c)))) depsMissing.push(c.id);
+    if (!(await sandbox.depsReady(packagesOf(c)))) depsMissing.push(c.id);
   }
   const ready = a.image === "current" && depsMissing.length === 0;
   const todo = ready ? null : (a.todo ?? sandbox.setupTodo);

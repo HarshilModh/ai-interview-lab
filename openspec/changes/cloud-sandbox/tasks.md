@@ -26,10 +26,10 @@ Tests that use E2B run only with `E2B_LIVE_TEST=1` and a key, and each removes w
 
 ## 4. Rounds in the cloud
 
-- [ ] 4.1 Add `npm run setup:hosted`, which builds the missing images by name. Verify that a second run builds nothing, a changed package file gives one new image, only package files are sent, and in every image the candidate cannot become root.
-- [ ] 4.2 Write `E2BSandbox`: start, status, recovery, stop and scored runs. Verify with the live tests that a round of each language starts, is scored like a local one, and leaves nothing running.
-- [ ] 4.3 Connect the terminal, with reconnection and the markers missed meanwhile. Verify the `terminal` scenarios with the stand-in, and typing, Ctrl+C, resize and a running service with the live tests.
-- [ ] 4.4 Use `E2BSandbox` in hosted mode and add its settings to `.env.example`. Verify that hosted mode starts with Docker stopped, and that a missing or refused key gives the right message.
+- [x] 4.1 Add `npm run setup:hosted`, which builds the missing images by name. Verify that a second run builds nothing, a changed package file gives one new image, only package files are sent, and in every image the candidate cannot become root.
+- [x] 4.2 Write `E2BSandbox`: start, status, recovery, stop and scored runs. Verify with the live tests that a round of each language starts, is scored like a local one, and leaves nothing running.
+- [x] 4.3 Connect the terminal, with reconnection and the markers missed meanwhile. Verify the `terminal` scenarios with the stand-in, and typing, Ctrl+C, resize and a running service with the live tests.
+- [x] 4.4 Use `E2BSandbox` in hosted mode and add its settings to `.env.example`. Verify that hosted mode starts with Docker stopped, and that a missing or refused key gives the right message.
 
 ## 5. Pausing, restarts and limits
 

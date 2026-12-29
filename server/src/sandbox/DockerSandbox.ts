@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import * as pty from "node-pty";
-import type { Availability, ExecOptions, ExecResult, RunSpec, Sandbox, SandboxSpec, SandboxState, Shell, ShellSize, Todo } from "./Sandbox.js";
+import type { Availability, ExecOptions, ExecResult, Packages, RunSpec, Sandbox, SandboxSpec, SandboxState, Shell, ShellSize, Todo } from "./Sandbox.js";
 
 export interface DockerSandboxOptions {
   image: string;
@@ -114,9 +114,9 @@ export class DockerSandbox implements Sandbox {
     ];
   }
 
-  async depsReady(volume: string, lockHash: string): Promise<boolean> {
+  async depsReady({ volume, hash }: Packages): Promise<boolean> {
     const r = await docker(["volume", "inspect", "-f", '{{index .Labels "lab.lockhash"}}', volume], 10_000);
-    return r.code === 0 && r.stdout.trim() === lockHash;
+    return r.code === 0 && r.stdout.trim() === hash;
   }
 
   async start(spec: SandboxSpec): Promise<void> {

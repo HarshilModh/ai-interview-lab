@@ -145,7 +145,7 @@ describe.skipIf(!dockerReady)("Python in the sandbox (needs Docker)", () => {
   // A dependency volume holding a virtual environment, as setup makes for a Python
   // challenge (built here without pip, so the test needs no network).
   const volume = `labtest-venv-${rid(4)}`;
-  const spec = tmpSpec([{ volume, target: "/opt/venv" }]);
+  const spec = tmpSpec([{ volume, target: "/opt/venv", runtime: "python", hash: "" }]);
   const run = (cmd: string[]) => sandbox.exec(spec.attemptId, cmd, { timeoutMs: 30_000 });
   /** A command in the candidate's terminal shell, with the session-log markers removed. */
   const terminal = async (script: string) =>

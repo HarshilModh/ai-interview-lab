@@ -9,6 +9,7 @@ import { challengeFacts, gatherDiffStats } from "./grading/facts.js";
 import { classifyFlaws, gatherFlawInputs, isFallibleLog } from "./grading/flaws.js";
 import { finalRunMissing, fixedBugIds, resolveBugTests } from "./grading/outcome.js";
 import { buildReport, renderMarkdown, type Report } from "./grading/report.js";
+import { feedbackLinks, type FeedbackLinks } from "./replay/links.js";
 import { isRunning, requireSandboxReady, runTests, type RunEvent } from "./runner.js";
 import type { AttemptRecord } from "./store/Store.js";
 
@@ -266,16 +267,26 @@ function outcomeFromLog(rec: AttemptRecord, events: { type: string }[]): "finish
   return rec.outcome ?? (events.some((e) => e.type === "abandon") ? "abandoned" : "finished");
 }
 
+/** The report as the browser is shown it: the stored report plus links to the events behind it. */
+export type ShownReport = Report & { links: FeedbackLinks };
+
+/** Links are worked out from the log on every read and never written into the report files. */
+async function withLinks(deps: Deps, rec: AttemptRecord, c: Challenge, report: Report): Promise<ShownReport> {
+  const record = { bugIds: rec.bugIds, bugTests: resolveBugTests(rec, c), createdAt: rec.createdAt };
+  return { ...report, links: feedbackLinks(await deps.store.readEvents(rec.id), report, record) };
+}
+
 /** The stored report of an ended attempt; one that ended before reports existed gets its report now. */
-export async function reportFor(deps: Deps, rec: AttemptRecord, c: Challenge): Promise<Report> {
+export async function reportFor(deps: Deps, rec: AttemptRecord, c: Challenge): Promise<ShownReport> {
   if (rec.status !== "ended") throw new HttpError(409, "the report is available once the attempt has ended");
   const stored = (await deps.store.getReport(rec.id)) as Report | null;
-  return stored ?? regenerateReport(deps, rec, c);
+  return stored ? withLinks(deps, rec, c, stored) : regenerateReport(deps, rec, c);
 }
 
 /** Rebuild the report from stored data. Everything but generatedAt comes out the same. */
-export async function regenerateReport(deps: Deps, rec: AttemptRecord, c: Challenge): Promise<Report> {
+export async function regenerateReport(deps: Deps, rec: AttemptRecord, c: Challenge): Promise<ShownReport> {
   if (rec.status !== "ended") throw new HttpError(409, "the report is available once the attempt has ended");
-  return writeReport(deps, rec, c, outcomeFromLog(rec, await deps.store.readEvents(rec.id)));
+  const report = await writeReport(deps, rec, c, outcomeFromLog(rec, await deps.store.readEvents(rec.id)));
+  return withLinks(deps, rec, c, report);
 }
 

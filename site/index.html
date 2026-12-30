@@ -62,15 +62,17 @@ document.documentElement.classList.add("js");
       </div>
       </div>
       <figure class="report-card hero-card rise" style="animation-delay: 160ms" aria-label="An example report: 4 of 6 bugs fixed, on track, with scores and the rules behind them. Example session.">
-      <div class="rc-eyebrow"><span>Report · rules v1</span><span>Example session</span></div>
-      <div class="rc-head"><div><b><span class="rc-num" data-count="4">4</span><span class="rc-of">of 6 bugs fixed</span></b><span class="rc-band">On track</span></div><small>Scored areas average 3.4 · rules version 1</small></div>
+      <div class="rc-eyebrow"><span>Report · rules v3</span><span>Example session</span></div>
+      <div class="rc-head"><div><b><span class="rc-num" data-count="4">4</span><span class="rc-of">of 6 bugs fixed</span></b><span class="rc-band">On track</span></div><small>Scored areas average 3.3 · rules version 3</small></div>
       <div class="rc-strip" aria-hidden="true"><i class="g"></i><i class="g"></i><i class="r"></i><i class="g"></i><i class="g"></i><i class="r"></i></div>
       <div class="rc-row"><span>Reproduce before fixing</span><span class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><em>4</em><small>4: tests run before any change · first run at 00:41</small></div>
       <div class="rc-row"><span>Task breakdown</span><span class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span><em>3</em><small>3: the most fixed in one run was 2</small></div>
       <div class="rc-row"><span>Testing discipline</span><span class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><em>4</em><small>4: median of at most 2 saves between runs</small></div>
       <div class="rc-row"><span>Code quality</span><span class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><em>4</em><small>4: 9 lines changed against a minimal 7</small></div>
       <div class="rc-row"><span>Time management</span><span class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i><i></i></span><em>2</em><small>2: 1 fixed by 40 min · longest gap 9 min</small></div>
-      <div class="rc-suggest"><b>What would help most</b><p>Fix one ticket at a time. Your biggest run fixed 2 bugs at once, which makes it hard to see which change did what.</p></div>
+      <div class="rc-row"><span>Prompt quality</span><span class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span><em>3</em><small>3: at least 1/2 specific · 4 of 6 prompts</small></div>
+      <div class="rc-row"><span>Checking the AI</span><span class="pips" aria-hidden="true"><i></i><i></i><i></i><i></i></span><em>–</em><small>Not scored: no assistant code was pasted</small></div>
+      <div class="rc-suggest"><b>What would help most</b><p>Keep an eye on the clock. By 40 minutes you had fixed 2 of 6. When a ticket stalls, move to the next one.</p></div>
     </figure>
     </div>
 
@@ -165,7 +167,7 @@ document.documentElement.classList.add("js");
       <div><dt>Files in a layered service</dt><dd>~20</dd></div>
       <div><dt>Tickets written as user complaints</dt><dd>6</dd></div>
       <div><dt>Tests already passing at the start</dt><dd>~30</dd></div>
-      <div><dt>Scored areas, 1 to 4 each</dt><dd>5</dd></div>
+      <div><dt>Scored areas, 1 to 4 each; 5 without the assistant</dt><dd>7</dd></div>
       <div><dt>Network access in the sandbox</dt><dd>0</dd></div>
     </dl>
     <div class="tools-strip">
@@ -213,7 +215,7 @@ document.documentElement.classList.add("js");
           <div><span class="mono">12:10</span><b>Test run</b><em>2 / 6</em></div>
         </div>
         <h3>Every action on the record</h3>
-        <p>Saves, pastes, runs and terminal commands go into the session log that the report is built from.</p>
+        <p>Saves, pastes, runs, commands and assistant prompts go into the session log that the report and replay are built from.</p>
       </li>
       <li class="bx wide">
         <div class="bx-art bx-tests" aria-hidden="true">
@@ -232,7 +234,7 @@ document.documentElement.classList.add("js");
           <div class="bx-reply"><i></i><i></i><i class="s"></i></div>
         </div>
         <h3>Task, rubric and assistant</h3>
-        <p>One side panel holds the tickets, the rules you are scored by and, if you turn it on, the assistant.</p>
+        <p>One side panel holds the tickets, the rules you are scored by and, if the round has one, the assistant.</p>
       </li>
       <li class="bx wide">
         <div class="bx-art bx-explain" aria-hidden="true">
@@ -248,7 +250,7 @@ document.documentElement.classList.add("js");
   <section id="round" class="sec" data-eyebrow="02 · The round" aria-labelledby="round-h">
     <div class="sec-head">
       <h2 id="round-h" class="reveal">Everything a real round has. Nothing that gives it away.</h2>
-      <p class="sec-lede">A layered service of about twenty files, six tickets written as user complaints, a terminal in a sandbox and a test suite that scores you. The answers stay out of reach until you finish.</p>
+      <p class="sec-lede">A layered service of about twenty files, six tickets written as user complaints, a terminal in a sandbox and a test suite that scores you. Pick a 60-minute round with a countdown and an open, limited or untrusted assistant, or free practice with no timer. The answers stay out of reach until you finish.</p>
     </div>
     <div class="bento">
       <article class="tile tile-term reveal">
@@ -279,7 +281,7 @@ document.documentElement.classList.add("js");
           <div class="explain">
             <div class="explain-q"><span class="mono">T5</span>Creating a watchlist responds with plain success instead of created.</div>
             <div class="explain-a">POST /lists defaulted to 200; it must return 201 Created, so the client can tell a new list was made.</div>
-            <div class="explain-foot"><span class="mono">503 characters left</span><span class="btn-mini">Submit</span></div>
+            <div class="explain-foot"><span class="mono">499 characters left</span><span class="btn-mini">Submit</span></div>
           </div>
         </div>
         <div class="tile-cap">
@@ -316,35 +318,39 @@ document.documentElement.classList.add("js");
     <div class="report-split">
       <div class="report-copy">
         <h2 id="report-h" class="reveal">A report on how you worked, not only what you fixed.</h2>
-        <p class="sec-lede">Finish, and the session log becomes a scorecard: five areas, each scored 1 to 4 by a published threshold, with the measurements beside it.</p>
+        <p class="sec-lede">Finish, and the session log becomes a scorecard: five areas, plus two on how you used the assistant, each scored 1 to 4 by a published threshold, with the measurements beside it.</p>
         <ul class="facts">
           <li><b>Every score names its rule.</b> "4: tests run before any change" sits next to the minute you ran them.</li>
           <li><b>Same session, same report.</b> Nothing is guessed, and areas that need missing history say so.</li>
           <li><b>Every ticket, fixed or missed.</b> Where the bug was, what kind it was and the intended fix.</li>
-          <li><b>No hiring verdict.</b> A readiness band and three things to change next time.</li>
+          <li><b>Replay the round.</b> Step through saves, test runs, prompts and terminal commands, and jump from a score to the moment behind it.</li>
+          <li><b>A written narrative, if you ask.</b> A model describes your session on your own key. It never changes a score.</li>
+          <li><b>No hiring verdict.</b> A readiness band and up to three things to change next time.</li>
         </ul>
       </div>
-      <figure class="rubric-card reveal" aria-label="The five scored areas and what earns 4 of 4 in each, from the published rules">
-        <div class="rb-head"><span>Rubric · rules v1</span><span>What earns a 4</span></div>
+      <figure class="rubric-card reveal" aria-label="The seven scored areas and what earns 4 of 4 in each, from the published rules">
+        <div class="rb-head"><span>Rubric · rules v3</span><span>What earns a 4</span></div>
         <ol class="rb-list">
           <li><span class="mono">01</span><b>Reproduce before fixing</b><p>Run the tests before you change any file.</p></li>
           <li><span class="mono">02</span><b>Task breakdown</b><p>No single run fixes more than one bug.</p></li>
           <li><span class="mono">03</span><b>Testing discipline</b><p>A median of at most 2 saves between runs.</p></li>
           <li><span class="mono">04</span><b>Code quality</b><p>Changed lines at most 2 times the minimal fix.</p></li>
           <li><span class="mono">05</span><b>Time management</b><p>2 of 6 fixed by 20 min and 4 by 40 min, in a 60-minute round.</p></li>
+          <li><span class="mono">06</span><b>Prompt quality</b><p>With the assistant: 3 in 4 prompts name a file, test, function or error, and none asks to fix everything.</p></li>
+          <li><span class="mono">07</span><b>Checking the AI</b><p>With the assistant: run the tests after every paste of its code. A planted flaw you keep lowers the score.</p></li>
         </ol>
-        <p class="rb-foot"><span class="chip">Later</span>Prompt quality and checking the AI: the assistant&#8217;s use is recorded today and scored in a later rules version.</p>
+        <p class="rb-foot"><span class="chip">Later</span>Grading your explanations: they are recorded today and the report shows them as not graded.</p>
       </figure>
     </div>
   </section>
 
   <section id="next" class="sec" data-eyebrow="05 · The assistant" aria-labelledby="next-h">
-    <div class="next">
+    <div class="next-split">
       <div class="next-copy">
         <span class="chip">Works today</span>
         <h2 id="next-h" class="reveal">The assistant: helpful, never in charge.</h2>
-        <p class="sec-lede">Bring your own Gemini key. It explains the code and gives hints, and never writes the fix, so every change is yours. It can read the whole repository or only the file you have open, your messages can be capped, and you can switch between a strong and a weaker model.</p>
-        <p class="note">Off unless you turn it on. The report lists which model gave each reply.</p>
+        <p class="sec-lede">Bring your own Gemini or Claude API key. It explains the code and gives hints, and never writes the fix. The untrusted round is the exception: there it may propose changes, and some are subtly wrong on purpose.</p>
+        <p class="note">In free practice it is off until you turn it on, and you choose what it reads (the repository or the open file), the message budget and a strong or weaker model. The other rounds fix these. With both keys saved, you can switch provider for each prompt.</p>
       </div>
       <div class="chat tile reveal">
         <div class="a1">What does this service do, and where should I start?</div>
@@ -354,7 +360,7 @@ document.documentElement.classList.add("js");
             <pre class="mono"><span class="add">npx jest -t "a removed movie no longer appears"</span></pre>
           </div>
         </div>
-        <div class="a3"><span>Hints only. It never writes the fix.</span><span class="mono">12 of 20 messages left</span></div>
+        <div class="a3"><span>Hints only in this round.</span><span class="mono">12 of 20 messages left</span></div>
       </div>
     </div>
   </section>
@@ -367,11 +373,15 @@ document.documentElement.classList.add("js");
     <ol class="ledger">
       <li><span class="st works">Works</span><b>Bug-fix rounds, Express and TypeScript</b><span>Four services: movie watchlist, issue tracker, loan service, community board; six bugs drawn per round</span></li>
       <li><span class="st works">Works</span><b>Sandboxed tests and terminal</b><span>No network, CPU and memory limits, non-root</span></li>
-      <li><span class="st works">Works</span><b>Tamper-proof scoring and session log</b><span>Saves, pastes, runs and commands recorded</span></li>
-      <li><span class="st works">Works</span><b>Finish, explain step and report</b><span>Scorecard from published rules; assistant areas not scored yet</span></li>
-      <li><span class="st works">Works</span><b>Read-only AI assistant</b><span>Your own Gemini key; whole repository or open file; message cap</span></li>
-      <li><span class="st later">Later</span><b>Timer and round formats</b><span>A countdown, and rounds where the assistant can be wrong</span></li>
+      <li><span class="st works">Works</span><b>Tamper-proof scoring and session log</b><span>Saves, pastes, runs, commands, prompts and replies recorded</span></li>
+      <li><span class="st works">Works</span><b>Finish, explain step and report</b><span>Scorecard from published rules, including how you used the assistant</span></li>
+      <li><span class="st works">Works</span><b>Read-only AI assistant</b><span>Your own Gemini or Claude key; whole repository or open file; message budget</span></li>
+      <li><span class="st works">Works</span><b>Timer and round formats</b><span>60-minute countdown with an open, limited or untrusted assistant; free practice with no timer</span></li>
+      <li><span class="st works">Works</span><b>An assistant that can be wrong</b><span>Planted flaws in the untrusted round; the report shows what became of each</span></li>
+      <li><span class="st works">Works</span><b>Session replay</b><span>Step through an ended attempt; feedback links to the moment</span></li>
+      <li><span class="st works">Works</span><b>Written narrative of a report</b><span>Only when you ask, on your own key; never changes a score</span></li>
       <li><span class="st next">Next</span><b>Rounds in the cloud</b><span>Hosted sandboxes such as E2B or Daytona; no Docker needed</span></li>
+      <li><span class="st later">Later</span><b>Graded explanations</b><span>Your answers are recorded today, not yet graded</span></li>
       <li><span class="st later">Later</span><b>Django, Spring Boot, staged rounds, your own repo</b><span>More stacks and imported codebases</span></li>
     </ol>
   </section>
@@ -414,15 +424,15 @@ document.documentElement.classList.add("js");
     <div class="faq">
       <details>
         <summary>What do I need to run it?</summary>
-        <p>Node 22 and Docker. Setup downloads the sandbox image and dependencies once; after that, practice runs offline.</p>
+        <p>Node 22 and Docker. Setup downloads the sandbox image and dependencies once; after that, practice without the assistant runs offline.</p>
       </details>
       <details>
         <summary>Do I need an API key?</summary>
-        <p>Only for the assistant, which is off unless you turn it on. Bring your own Gemini key, from a <code>.env</code> file or the assistant settings screen. Everything else works without one.</p>
+        <p>Only for the assistant and the written narrative of a report. Bring your own Gemini or Claude key, from a <code>.env</code> file or the assistant settings screen; its requests are billed to your account. The three assistant rounds need a key. Free practice works without one.</p>
       </details>
       <details>
         <summary>Does my code leave my machine?</summary>
-        <p>The sandbox has no network. If you turn the assistant on, your questions and the code it is allowed to see are sent to the model you chose.</p>
+        <p>The sandbox has no network. With the assistant on, your questions and the code it is allowed to see are sent to the provider that answers (Google or Anthropic). If you ask for a written narrative of a report, its scores and a summary of your session log, including your prompts and terminal commands, are sent too, but no files.</p>
       </details>
       <details>
         <summary>Can I make the tests pass by editing them?</summary>
@@ -430,11 +440,11 @@ document.documentElement.classList.add("js");
       </details>
       <details>
         <summary>Is this a hiring test?</summary>
-        <p>No. It is practice with original repositories and no real assessment content. The report gives a readiness band and three things to change next time, not a verdict.</p>
+        <p>No. It is practice with original repositories and no real assessment content. The report gives a readiness band and up to three things to change next time, not a verdict.</p>
       </details>
       <details>
         <summary>Which languages and stacks can I practise?</summary>
-        <p>Today, one bug-fix round in Express and TypeScript. Django, Spring Boot, staged rounds and your own repository are planned.</p>
+        <p>Today, bug-fix rounds on four Express and TypeScript services: a movie watchlist, an issue tracker, a loan service and a community board. Django, Spring Boot, staged rounds and your own repository are planned for later.</p>
       </details>
     </div>
   </section>
@@ -443,7 +453,7 @@ document.documentElement.classList.add("js");
     <div class="close">
       <div>
         <h2 id="start-h" class="reveal">Your next round starts in three commands.</h2>
-        <p class="sec-lede">Setup downloads the sandbox image and dependencies once. After that, practice runs offline. Then open <a href="/app/"><code>127.0.0.1:5173/app</code></a>.</p>
+        <p class="sec-lede">Setup downloads the sandbox image and dependencies once. After that, practice without the assistant runs offline. Then open <a href="/app/"><code>127.0.0.1:5173/app</code></a>.</p>
         <div class="close-actions">
           <a href="/app/" class="btn-primary">Open the app</a>
           <a href="#report" class="btn-ghost">See what the report measures</a>
@@ -477,9 +487,9 @@ document.documentElement.classList.add("js");
 
 3. Install dependencies: `npm install`.
 
-4. Build the sandbox: `npm run setup`. It builds a sandbox image of about 600 MB once and is the only step that uses the network. Let it finish.
+4. Build the sandbox: `npm run setup`. It builds a sandbox image of about 600 MB and installs the challenge packages, once. Attempts then run without a network. Let it finish.
 
-5. The AI assistant is optional. Ask me whether I want it. If yes, copy `.env.example` to `.env` and ask me to paste my Gemini API key into `GEMINI_API_KEY` myself. Never print, log or commit the key. If no, skip this step; everything else works without a key.
+5. The AI assistant is optional. Ask me whether I want it, and whether with Gemini or Claude. If yes, copy `.env.example` to `.env` and ask me to paste my API key into `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` myself. Claude requests are billed to my Anthropic account. Never print, log or commit the key. If no, skip this step; everything else works without a key.
 
 6. Start the app: run `npm run dev` in the background and leave it running.
 

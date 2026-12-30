@@ -296,7 +296,7 @@ header.scrolled{box-shadow:none;border-bottom-color:var(--line-strong) !importan
 .rc-suggest p{margin:6px 0 0;color:var(--text-2);font-size:14px;line-height:1.5}
 
 /* next: the assistant */
-.next{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:72px;align-items:center}
+.next-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:72px;align-items:center}
 .chip{display:inline-block;margin-bottom:20px;padding:3px 10px;border-radius:999px;border:1px solid var(--line-strong);color:var(--text-2);font-size:12.5px;font-weight:500}
 .note{margin:16px 0 0;font-size:14px;color:var(--muted)}
 .chat{padding:22px;display:flex;flex-direction:column;gap:14px;min-height:300px;font-size:14px}
@@ -337,7 +337,7 @@ header.scrolled{box-shadow:none;border-bottom-color:var(--line-strong) !importan
 
 @media (max-width:960px){
 .sec{padding:112px 20px 0}
-.sec-head,.report-split,.next,.close{grid-template-columns:minmax(0,1fr);gap:28px}
+.sec-head,.report-split,.next-split,.close{grid-template-columns:minmax(0,1fr);gap:28px}
 .bento{grid-template-columns:minmax(0,1fr)}
 .tile-term{grid-row:auto}
 .pipe{grid-template-columns:minmax(0,1fr);gap:0}
@@ -451,6 +451,7 @@ header.scrolled{box-shadow:none;border-bottom-color:var(--line-strong) !importan
 .hero-copy{display:grid;gap:28px}
 .hero h1{font-size:clamp(40px,5vw,66px);max-width:12em}
 .hero-card{align-self:center}
+.hero-card .rc-row{padding:8px 0;gap:2px 14px}
 .report-card{border-radius:14px;padding:22px 24px 24px}
 .rc-eyebrow{display:flex;justify-content:space-between;gap:12px;margin:-2px 0 16px;padding-bottom:12px;border-bottom:1px dashed var(--line-strong);font:500 11px/1 "Geist Mono",ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .rc-head b{display:flex;align-items:baseline;gap:10px;font-size:20px;font-weight:500;letter-spacing:-0.3px;color:var(--text-2)}

@@ -263,6 +263,106 @@ export interface Report {
   /** Planted flaws, for rounds whose assistant could be wrong. Absent otherwise. */
   plantedFlaws?: ReportFlaws;
   notes: string[];
+  /** The events behind the feedback (server/src/replay/links.ts): worked out when the report is read. */
+  links?: ReportLinks;
+}
+
+/** Event numbers to open the replay at. An area or ticket with nothing to show has none. */
+export interface ReportLinks {
+  areas: Record<string, number[] | undefined>;
+  /** In the order of the report's suggestions. */
+  suggestions: number[][];
+  /** Ticket id -> the run that first fixed it, or null. */
+  tickets: Record<string, number | null>;
+}
+
+// ---------------- THE NARRATIVE ----------------
+// These mirror server/src/narrative/write.ts and service.ts.
+
+export interface Citation {
+  seq: number;
+  /** False when the log has no such event. */
+  found: boolean;
+}
+export interface NarrativeParagraph {
+  /** Cites events as [#17]. */
+  text: string;
+  citations: Citation[];
+}
+export interface Narrative {
+  provider: string;
+  modelId: string;
+  generatedAt: string;
+  usage: { inputTokens: number; outputTokens: number };
+  overview: NarrativeParagraph;
+  areas: (NarrativeParagraph & { key: string })[];
+}
+export type NarrativeWriter = { available: true; provider: string; modelId: string } | { available: false; reason: string };
+export interface NarrativeState {
+  narrative: Narrative | null;
+  writer: NarrativeWriter;
+}
+
+// ---------------- THE REPLAY ----------------
+// These mirror server/src/replay/timeline.ts and read.ts. The replay exists only for an ended attempt.
+
+interface StepBase {
+  /** The event's sequence number: what a report link and the URL name. */
+  seq: number;
+  /** Minutes from the start. */
+  minute: number;
+  label: string;
+}
+export type ReplayStep = StepBase &
+  (
+    | { kind: "save"; data: { path: string; bytes: number | null } }
+    | { kind: "open"; data: { path: string } }
+    | { kind: "paste"; data: { path: string; chars: number; lines: number; fromReply: number | null } }
+    | { kind: "run"; data: ReplayRun }
+    | { kind: "prompt"; data: { text: string; openFile: string | null } }
+    | { kind: "steer"; data: { promptSeq: number | null; text: string; delivered: boolean; atChar: number | null } }
+    | { kind: "reply"; data: { promptSeq: number | null; text: string; endReason: string | null; note: string | null; error: string | null } }
+    | { kind: "flaw"; data: { kind: string; file: string | null; summary: string } }
+    | { kind: "terminal"; data: { command: string; exitStatus: number | null } }
+    | { kind: "explain"; data: { skipped: boolean; answers: Record<string, string> } }
+    | { kind: "start" | "finish" | "abandon" | "report" | "end" | "migrated" | "other"; data: unknown }
+  );
+
+export interface ReplayRun {
+  run: number | null;
+  status: "scored" | "errored" | "timeout" | "unknown";
+  final: boolean;
+  passed: number | null;
+  total: number | null;
+  regressions: string[];
+  tests: { name: string; status: string }[];
+  fileErrors: string[];
+  protectedChanges: string[];
+}
+
+export interface Timeline {
+  startedAt: string;
+  /** The log starts partway through: the attempt was upgraded from an older layout. */
+  migrated: boolean;
+  steps: ReplayStep[];
+}
+
+export interface ReplayFile {
+  path: string;
+  change: "added" | "modified" | "deleted";
+  /** False when the content was not kept (too large). */
+  kept: boolean;
+  /** The step the file got this content. */
+  since: number;
+}
+
+export interface ReplayFileContent {
+  at: number;
+  path: string;
+  change: ReplayFile["change"] | "unchanged";
+  kept: boolean;
+  content: string | null;
+  since: number | null;
 }
 
 /** The planted-flaw section of a report (grading/flaws.ts). */
@@ -392,6 +492,13 @@ export const api = {
   explain: (id: string, body: { answers: Record<string, string> } | { skip: true }) =>
     request<Attempt>("POST", `/api/attempts/${id}/explanations`, body),
   report: (id: string) => request<Report>("GET", `/api/attempts/${id}/report`),
+  narrative: (id: string) => request<NarrativeState>("GET", `/api/attempts/${id}/narrative`),
+  /** A paid call on the candidate's key: only ever made when they ask. */
+  writeNarrative: (id: string) => request<NarrativeState>("POST", `/api/attempts/${id}/narrative`),
+  replay: (id: string) => request<Timeline>("GET", `/api/attempts/${id}/replay`),
+  replayFiles: (id: string, at: number) => request<{ at: number; files: ReplayFile[] }>("GET", `/api/attempts/${id}/replay/files?at=${at}`),
+  replayFile: (id: string, at: number, path: string) =>
+    request<ReplayFileContent>("GET", `/api/attempts/${id}/replay/file?at=${at}&path=${encodeURIComponent(path)}`),
   tree: (id: string) => request<{ tree: TreeNode[] }>("GET", `/api/attempts/${id}/tree`).then((r) => r.tree),
   readFile: (id: string, path: string) => request<{ content: string; version: string }>("GET", file(id, path)),
   /**

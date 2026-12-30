@@ -246,7 +246,10 @@ describe.skipIf(!dockerReady)("API (needs Docker)", () => {
 
     it("a regression is reported separately", async () => {
       const original = (await get(a.id, "src/services/movieService.ts")).json.content;
-      await put(a.id, "src/services/movieService.ts", original.replace("if (!movie) throw", "if (movie) throw"));
+      // Break the method itself: a drawn bug may already have removed any one line of its body.
+      const broken = original.replace(/getMovie\(id: number\)[^{]*\{/, '$&\n    throw new Error("broken");');
+      expect(broken).not.toBe(original);
+      await put(a.id, "src/services/movieService.ts", broken);
       const r = await run(a.id);
       expect(r.result.status).toBe("scored");
       expect(r.result.score.passed).toBe(0);

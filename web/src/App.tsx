@@ -9,6 +9,8 @@ import { layoutStyle, Splitter, useLayout } from "./components/Splitter";
 import { EditorTabs, type Buffer } from "./components/EditorTabs";
 import { ExplainStep } from "./components/ExplainStep";
 import { FileTree } from "./components/FileTree";
+import { Replay } from "./components/Replay";
+import { parseRoute, reportHash } from "./components/replayModel";
 import { Report } from "./components/Report";
 import { TaskPanel } from "./components/TaskPanel";
 import { TopBar } from "./components/TopBar";
@@ -31,8 +33,6 @@ function reportPaste(attemptId: string, path: string, text: string) {
   });
 }
 
-const attemptIdFromHash = () => /^#\/attempt\/([a-z0-9]+)$/.exec(window.location.hash)?.[1] ?? null;
-
 /** Replace an open file's editor content without going through React (models outlive tab switches). */
 function setModelValue(attemptId: string, path: string, value: string) {
   const model = monaco.editor.getModels().find((m) => m.uri.path === `/${attemptId}/${path}`);
@@ -45,7 +45,9 @@ export function App() {
   // Whether the assistant is replying, for the dot on its tab.
   const [chatStreaming, setChatStreaming] = useState(false);
   const [healthError, setHealthError] = useState<string | null>(null);
-  const [attemptId, setAttemptId] = useState<string | null>(attemptIdFromHash);
+  // The URL names the attempt and, on the replay screen, the step (components/replayModel.ts).
+  const [route, setRoute] = useState(() => parseRoute(window.location.hash));
+  const attemptId = route.attemptId;
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const [tree, setTree] = useState<TreeNode[]>([]);
   const [tabs, setTabs] = useState<string[]>([]);
@@ -128,7 +130,7 @@ export function App() {
 
   // --- routing: the attempt id lives in the URL hash so a reload resumes it
   useEffect(() => {
-    const onHash = () => setAttemptId(attemptIdFromHash());
+    const onHash = () => setRoute(parseRoute(window.location.hash));
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
@@ -257,6 +259,16 @@ export function App() {
   }, [dirty]);
 
   const ended = attempt?.status === "ended";
+  // A replay link to an attempt that has not ended is just the attempt.
+  useEffect(() => {
+    if (!route.replay || !attempt || attempt.id !== route.attemptId || attempt.status === "ended") return;
+    window.history.replaceState(window.history.state, "", reportHash(attempt.id));
+    setRoute({ attemptId: attempt.id, replay: null });
+  }, [route, attempt]);
+  // Opening the replay leaves the file browser, so "Back to report" returns to the report.
+  useEffect(() => {
+    if (route.replay) setBrowsingFiles(false);
+  }, [route]);
   /** Finishing or ended: files are read-only. */
   const frozen = !!attempt && attempt.status !== "active";
 
@@ -581,7 +593,10 @@ export function App() {
           </button>
         </div>
       )}
-      {ended && !browsingFiles ? (
+      {ended && !browsingFiles && route.replay ? (
+        // key: another attempt starts a fresh replay.
+        <Replay key={attempt.id} attemptId={attempt.id} request={route.replay} theme={theme} />
+      ) : ended && !browsingFiles ? (
         reportError ? (
           <div className="error-banner" role="alert">
             {reportError}

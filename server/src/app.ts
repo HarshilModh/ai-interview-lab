@@ -15,6 +15,8 @@ import { ASSISTANT_LIMITS } from "./config.js";
 import { HttpError } from "./errors.js";
 import { abandonAttempt, armDeadline, finishAttempt, finishForTimeUp, reportFor, resumeFinalRun, submitExplanations } from "./finish.js";
 import { getHealth } from "./health.js";
+import { narrativeFor, writeNarrativeFor } from "./narrative/service.js";
+import { fileAtStep, filesAtStep, timelineFor } from "./replay/read.js";
 import { isRunning, runTests, type RunEvent } from "./runner.js";
 import { readTree, readWorkspaceFile, resolveInside, writeWorkspaceFile } from "./workspace.js";
 
@@ -163,6 +165,34 @@ export function createApp(deps: Deps) {
   app.get("/api/attempts/:id/report", wrap(async (req, res) => {
     const { rec, challenge } = await attemptFor(req.params.id);
     res.json(await reportFor(deps, rec, challenge));
+  }));
+
+  // The session as replay steps; refused (409) until the attempt has ended, like the report.
+  app.get("/api/attempts/:id/replay", wrap(async (req, res) => {
+    const { rec } = await attemptFor(req.params.id);
+    res.json(await timelineFor(deps.store, rec));
+  }));
+
+  // The files that differ from the starting repository at a step, and one file's content then.
+  app.get("/api/attempts/:id/replay/files", wrap(async (req, res) => {
+    const { rec } = await attemptFor(req.params.id);
+    res.json(await filesAtStep(deps.store, rec, req.query.at));
+  }));
+
+  app.get("/api/attempts/:id/replay/file", wrap(async (req, res) => {
+    const { rec } = await attemptFor(req.params.id);
+    res.json(await fileAtStep(deps.store, rec, req.query.at, req.query.path));
+  }));
+
+  // The narrative: the model's reading of an ended attempt, written only when asked for.
+  app.get("/api/attempts/:id/narrative", wrap(async (req, res) => {
+    const { rec } = await attemptFor(req.params.id);
+    res.json(await narrativeFor(deps, rec));
+  }));
+
+  app.post("/api/attempts/:id/narrative", wrap(async (req, res) => {
+    const { rec, challenge } = await attemptFor(req.params.id);
+    res.json(await writeNarrativeFor(deps, rec, challenge));
   }));
 
   app.get("/api/attempts/:id/tree", wrap(async (req, res) => {

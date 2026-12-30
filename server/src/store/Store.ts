@@ -135,4 +135,7 @@ export interface Store {
   /** Save the report of an ended attempt: machine-readable and readable forms. */
   putReport(id: string, report: unknown, markdown: string): Promise<void>;
   getReport(id: string): Promise<unknown | null>;
+  /** Save the narrative of an ended attempt, replacing an earlier one. Never part of the report. */
+  putNarrative(id: string, narrative: unknown, markdown: string): Promise<void>;
+  getNarrative(id: string): Promise<unknown | null>;
 }

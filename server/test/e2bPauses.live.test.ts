@@ -42,9 +42,11 @@ live("pauses at E2B", () => {
     await a.see(/\rup\r\n/);
     b.type("KEPT=in-the-shell; curl -s localhost:3111; echo typed > typed.txt\r");
     await b.see(/answer 1/);
-    await sleep(4.5 * SEC);
-    await sandbox.tend();
-    expect((await info(machine)).state).toBe("paused");
+    // The files brought here after the last command are use too, and take longer on a busy day.
+    await expect.poll(async () => {
+      await sandbox.tend();
+      return (await info(machine)).state;
+    }, { timeout: 15 * SEC, interval: SEC }).toBe("paused");
     await a.see(/is paused, because it was not used/);
     await b.see(/is paused, because it was not used/);
     c.ws.close();

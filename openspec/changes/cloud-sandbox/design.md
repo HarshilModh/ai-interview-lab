@@ -129,7 +129,7 @@ E2B finishes every image with steps of its own, after ours: they empty the passw
 Internet access is off and the public address needs a token that only the server has.
 
 ### 8. Eight images, named by what is in them
-The 16 versions use 8 sets of packages: one for the five Django versions, one for the five Spring Boot versions, one for Maze Solver and one for each of the five Express versions. An image is the tools plus one set, named `rehearse-<runtime>-<lock hash>-<tools hash>`. The second hash is computed from the description of the tools and the files of `sandbox/` that go in, so there is no version number to forget. Changed packages or tools therefore give a new name, and "is setup complete" is "does an image of that name exist that was built successfully", remembered while the server runs.
+The 16 versions use 8 sets of packages: one for the five Django versions, one for the five Spring Boot versions, one for Maze Solver and one for each of the five Express versions. An image is the tools plus one set, named `rehearse-<runtime>-<lock hash>-<tools hash>`. The second hash is computed from the description of the tools and the files of `sandbox/` that go in, so there is no version number to forget. Changed packages or tools therefore give a new name, and "is setup complete" is "does an image of that name exist that was built successfully", remembered while the server runs. Only a clear "not found" counts as missing. When E2B gives no answer, the start of the round is tried, so nobody is asked to run the setup again for a lost connection.
 
 `npm run setup:hosted` builds the missing ones. Only the package files (`package.json`, lock files, `requirements.txt`, `pom.xml`) are sent to the build, never a solution folder. They are built on E2B's side because its machines are x86 and many developers' computers, including this one, are ARM.
 
@@ -138,7 +138,7 @@ The 16 versions use 8 sets of packages: one for the five Django versions, one fo
 ### 9. Pausing
 The sandbox has a 15-minute lifetime that the server extends every 5 minutes while the round is used, and it pauses when the lifetime ends. The server pauses it itself after 10 minutes without use. So a crashed server costs at most 15 minutes. E2B deletes a paused sandbox after 7 days, and the round then goes on from the copy.
 
-Use is anything that needs the sandbox: a file that is opened or saved, a key, output, a test run, a message to the assistant. The page's status checks are not use and never wake it, and neither does closing a terminal: its programs are ended with the next use.
+Use is anything that needs the sandbox: a file that is opened or saved, a key, output, a test run, a message to the assistant. The page's status checks are not use and never wake it, and neither does closing a terminal: its programs are ended with the next use. The page also reloads the files by itself when its window comes to the front. That brings changes from a running sandbox, but is no use either; otherwise switching windows would keep a sandbox running that nobody works in.
 
 After 50 minutes of running, the server pauses and continues the sandbox at the first moment with no command in progress and nobody typing, and at 57 minutes in any case. This took about 1 second. The terminal shows "Refreshing the sandbox". The round's clock does not stop, which is a small unfairness of the free plan.
 

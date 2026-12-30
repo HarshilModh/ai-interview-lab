@@ -19,7 +19,7 @@ import { narrativeFor, writeNarrativeFor } from "./narrative/service.js";
 import { fileAtStep, filesAtStep, timelineFor } from "./replay/read.js";
 import { isRunning, runTests, type RunEvent } from "./runner.js";
 import { SandboxError } from "./sandbox/Sandbox.js";
-import { pullFiles, withFiles } from "./sandbox/sync.js";
+import { glanceAtFiles, pullFiles, withFiles } from "./sandbox/sync.js";
 import type { AttemptRecord } from "./store/Store.js";
 import { checkWorkspaceWrite, readTree, readWorkspaceFile, resolveInside } from "./workspace.js";
 
@@ -108,8 +108,9 @@ export function createApp(deps: Deps) {
   };
 
   /** The attempt's workspace, with what its sandbox changed. Once the round is over there is only the server's copy. */
-  const currentWorkspace = async (rec: AttemptRecord) => {
-    if (rec.status === "active") await pullFiles(deps.sandbox, rec.id);
+  const currentWorkspace = async (rec: AttemptRecord, query: express.Request["query"]) => {
+    // `auto`: the page looks by itself, for example because its window is in front again.
+    if (rec.status === "active") await (query.auto === "1" ? glanceAtFiles : pullFiles)(deps.sandbox, rec.id);
     return workspaceDir(deps.store, rec.id);
   };
 
@@ -212,13 +213,13 @@ export function createApp(deps: Deps) {
 
   app.get("/api/attempts/:id/tree", wrap(async (req, res) => {
     const { rec } = await attemptFor(req.params.id);
-    res.json({ tree: readTree(await currentWorkspace(rec)) });
+    res.json({ tree: readTree(await currentWorkspace(rec, req.query)) });
   }));
 
   app.get("/api/attempts/:id/file", wrap(async (req, res) => {
     const { rec } = await attemptFor(req.params.id);
     const p = req.query.path;
-    res.json({ path: p, ...readWorkspaceFile(await currentWorkspace(rec), p) });
+    res.json({ path: p, ...readWorkspaceFile(await currentWorkspace(rec, req.query), p) });
   }));
 
   app.put("/api/attempts/:id/file", wrap(async (req, res) => {

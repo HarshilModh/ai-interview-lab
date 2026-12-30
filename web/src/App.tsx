@@ -343,10 +343,10 @@ export function App() {
    * and every open file: a tab without unsaved edits takes the new content, a tab
    * with unsaved edits is only marked, and the choice is made when it is saved.
    */
-  const refreshFromDisk = useCallback(async () => {
+  const refreshFromDisk = useCallback(async (auto = false) => {
     if (!attemptId) return;
     try {
-      setTree(await api.tree(attemptId));
+      setTree(await api.tree(attemptId, auto));
     } catch (e) {
       // 503: the sandbox's files could not be read, so what is shown may be old. Any other
       // failure is an unreachable server, which the health notice covers.
@@ -358,7 +358,7 @@ export function App() {
       if (!b) continue;
       const isDirty = b.current !== b.saved;
       try {
-        const disk = await api.readFile(attemptId, path);
+        const disk = await api.readFile(attemptId, path, auto);
         if (disk.version === b.version) continue;
         if (isDirty) {
           patchBuffer(path, { changedOnDisk: true });
@@ -379,7 +379,7 @@ export function App() {
   const refreshTimer = useRef<number | null>(null);
   const scheduleRefresh = useCallback(() => {
     if (refreshTimer.current) window.clearTimeout(refreshTimer.current);
-    refreshTimer.current = window.setTimeout(() => void refreshFromDisk(), 250);
+    refreshTimer.current = window.setTimeout(() => void refreshFromDisk(true), 250);
   }, [refreshFromDisk]);
   useEffect(() => {
     window.addEventListener("focus", scheduleRefresh);

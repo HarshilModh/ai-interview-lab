@@ -57,7 +57,12 @@ export function pullFiles(sandbox: Sandbox, attemptId: string): Promise<void> {
   return result;
 }
 
-/** The same for a round that is being finished: it waits when too many sandboxes are in use. */
+/** For the page looking by itself. A pull that waits already serves it too, but not the other way round. */
+export const glanceAtFiles = (sandbox: Sandbox, attemptId: string): Promise<void> =>
+  lines.get(sandbox)?.get(attemptId)?.waitingPull
+  ?? inLine(sandbox, attemptId, () => orRefuse(sandbox.pull(attemptId, { glance: true }))).result;
+
+/** Like pullFiles, for a round that is being finished: it waits when too many sandboxes are in use. */
 export const pullLastFiles = (sandbox: Sandbox, attemptId: string): Promise<void> =>
   inLine(sandbox, attemptId, () => orRefuse(sandbox.pull(attemptId, { last: true }))).result;
 

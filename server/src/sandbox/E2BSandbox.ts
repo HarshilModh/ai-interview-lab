@@ -143,7 +143,7 @@ export class E2BSandbox implements Sandbox {
   /** The rounds whose sandbox was looked up. Null: there is none. */
   private readonly rounds = new Map<string, Round | null>();
   private service: { at: number; answer: Promise<Availability> } | null = null;
-  private readonly images = new Map<string, { at: number; ready: Promise<boolean> }>();
+  private readonly images = new Map<string, { at: number; answer: Promise<"yes" | "no" | "unknown"> }>();
 
   private readonly places: CloudPlaces;
   /** Tells the machines of this server from those of one before it. */
@@ -182,15 +182,26 @@ export class E2BSandbox implements Sandbox {
   async depsReady(packages: Packages): Promise<boolean> {
     const name = imageName(packages);
     const known = this.images.get(name);
-    if (known && ((await known.ready) || clock.now() - known.at < REMEMBER_MS)) return known.ready;
-    const ready = this.imageExists(name).catch(() => false);
-    this.images.set(name, { at: clock.now(), ready });
-    return ready;
+    if (known && ((await known.answer) === "yes" || clock.now() - known.at < REMEMBER_MS)) return (await known.answer) !== "no";
+    const answer = this.imageExists(name);
+    this.images.set(name, { at: clock.now(), answer });
+    return (await answer) !== "no";
   }
 
-  private async imageExists(name: string): Promise<boolean> {
-    // A build that failed takes the name too, so ask for one that is ready.
-    return (await this.library.Template.getInfo(name, { apiKey: this.apiKey })).defaultBuild !== undefined;
+  /**
+   * "unknown" when the service did not say. That must not ask anyone to run the setup again, so
+   * it passes for ready: should the image be missing after all, the start of the round says so.
+   */
+  private async imageExists(name: string): Promise<"yes" | "no" | "unknown"> {
+    try {
+      // A build that failed takes the name too, so ask for one that is ready.
+      const { defaultBuild } = await this.library.Template.getInfo(name, { apiKey: this.apiKey, requestTimeoutMs: 10_000 });
+      return defaultBuild === undefined ? "no" : "yes";
+    } catch (e) {
+      if (e instanceof e2b.TemplateNotFoundError) return "no";
+      explain(e); // for the log
+      return "unknown";
+    }
   }
 
   // ---- Machines ----------------------------------------------------------
@@ -327,13 +338,14 @@ export class E2BSandbox implements Sandbox {
    * because then it is not known: a machine that does not answer may hold the only copy of the
    * last edits.
    */
-  private async inRound<T>(attemptId: string, work: (round: InUse) => Promise<T>, last = false): Promise<T | undefined> {
+  private async inRound<T>(attemptId: string, work: (round: InUse) => Promise<T>, { last, glance }: PullOptions = {}): Promise<T | undefined> {
     try {
       const round = await this.find(attemptId);
       if (!round) return undefined;
       for (let again = false; ; again = true) {
         try {
-          return await round.life.use((machine) => work({ machine, copy: round.copy!, life: round.life }), last);
+          const act = (machine: Machine) => work({ machine, copy: round.copy!, life: round.life });
+          return await (glance ? round.life.glance(act) : round.life.use(act, last));
         } catch (e) {
           if (!isGone(e)) throw e;
           const state = await round.life.recheck();
@@ -404,8 +416,8 @@ export class E2BSandbox implements Sandbox {
     await this.inRound(attemptId, ({ copy }) => copy.push(changes));
   }
 
-  async pull(attemptId: string, { last }: PullOptions = {}): Promise<void> {
-    await this.inRound(attemptId, ({ copy }) => copy.pull(), last);
+  async pull(attemptId: string, opts?: PullOptions): Promise<void> {
+    await this.inRound(attemptId, ({ copy }) => copy.pull(), opts);
   }
 
   private filesOf(machine: Machine, folder: string, limits = WORKSPACE_LIMITS): RemoteFiles {

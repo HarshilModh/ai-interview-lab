@@ -40,7 +40,8 @@ Tests that use E2B run only with `E2B_LIVE_TEST=1` and a key, and each removes w
 
 ## 6. Whole round and documents
 
-- [ ] 6.1 Play one 60-minute Express round in hosted mode in the browser, with Docker stopped, with edits in the editor and the terminal, a running service, several test runs, a pause and a finish. Then play a short Django and a short Spring Boot round, and Maze Solver up to stage 2. Verify the report, the replay and that no sandbox is left in the account.
-- [ ] 6.2 Run the checks of `PLAN.md` section 14 for sandbox and integrity in the cloud. Verify that all pass, including a test edited to always pass and a program that keeps writing a fake result file.
-- [ ] 6.3 Describe the two modes in `README.md`, with what hosted mode sends to E2B and what it costs. Update `PLAN.md` sections 4, 5 and 12 with the measured cost of a round. Verify the commands as written.
-- [ ] 6.4 Run `npm test` with Docker running, the live tests, both type checks and `openspec validate cloud-sandbox --strict`. Verify all pass, and that a local round plays as before.
+- [x] 6.1 Play short Express, Django and Spring Boot rounds, and Maze Solver up to stage 2, in hosted mode in the browser with Docker stopped: edits in the editor and the terminal, a running service, test runs, a pause and a finish. Verify the report, the replay and that no sandbox is left in the account.
+- [x] 6.2 Run the checks of `PLAN.md` section 14 for sandbox and integrity in the cloud. Verify that all pass, including a test edited to always pass and a program that keeps writing a fake result file.
+- [x] 6.3 Describe the two modes in `README.md`, with what hosted mode sends to E2B and what it costs. Update `PLAN.md` sections 4, 5 and 12 with the measured cost of a round. Verify the commands as written.
+- [x] 6.4 Run `npm test` with Docker running, the live tests, both type checks and `openspec validate cloud-sandbox --strict`. Verify all pass, and that a local round plays as before.
+- [ ] 6.5 The owner plays one full 60-minute hosted round as practice. Verify the refresh after 50 minutes, the report, and that no sandbox is left in the account.

@@ -542,8 +542,10 @@ export const api = {
   replayFiles: (id: string, at: number) => request<{ at: number; files: ReplayFile[] }>("GET", `/api/attempts/${id}/replay/files?at=${at}`),
   replayFile: (id: string, at: number, path: string) =>
     request<ReplayFileContent>("GET", `/api/attempts/${id}/replay/file?at=${at}&path=${encodeURIComponent(path)}`),
-  tree: (id: string) => request<{ tree: TreeNode[] }>("GET", `/api/attempts/${id}/tree`).then((r) => r.tree),
-  readFile: (id: string, path: string) => request<{ content: string; version: string }>("GET", file(id, path)),
+  /** `auto`: the page looks by itself. In hosted mode that neither continues a paused sandbox nor counts as use. */
+  tree: (id: string, auto = false) => request<{ tree: TreeNode[] }>("GET", `/api/attempts/${id}/tree${auto ? "?auto=1" : ""}`).then((r) => r.tree),
+  readFile: (id: string, path: string, auto = false) =>
+    request<{ content: string; version: string }>("GET", file(id, path) + (auto ? "&auto=1" : "")),
   /**
    * baseVersion: the version last read (null for a file believed not to exist).
    * The server refuses with a conflict if the file changed on disk, unless force is set.

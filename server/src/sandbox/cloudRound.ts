@@ -130,6 +130,18 @@ export class CloudRound<M> {
     }
   }
 
+  /** Do something that is no use of the round, and only when the machine runs. */
+  async glance<T>(work: (machine: M) => Promise<T>): Promise<T | undefined> {
+    while (this.inLine > 0) await this.line;
+    if (this.ended || !this.isUp()) return undefined;
+    this.busy++;
+    try {
+      return await work(this.machine!);
+    } finally {
+      this.busy--;
+    }
+  }
+
   /** Do something that is not worth continuing a paused machine for: then it is done with the next use. */
   async tidy(work: (machine: M) => Promise<unknown>): Promise<void> {
     while (this.inLine > 0) await this.line;

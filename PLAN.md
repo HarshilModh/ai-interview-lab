@@ -72,8 +72,8 @@ Templates shipped in phase 1:
         │  HTTP / SSE / WebSocket
         ▼
  Node server (127.0.0.1 in phase 1)
-   ├── Store        ──► FsStore (phase 1)        │ PgStore (phase 2)
-   ├── Sandbox      ──► DockerSandbox (phase 1)  │ E2BSandbox (phase 2)
+   ├── Store        ──► FsStore (both modes)     │ PgStore (hosted, planned)
+   ├── Sandbox      ──► DockerSandbox (local)    │ E2BSandbox (hosted)
    └── AIProvider   ──► ApiProvider (own tool loop; primary, Claude or Gemini keys)
                         ClaudeCliProvider (opt-in, local only)
 ```
@@ -81,14 +81,14 @@ Templates shipped in phase 1:
 - **`web/`**: Vite + React + TypeScript, Monaco via `@monaco-editor/react`, xterm.js.
 - **`server/`**: Node + Express + TypeScript, run with `tsx`.
 - **`sandbox/`**: the Dockerfile for the image that runs all challenge code (Node 22, Python 3.11, and Java with Maven).
-- One `npm run dev` starts web and server together.
+- `npm run dev` starts web and server together in local mode, and `npm run dev:hosted` in hosted mode. The mode decides the sandbox and the folder of the rounds in one place (`server/src/services.ts`), and nothing falls back to the other mode.
 
 ### Repo layout
 
 ```
 rehearse/                      # (repository folder is still ai-interview-lab/)
   package.json                 # workspaces + dev / setup / verify scripts
-  .env.example                 # AI_PROVIDER, API keys, SANDBOX=docker|e2b, model tiers
+  .env.example                 # AI_PROVIDER, API keys, E2B key and limit (hosted mode), model tiers
   templates/*.json             # round templates (section 3)
   sandbox/
     Dockerfile
@@ -106,7 +106,7 @@ rehearse/                      # (repository folder is still ai-interview-lab/)
       bug.json                 # category, ticket text, failing tests, fix explanation, conflictsWith
       patch.diff               # the mutation, as a diff against solution/
     stages/<stageId>/          # staged mode only: title and approach, task text, the files it adds, a patch back to the stage before
-  attempts/<attemptId>/        # gitignored
+  attempts/<attemptId>/        # gitignored; attempts-hosted/ in hosted mode
     workspace/                 # the only attempt folder mounted into the attempt's container
     baseline/                  # the generated starting repo, read-only (for diff and for scoring)
     meta/                      # never mounted in the attempt's container, never visible to the AI
@@ -122,7 +122,8 @@ rehearse/                      # (repository folder is still ai-interview-lab/)
     store/Store.ts, FsStore.ts
     attempt.ts                 # start (sample bugs, apply patches), finish, abandon
     workspace.ts               # tree, read, write, path guard, diff vs baseline
-    sandbox/Sandbox.ts, DockerSandbox.ts, E2BSandbox.ts
+    sandbox/Sandbox.ts, DockerSandbox.ts
+    sandbox/E2BSandbox.ts, cloudRound.ts, cloudPlaces.ts, cloudShell.ts, sync.ts   # hosted mode (section 5)
     runner.ts                  # restore protected files, run tests, parse reports, score
     reportParsers.ts           # surefire XML, jest JSON, pytest junit XML, node --test TAP, unittest
     terminal.ts                # WebSocket to pty
@@ -137,6 +138,8 @@ rehearse/                      # (repository folder is still ai-interview-lab/)
 ```
 
 ## 5. Sandbox
+
+This describes the container of local mode. The cloud sandbox of hosted mode is at the end of the section.
 
 One image with all languages, one container per attempt.
 
@@ -157,7 +160,18 @@ docker run -d --name attempt-<id> --network none --cpus 2 --memory 2g --pids-lim
 - **Terminal:** xterm.js over a WebSocket to `node-pty` running `docker exec -it attempt-<id> bash`.
 - **Lifecycle:** Finish or abandon removes the container. On server start, orphaned `attempt-*` containers are removed.
 - **Docker not running:** the UI shows a blocking message. Code never runs unsandboxed.
-- **Interface:** `start`, `exec` (streaming), `shell` (pty), `stop`, `status`. `E2BSandbox` implements the same interface in phase 2.
+- **Interface:** `Sandbox`, implemented by `DockerSandbox` and `E2BSandbox`: start, stop, status, commands, terminals, scored runs, and `push` and `pull` for files.
+
+### Hosted mode: a cloud sandbox at E2B
+
+One small virtual machine per round (2 vCPU, 2 GiB) and a second one for each scored run. The details and the reasons are in `openspec/changes/cloud-sandbox/design.md`.
+
+- **Files:** the server keeps a copy of the workspace and reads only that. A save goes to the sandbox and the copy; changes made in the terminal are brought back after each command and before anything reads them. What comes from the sandbox is not trusted: paths, links, sizes and numbers are checked.
+- **Images:** 8, one per set of packages, built at E2B by `npm run setup:hosted`.
+- **Limits:** no internet, no way in from outside, a user without root access, 512 processes for the terminal and for the tests.
+- **Pausing:** after 10 minutes without use, and for a second or two after 50 minutes of running, because the free plan allows an hour at a time. If the server stops, E2B pauses the sandbox after at most 15 minutes.
+- **Restart:** sandboxes of open rounds go on; other sandboxes of the same installation are removed.
+- **Places:** 4 at once by default, one of them only for scored runs. A final run waits for a place.
 
 ## 6. Integrity of the score
 
@@ -407,7 +421,7 @@ It is built in four pieces, each its own change:
 | 3 | **Online, free** | The app is on a public address with limits per user, abuse protection, monitoring, terms and a privacy policy; a few testers first, then everyone |
 | 4 | **Monthly fee, AI included** | Only if piece 3 shows enough use |
 
-- **What E2B's free credit can carry:** building pieces 1 and 2, not a free service. The account showed $97.85 on 2026-12-28, and it expires on 2027-02-01. From then on sandboxes need a payment card and cost about $0.13 an hour (2 vCPU, 2 GiB), so about $0.15 for a one-hour round with its scored runs. The plan without a monthly fee runs 10 sandboxes at once, and a round needs a second one while its tests are scored; more than that, or more than an hour without a pause, needs the $150 a month plan. So piece 3 needs a limit of rounds per user and per day, a monthly spending limit, and a clear message when the service is full.
+- **What E2B's free credit can carry:** building pieces 1 and 2, not a free service. The account showed $97.85 on 2026-12-28, and it expires on 2027-02-01. From then on sandboxes need a payment card and cost about $0.13 an hour (2 vCPU, 2 GiB), so about $0.14 for a one-hour round with ten test runs (a run takes 7 to 17 seconds). Each round records the seconds it used in `cloudUsage`: on 2026-12-30 two short rounds of under 3 minutes, with two runs each, used 169 and 194 seconds, less than a cent each, and one that ran for 27 minutes cost 6 cents. A full hour is not measured yet; paused time is free. The plan without a monthly fee runs 10 sandboxes at once, and a round needs a second one while its tests are scored; more than that, or more than an hour without a pause, needs the $150 a month plan. So piece 3 needs a limit of rounds per user and per day, a monthly spending limit, and a clear message when the service is full.
 - **To settle before piece 3:** who pays for the sandboxes after 2027-02-01, or which service gives a lasting free allowance; where the server runs and what that costs; whether E2B's terms allow offering its sandboxes to the public this way (they restrict giving others access to the service).
 - **Accounts:** a hosted auth provider (Clerk fits the stack), with attempts tied to users.
 - **AI:** `ApiProvider` only. With the user's own key, the limits per attempt protect the user's money. With the AI included, a token cap per attempt and the message budget protect the owner's. The hosted service never runs Claude Code or `agy` for users: Anthropic's terms require the Commercial Terms and per-user sign-in for that, and Google's terms do not permit it.

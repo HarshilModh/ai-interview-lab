@@ -7,7 +7,7 @@ This is an early version: five bug-fix challenges, each drawing six bugs from it
 ## Prerequisites
 
 - Node 22 or newer
-- A running Docker engine (Docker Desktop, OrbStack, or similar) with the `docker` command on your path
+- A running Docker engine (Docker Desktop, OrbStack, or similar) with the `docker` command on your path (not for hosted mode, see below)
 - On Linux, a C++ compiler, `make` and Python, because the terminal uses the native module `node-pty` (macOS and Windows use its prebuilt binaries)
 
 ## Setup
@@ -29,6 +29,33 @@ npm run dev
 ```
 
 Then open http://127.0.0.1:5173/app for the app; http://127.0.0.1:5173 is the landing page (the static files in `site/`). Both start dark; the button in the top bar switches to light. The API server listens on 127.0.0.1:4310 only (override with `API_PORT`).
+
+## Local and hosted mode
+
+There are two modes, and they never mix. They share no rounds, and one is never used in place of the other.
+
+| | Local | Hosted |
+|---|---|---|
+| Start with | `npm run dev` | `npm run dev:hosted` |
+| Code runs in | Docker on this computer | a cloud sandbox at [E2B](https://e2b.dev) |
+| Needs | Docker | an E2B account and its key, no Docker |
+| Rounds are kept in | `attempts/` | `attempts-hosted/` |
+
+Hosted mode is the start of an online version. For now you run it yourself, for yourself: it has no accounts yet, and the server still listens on this computer only. To use it, set `E2B_API_KEY` in `.env` (see `.env.example`). Then build the sandbox images, once and again after a challenge's packages change:
+
+```bash
+npm run setup:hosted
+```
+
+```bash
+npm run dev:hosted
+```
+
+**What is sent to E2B:** the files of your round (the repository with its bugs, its tests and your changes), what you type in the terminal and what it prints, the lists of packages for the images, and labels with random IDs. **What is not:** your AI key, your chat with the assistant, the session log, the solutions and the descriptions of the bugs. The sandbox has no internet access and cannot be reached from outside.
+
+**What it costs:** E2B gives a new account $100 of credit once, without a payment card. A sandbox costs about $0.13 for an hour of running, so a one-hour round with its test runs costs about $0.14. To save credit, a round that is not used for 10 minutes is paused, which costs nothing. Opening a file or pressing a key in the terminal continues it, with the programs that were running. In a long round the sandbox is refreshed after about 50 minutes, because the free plan allows no more than an hour at a time; this takes a second or two, and the terminal says so. E2B deletes a round that was paused for 7 days; it then goes on from the files on this computer.
+
+At most 4 sandboxes run at once, and one place is kept for test runs. So three rounds can be in use at the same time. `CLOUD_MAX_SANDBOXES` changes the number.
 
 ## Round templates
 
@@ -102,6 +129,12 @@ npm run verify-challenges
 
 `npm test` runs the server's and the web app's tests; tests that need Docker are skipped with a notice when the engine is not running. The assistant is tested with a scripted fake model, so no key is needed. `npm run verify-challenges` proves that each challenge's solution passes its tests, that each bug in its pool breaks exactly the tests it declares without breaking the type check, and that bugs drawn together never interfere; for a staged challenge, that each stage's reference code passes every stage up to it and fails the next (it can take more than an hour for every version; `-- --problem <id>` checks one problem in all its stacks, `-- --challenge <id>` one version). `npm run compare-versions -- <problem>` sends the same requests to a problem's versions and compares the answers. `docs/authoring-bugs.md` explains how to add a bug, and `docs/authoring-stages.md` how to write a staged challenge.
 
+The tests that use E2B are skipped unless you ask for them, because they use some of your credit (about a cent). They need the key in `.env`, and Docker for comparing the scores of both modes. In a macOS or Linux shell, in `server/`:
+
+```bash
+E2B_LIVE_TEST=1 npx vitest run live
+```
+
 With `npm run dev` running and a key set, `node scripts/assistant-live-check.mjs` checks the assistant against the real model: answers cite real files, it hints instead of fixing, it cannot read outside the workspace, current-file mode makes no tool calls, a used-up budget refuses prompts, and steering works. It spends about 15 prompts on your key.
 
 ## Layout
@@ -112,6 +145,6 @@ With `npm run dev` running and a key set, `node scripts/assistant-live-check.mjs
 | `server/` | API server (Express) |
 | `sandbox/` | Image that runs challenge code |
 | `challenges/<id>/` | A challenge in one tech stack: `solution/`, `bugs/` or `stages/`, task text. `movie-watchlist-django` is the Django version of `movie-watchlist` |
-| `attempts/<id>/` | One practice attempt (not committed): `workspace/` is what you edit, `baseline/` is the untouched starting copy, `meta/` holds the session log, snapshots and run results |
+| `attempts/<id>/`, `attempts-hosted/<id>/` | One practice attempt of local or hosted mode (not committed): `workspace/` is what you edit, `baseline/` is the untouched starting copy, `meta/` holds the session log, snapshots and run results |
 | `docs/findings/` | Results of the assumption checks behind the design |
 | `openspec/` | Specs and change history |

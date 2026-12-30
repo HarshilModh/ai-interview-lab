@@ -10,10 +10,11 @@ import { requireAttempt, workspaceDir } from "../src/attempts.js";
 import { listChallenges, loadChallenge, packagesOf } from "../src/challenges.js";
 import { clock } from "../src/clock.js";
 import { finishAttempt, writeReport } from "../src/finish.js";
+import { getHealth } from "../src/health.js";
 import { imageName } from "../src/sandbox/cloudImage.js";
 import { E2BSandbox, type E2BSandboxOptions } from "../src/sandbox/E2BSandbox.js";
 import type { SandboxSpec } from "../src/sandbox/Sandbox.js";
-import { ensureSandbox, withFiles } from "../src/sandbox/sync.js";
+import { ensureSandbox, glanceAtFiles, pullFiles, withFiles } from "../src/sandbox/sync.js";
 import { FsStore } from "../src/store/FsStore.js";
 import { fakeE2B } from "./fakeE2B.js";
 import { noAssistant } from "./helpers.js";
@@ -370,6 +371,18 @@ describe("what the page is told", () => {
     expect(await sandbox.depsReady(packages)).toBe(true);
     expect(cloud.calls).toEqual(["image", "image"]);
   });
+
+  it("no answer about an image is not taken for a missing one, and is asked again after a while", async () => {
+    let now = 1_000_000;
+    vi.spyOn(clock, "now").mockImplementation(() => now);
+    cloud.fail.template = new e2b.RateLimitError("slow down");
+    expect(await getHealth(sandbox)).toMatchObject({ ready: true, depsMissing: [], action: null });
+    cloud.fail.template = undefined;
+    expect(await sandbox.depsReady(packages)).toBe(true);
+    now += 30_000;
+    expect(await sandbox.depsReady(packages), "now it is known to be missing").toBe(false);
+    expect((await getHealth(sandbox)).action).toMatch(/npm run setup:hosted/);
+  });
 });
 
 describe("over time", () => {
@@ -400,6 +413,31 @@ describe("over time", () => {
     await sandbox.push(ID, [{ path: "saved.txt", content: Buffer.from("saved") }]);
     expect(fs.readFileSync(m.at("saved.txt"), "utf8")).toBe("saved");
     expect(cloud.machines).toHaveLength(1);
+  });
+
+  it("the page looking by itself brings changes, but neither keeps a round awake nor wakes it", async () => {
+    const [m] = cloud.machines;
+    fs.writeFileSync(m.at("made.txt"), "made\n");
+    await glanceAtFiles(sandbox, ID);
+    expect(fs.readFileSync(here("made.txt"), "utf8")).toBe("made\n");
+    for (let minute = 0; minute < 10; minute++) {
+      expect(m.paused, `minute ${minute}`).toBe(false);
+      await pass(1);
+      await glanceAtFiles(sandbox, ID);
+    }
+    expect(m.paused).toBe(true);
+    // Together with someone who opens a file, in either order, that one is served as ever.
+    for (const both of [[glanceAtFiles, pullFiles], [pullFiles, glanceAtFiles]]) {
+      await Promise.all(both.map((look) => look(sandbox, ID)));
+      expect(m.paused).toBe(false);
+      await pass(10);
+      expect(m.paused).toBe(true);
+    }
+    // Paused at the service, which this server has not noticed yet.
+    await sandbox.pull(ID);
+    m.pause();
+    await glanceAtFiles(sandbox, ID);
+    expect(m.paused).toBe(true);
   });
 
   it("one that was paused by its limit, unknown to the server, goes on too", async () => {
@@ -542,6 +580,14 @@ describe("limits", () => {
       expect((await store.list()).map((r) => r.id)).toEqual([id]);
       expect(fs.readdirSync(store.attemptDir(id) + "/..")).toEqual([id]);
       expect(cloud.alive()).toHaveLength(1);
+
+      // What the page asks by itself is no use of the round; what the candidate opens is.
+      const pull = vi.spyOn(own, "pull");
+      for (const url of ["tree?auto=1", "file?path=package.json&auto=1", "tree", "file?path=package.json"]) {
+        expect((await call("GET", `/attempts/${id}/${url}`)).status).toBe(200);
+      }
+      expect(pull.mock.calls.map(([, opts]) => !!opts?.glance)).toEqual([true, true, false, false]);
+      pull.mockRestore();
 
       // Both places are taken: an ordinary run is refused, the final one waits.
       const places = (own as any).places;

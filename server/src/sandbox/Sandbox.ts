@@ -43,6 +43,11 @@ export interface ExecOptions {
 export interface PullOptions {
   /** The round is over: wait when too many sandboxes are in use, instead of being refused. */
   last?: boolean;
+  /**
+   * The page looks for changes by itself. That is not use of the round: a paused sandbox stays
+   * paused, and what is here already is shown.
+   */
+  glance?: boolean;
 }
 
 export interface ExecResult {

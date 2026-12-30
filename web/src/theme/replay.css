@@ -67,7 +67,7 @@
   .replay { overflow: auto; }
   .replay-body { display: flex; flex-direction: column; flex: none; }
   .replay-files { max-height: 220px; }
-  .replay-center { height: 560px; }
+  .replay-center { flex: none; height: 560px; } /* `.center` grows from nothing, and here there is no height to fill */
   .replay-side { height: 640px; }
   .replay-top { flex-wrap: wrap; }
 }

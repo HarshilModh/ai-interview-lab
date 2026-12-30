@@ -36,18 +36,24 @@ if (!process.env.VITEST || process.env.ASSISTANT_LIVE_TEST === "1") {
 }
 
 export const config = {
+  /** This computer only, in both modes: there are no accounts yet that could tell people apart. */
   host: "127.0.0.1",
   port: Number(process.env.API_PORT ?? 4310),
+  /** What the sandbox images are made from. */
+  sandboxDir: path.join(ROOT, "sandbox"),
   challengesDir: process.env.CHALLENGES_DIR ?? path.join(ROOT, "challenges"),
   /** Round templates (templates/*.json); overridable for tests and live checks. */
   templatesDir: process.env.TEMPLATES_DIR ?? path.join(ROOT, "templates"),
+  /** Rounds of local mode. */
   attemptsDir: process.env.ATTEMPTS_DIR ?? path.join(ROOT, "attempts"),
+  /** Rounds of hosted mode. Not a setting, so the two can never be the same folder by mistake. */
+  hostedAttemptsDir: path.join(ROOT, "attempts-hosted"),
   image: process.env.SANDBOX_IMAGE ?? "interview-sandbox",
   /** Label on every container we create; orphan cleanup removes by this label only. */
   label: process.env.SANDBOX_LABEL ?? "ai-interview-lab=1",
   containerPrefix: process.env.SANDBOX_PREFIX ?? "attempt-",
   /** Bumped whenever sandbox/Dockerfile changes in a way the server relies on. Must match scripts/lib.mjs. */
-  imageVersion: 2,
+  imageVersion: 4,
   maxTerminalsPerAttempt: 3,
   testTimeoutMs: Number(process.env.TEST_TIMEOUT_MS ?? 120_000),
 };
@@ -153,6 +159,16 @@ function positiveInt(value: string | undefined, fallback: number, name: string):
     return fallback;
   }
   return n;
+}
+
+/** Hosted mode: how many cloud sandboxes may run at once, those of scored runs included. */
+export function maxCloudSandboxes(env: Env = process.env): number {
+  const name = "CLOUD_MAX_SANDBOXES";
+  const n = positiveInt(env[name], 4, name);
+  // Two: one for a round and one for its scored runs. Ten is what the plan is made for.
+  const allowed = Math.min(10, Math.max(2, n));
+  if (allowed !== n) warnOnce(`[config] ${name}=${n} is not between 2 and 10; using ${allowed}`);
+  return allowed;
 }
 
 // Trims spaces, and turns an empty string into undefined, so "GEMINI_API_KEY=" in

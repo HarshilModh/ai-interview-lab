@@ -1,0 +1,13 @@
+diff --git a/watchlists/views/lists.py b/watchlists/views/lists.py
+index 1ea931b..8b7d19c 100644
+--- a/watchlists/views/lists.py
++++ b/watchlists/views/lists.py
+@@ -13,7 +13,7 @@ from watchlists.views.body import field
+ class ListCollectionView(APIView):
+     def post(self, request):
+         watchlist = list_service.create_list(field(request, "name"))
+-        return Response(WatchlistSerializer(watchlist).data, status=status.HTTP_201_CREATED)
++        return Response(WatchlistSerializer(watchlist).data)
+ 
+ 
+ class ListDetailView(APIView):

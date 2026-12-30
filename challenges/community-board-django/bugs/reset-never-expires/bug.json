@@ -1,0 +1,8 @@
+{
+  "ticket": "Password reset links are meant to stop working after 30 minutes, but a link from hours ago still resets the password.",
+  "category": "time units",
+  "fix": "_is_expired only looks at whole days since the expiry time, so a link keeps working for another day. Compare the times themselves: token.expires_at <= clock.now().",
+  "tests": [
+    "tests.test_reset test_a_reset_link_stops_working_after_30_minutes"
+  ]
+}

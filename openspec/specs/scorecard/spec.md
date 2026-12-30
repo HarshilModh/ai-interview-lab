@@ -33,6 +33,10 @@ The system SHALL compute a fixed set of measurements from the attempt's session 
 - **WHEN** a paste matched to a reply's code block is followed by a test run before the next matched paste and before Finish
 - **THEN** the signals count that paste as checked
 
+#### Scenario: The same code pasted twice
+- **WHEN** the same code from the same reply is pasted into the same file twice with no test run in between, and a test run follows
+- **THEN** the signals count one paste, and count it as checked
+
 ### Requirement: Scorecard from published rules
 Each scored area SHALL receive a score from 1 to 4 determined only by fixed thresholds over the signals, and the report SHALL show, for each area, the rule that applied, the measurements that decided it, and the rules version.
 
@@ -117,6 +121,10 @@ The report SHALL give up to three suggestions, chosen by rule from the lowest-sc
 #### Scenario: Unchecked assistant code
 - **WHEN** checking the AI is among the lowest areas because pasted code was not tested
 - **THEN** a suggestion about running the tests after using the assistant's code appears and cites how many pastes were not checked
+
+#### Scenario: Ended early with work left
+- **WHEN** time management is among the lowest areas and the candidate ended the round with at least a quarter of the time left and tickets or stages not done
+- **THEN** the suggestion cites the unused minutes and what was not done, instead of telling the candidate to watch the clock
 
 ### Requirement: Report storage and access
 The report SHALL be saved with the attempt in a machine-readable and a readable form, and SHALL be available to the browser only once the attempt has ended.

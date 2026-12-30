@@ -3,36 +3,57 @@ export interface Health {
   image: boolean;
   depsMissing: string[];
   ready: boolean;
+  /** What to do when not ready: a heading and the text under it. */
+  title: string | null;
   action: string | null;
 }
-export interface ChallengeInfo {
+export type ChallengeInfo = {
   id: string;
   title: string;
   /** One line on what the service does. */
   summary: string;
   stack: string;
-  mode: string;
-  /** Bugs per attempt. */
-  bugCount: number;
-  /** Bugs in the pool each attempt's bugs are drawn from. */
-  poolSize: number;
-}
+  /** The problem this is a version of. Versions of a problem differ only in their stack. */
+  problem: string;
+  /** The stack in one name ("Express"), or null. */
+  stackName: string | null;
+} & (
+  | {
+      mode: "bugfix";
+      /** Bugs per attempt. */
+      bugCount: number;
+      /** Bugs in the pool each attempt's bugs are drawn from. */
+      poolSize: number;
+    }
+  | { mode: "staged"; stageCount: number }
+);
 export interface Score {
   passed: number;
   total: number;
   regressions: string[];
+}
+export interface UnlockedStage {
+  number: number;
+  title: string;
+  task: string;
+  /** In the last scored run: a later run can break an earlier stage. */
+  passed: boolean;
 }
 export interface Attempt {
   id: string;
   challengeId: string;
   title: string;
   stack: string;
+  /** The stack in one name ("Django"), or null. */
+  stackName: string | null;
   status: "active" | "finishing" | "ended";
   sandbox: "running" | "missing";
   score: Score | null;
   bugCount: number;
   task: string;
   tickets: { id: string; text: string }[];
+  /** A staged round's stages (null in a bug-fix round): how many there are, and the unlocked ones. The last is the current one. */
+  stages: { total: number; unlocked: UnlockedStage[] } | null;
   /** The round's time limit (null: none). Without a template, the challenge's limit, used only for scoring. */
   timeLimitMin: number | null;
   /** Seconds until the deadline while a timed round is active; otherwise null. */
@@ -239,11 +260,24 @@ export interface ReportTicket {
   fix: string;
   explanation: string | null;
 }
+/** One stage of a staged round. A stage that was not reached is a number and nothing more. */
+export type ReportStage =
+  | { number: number; status: "not reached" }
+  | {
+      number: number;
+      status: "passed" | "not passed" | "unknown";
+      title: string;
+      task: string;
+      /** How the stage was meant to be solved. */
+      approach: string;
+      explanation: string | null;
+    };
 export interface Report {
   rulesVersion: number;
   generatedAt: string;
   attemptId: string;
-  challenge: { id: string; title: string };
+  /** `stack` is absent on reports saved before problems had several stacks. */
+  challenge: { id: string; title: string; stack?: string };
   outcome: "finished" | "abandoned";
   finalScore: Score | null;
   finalRun: { status: "scored" | "errored" | "timeout"; note: string | null } | null;
@@ -251,6 +285,8 @@ export interface Report {
   bandRule: string;
   areas: ReportArea[];
   tickets: ReportTicket[];
+  /** Staged rounds only, where `tickets` is empty. */
+  stages?: ReportStage[];
   suggestions: { area: string; text: string }[];
   explanations: { status: "submitted" | "skipped" | "none"; answered: number };
   /** Absent on reports written before the assistant existed: treat as no assistant. */
@@ -274,6 +310,8 @@ export interface ReportLinks {
   suggestions: number[][];
   /** Ticket id -> the run that first fixed it, or null. */
   tickets: Record<string, number | null>;
+  /** Staged rounds: "S1", "S2"... -> the run that first passed the stage, or null. */
+  stages?: Record<string, number | null>;
 }
 
 // ---------------- THE NARRATIVE ----------------
@@ -319,6 +357,7 @@ export type ReplayStep = StepBase &
     | { kind: "open"; data: { path: string } }
     | { kind: "paste"; data: { path: string; chars: number; lines: number; fromReply: number | null } }
     | { kind: "run"; data: ReplayRun }
+    | { kind: "stage"; data: { stage: number | null; title: string; run: number | null; files: string[] } }
     | { kind: "prompt"; data: { text: string; openFile: string | null } }
     | { kind: "steer"; data: { promptSeq: number | null; text: string; delivered: boolean; atChar: number | null } }
     | { kind: "reply"; data: { promptSeq: number | null; text: string; endReason: string | null; note: string | null; error: string | null } }
@@ -344,6 +383,8 @@ export interface Timeline {
   startedAt: string;
   /** The log starts partway through: the attempt was upgraded from an older layout. */
   migrated: boolean;
+  /** A staged round: a run's passed and total count stages. */
+  staged: boolean;
   steps: ReplayStep[];
 }
 
@@ -425,6 +466,8 @@ export interface RunResult {
   tests: TestResult[];
   fileErrors: { file: string; message: string }[];
   score: Score | null;
+  /** Staged rounds: the stage this run unlocked. Its text comes with the attempt. */
+  unlocked: { number: number; title: string } | null;
   message: string | null;
   durationMs: number;
 }
@@ -499,8 +542,10 @@ export const api = {
   replayFiles: (id: string, at: number) => request<{ at: number; files: ReplayFile[] }>("GET", `/api/attempts/${id}/replay/files?at=${at}`),
   replayFile: (id: string, at: number, path: string) =>
     request<ReplayFileContent>("GET", `/api/attempts/${id}/replay/file?at=${at}&path=${encodeURIComponent(path)}`),
-  tree: (id: string) => request<{ tree: TreeNode[] }>("GET", `/api/attempts/${id}/tree`).then((r) => r.tree),
-  readFile: (id: string, path: string) => request<{ content: string; version: string }>("GET", file(id, path)),
+  /** `auto`: the page looks by itself. In hosted mode that neither continues a paused sandbox nor counts as use. */
+  tree: (id: string, auto = false) => request<{ tree: TreeNode[] }>("GET", `/api/attempts/${id}/tree${auto ? "?auto=1" : ""}`).then((r) => r.tree),
+  readFile: (id: string, path: string, auto = false) =>
+    request<{ content: string; version: string }>("GET", file(id, path) + (auto ? "&auto=1" : "")),
   /**
    * baseVersion: the version last read (null for a file believed not to exist).
    * The server refuses with a conflict if the file changed on disk, unless force is set.
@@ -524,6 +569,10 @@ export const api = {
   runTests: (id: string, onOutput: (chunk: string) => void) => streamRun(`/api/attempts/${id}/test-runs`, onOutput),
   /** Finish: freezes the attempt and streams the final run like any other run. */
   finish: (id: string, onOutput: (chunk: string) => void) => streamRun(`/api/attempts/${id}/finish`, onOutput),
+
+  /** The final run's result and output, when this page did not stream it. Null when there is none. */
+  finalRun: (id: string) =>
+    request<{ finalRun: { result: RunResult; output: string } | null }>("GET", `/api/attempts/${id}/final-run`).then((r) => r.finalRun),
 
   // ---------------- the assistant ----------------
   assistantSettings: () => request<AssistantSettings>("GET", "/api/assistant/settings"),

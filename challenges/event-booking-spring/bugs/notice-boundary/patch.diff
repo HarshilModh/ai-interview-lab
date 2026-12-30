@@ -1,0 +1,13 @@
+diff --git a/src/main/java/dev/practice/booking/service/BookingService.java b/src/main/java/dev/practice/booking/service/BookingService.java
+index dc4ebe5..96933af 100644
+--- a/src/main/java/dev/practice/booking/service/BookingService.java
++++ b/src/main/java/dev/practice/booking/service/BookingService.java
+@@ -89,7 +89,7 @@ public class BookingService {
+         // Organizers can cancel until the start, and leaving the waitlist costs nobody a seat.
+         boolean needsNotice = booking.getStatus() == BookingStatus.CONFIRMED && !event.isOrganizedBy(user);
+         Duration timeLeft = Duration.between(clock.instant(), event.getStartsAt());
+-        if (needsNotice && timeLeft.compareTo(CANCELLATION_NOTICE) < 0) {
++        if (needsNotice && timeLeft.compareTo(CANCELLATION_NOTICE) <= 0) {
+             throw new ConflictException("confirmed seats can only be cancelled up to 24 hours before the start");
+         }
+ 

@@ -1,14 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">
-  <style>
-    .tile { fill: #0C0D0B; }
-    .ink { stroke: #F3F2EC; }
-    .loop { stroke: #F3F2EC; }
-  </style>
-  <rect class="tile" width="24" height="24" rx="6"/>
-  <g transform="translate(1.6 1.4) scale(0.86)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
-    <path class="ink" d="M6.5 20V4.5"/>
-    <path class="ink" d="M15.4 17.2L18.4 20.6"/>
-    <path class="loop" d="M6.5 4.5H12a4.75 4.75 0 0 1 0 9.5H10.2"/>
-    <path class="loop" d="M12.2 11.9L10.2 14L12.2 16.1"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#262930"/><stop offset="1" stop-color="#08090A"/></linearGradient><clipPath id="c"><rect width="64" height="64" rx="14.5"/></clipPath></defs><g clip-path="url(#c)"><rect width="64" height="64" fill="url(#t)"/><rect x=".4" y=".4" width="63.2" height="63.2" rx="14.1" fill="none" stroke="#fff" stroke-opacity=".17" stroke-width=".8"/><g transform="translate(5.6 8.6) scale(.86)"><path fill="#FF5630" d="M12.9 14.1H35A8.9 8.9 0 0 0 41.29 11.49L46.06 6.73L51.86 12.53L47.09 17.29A17.1 17.1 0 0 1 42.46 20.59A16.2 16.2 0 0 1 29.5 46.5A16.2 16.2 0 0 1 13.3 30.3H12.9ZM29.5 22.3A8 8 0 1 0 29.5 38.3A8 8 0 1 0 29.5 22.3ZM55.75 1.75A0.9 0.9 0 0 1 56.83 2.83L53.3 17.68A0.9 0.9 0 0 1 51.79 18.11L40.47 6.8A0.9 0.9 0 0 1 40.9 5.29Z"/><path fill="#F7F8F8" d="M4.5 14.1H13.3V80H4.5ZM29.14 46.35A16.05 16.05 0 0 0 39.01 43.23L71.27 80H57.3Z"/></g></g></svg>

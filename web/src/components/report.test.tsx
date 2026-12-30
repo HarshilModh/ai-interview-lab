@@ -27,6 +27,14 @@ const report = (links?: ReportLinks): ReportData => ({
 const html = (r: ReportData) => renderToStaticMarkup(createElement(Report, { report: r, onFiles: () => {}, onBack: () => {} }));
 const linked = (markup: string) => [...markup.matchAll(/href="#\/attempt\/abc12\/replay\/(\d+)" aria-label="Show ([^"]+) in the replay"/g)].map((m) => [m[2], Number(m[1])]);
 
+describe("the report's heading", () => {
+  it("names the stack, and nothing extra for a report saved without one", () => {
+    const words = (r: ReportData) => html(r).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    expect(words({ ...report(), challenge: { id: "c", title: "C", stack: "Django" } })).toContain("Django · Finished attempt");
+    expect(words(report())).toMatch(/C Finished attempt/);
+  });
+});
+
 describe("report links into the replay", () => {
   it("links each area, ticket and suggestion that has an event, to the first one", () => {
     const markup = html(report({ areas: { reproduce: [2, 9], discipline: [7] }, suggestions: [[7]], tickets: { T1: 5, T2: null } }));

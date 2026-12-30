@@ -1,0 +1,8 @@
+{
+  "ticket": "People who are not on a project can still post comments on its issues, even though they cannot read them.",
+  "category": "missing permission check",
+  "fix": "comment_service.add_comment loads the issue with require_issue, which does not check membership; it must use require_issue_for_member like the other actions.",
+  "tests": [
+    "tests.test_comments test_someone_outside_the_project_cannot_comment_on_its_issues"
+  ]
+}

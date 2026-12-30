@@ -1,0 +1,21 @@
+diff --git a/watchlists/services/list_service.py b/watchlists/services/list_service.py
+index 6f4bd5f..f92dd98 100644
+--- a/watchlists/services/list_service.py
++++ b/watchlists/services/list_service.py
+@@ -1,6 +1,6 @@
+ from django.db.models import QuerySet
+ 
+-from watchlists.errors import BadRequest, Conflict, NotFound
++from watchlists.errors import BadRequest, NotFound
+ from watchlists.models import ListItem, Watchlist
+ from watchlists.repositories import items, lists, movies
+ 
+@@ -27,8 +27,6 @@ def add_item(list_id: int, movie_id: int) -> ListItem:
+     movie = movies.get(movie_id)
+     if movie is None:
+         raise NotFound("Movie not found")
+-    if items.exists(list_id, movie_id):
+-        raise Conflict("Movie is already on this list")
+     return items.add(watchlist, movie)
+ 
+ 

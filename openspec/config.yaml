@@ -8,9 +8,11 @@ context: |
   Constraints that cannot be inferred from code:
   - No company names in the product, repo, or content. Describe formats as
     "bug-fix round" and "staged round". Never use real or leaked assessment content.
-  - Phase 1 is local and open source. All variation points sit behind three
-    interfaces: Sandbox, AIProvider, Store. Hosted-phase code (accounts, Postgres,
-    E2B) is out of scope until phase 2.
+  - Phase 1 is local and open source, and stays fully usable without any cloud
+    service. Local mode is entirely local and hosted mode entirely hosted; no
+    setting mixes them. All variation points sit behind three interfaces: Sandbox, AIProvider,
+    Store. Phase 2 (hosted) is built in the four pieces of PLAN.md section 12; code
+    of a later piece (accounts, Postgres, payments) is out of scope until its change.
   - The AI assistant is read-only and confined to the attempt workspace by
     enforcement (own tool loop, or CLI path-checking hook), never by prompt alone.
   - Anything the candidate must not see or edit (meta/, solution/, bugs/) is never

@@ -1,0 +1,21 @@
+{
+  "title": "Keys and doors",
+  "approach": "What you can do next depends on the cell and on the keys you hold, so the search has to visit pairs of cell and keys. With only the cell marked as visited, the way back from a key looks like ground already covered.",
+  "tests": [
+    "tests.test_stage_4 test_opens_a_door_with_its_key",
+    "tests.test_stage_4 test_does_not_enter_a_door_without_its_key",
+    "tests.test_stage_4 test_does_not_open_a_door_with_another_key",
+    "tests.test_stage_4 test_goes_back_for_a_key",
+    "tests.test_stage_4 test_fetches_a_key_from_behind_another_door",
+    "tests.test_stage_4 test_opens_every_door_with_the_same_letter",
+    "tests.test_stage_4 test_leaves_a_key_that_is_not_needed",
+    "tests.test_stage_4 test_goes_around_when_the_key_is_too_far",
+    "tests.test_stage_4 test_fetches_the_key_when_going_around_is_longer",
+    "tests.test_stage_4 test_fetches_the_nearer_of_two_keys",
+    "tests.test_stage_4 test_cannot_come_back_from_a_key_against_a_one_way_cell",
+    "tests.test_stage_4 test_says_when_a_key_is_behind_its_own_door",
+    "tests.test_stage_4 test_collects_eight_keys",
+    "tests.test_stage_4 test_solves_a_large_maze_with_eight_keys",
+    "tests.test_stage_4 test_gives_up_on_a_maze_with_eight_keys"
+  ]
+}

@@ -1,0 +1,13 @@
+diff --git a/src/main/java/dev/practice/watchlist/service/ListService.java b/src/main/java/dev/practice/watchlist/service/ListService.java
+index 8c890e9..2f608ad 100644
+--- a/src/main/java/dev/practice/watchlist/service/ListService.java
++++ b/src/main/java/dev/practice/watchlist/service/ListService.java
+@@ -31,7 +31,7 @@ public class ListService {
+         if (!name.isString() || name.stringValue().isBlank()) {
+             throw new BadRequestException("name is required");
+         }
+-        return lists.save(new Watchlist(name.stringValue().strip(), Instant.now()));
++        return lists.save(new Watchlist(name.stringValue(), Instant.now()));
+     }
+ 
+     public Watchlist getList(long listId) {

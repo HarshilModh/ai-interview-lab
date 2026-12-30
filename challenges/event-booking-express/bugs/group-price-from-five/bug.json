@@ -1,0 +1,8 @@
+{
+  "ticket": "We booked for a group of four and paid the full price. Groups of five do get the discount.",
+  "category": "off-by-one",
+  "fix": "totalCents in services/pricing.ts returns the full price when seats <= GROUP_SIZE; a group of exactly 4 qualifies, so it must be seats < GROUP_SIZE.",
+  "tests": [
+    "prices four seats get ten percent off"
+  ]
+}

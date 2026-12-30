@@ -1,0 +1,12 @@
+diff --git a/watchlists/services/list_service.py b/watchlists/services/list_service.py
+index 6f4bd5f..2f24e6d 100644
+--- a/watchlists/services/list_service.py
++++ b/watchlists/services/list_service.py
+@@ -42,7 +42,6 @@ def mark_watched(list_id: int, movie_id: int, watched: object) -> ListItem:
+ 
+ 
+ def remove_item(list_id: int, movie_id: int) -> None:
+-    _get_item(list_id, movie_id)
+     items.remove(list_id, movie_id)
+ 
+ 

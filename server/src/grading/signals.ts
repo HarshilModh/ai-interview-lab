@@ -1,11 +1,10 @@
+import { isRunCommand, type Runtime } from "../runtimes.js";
 import type { LabEvent } from "../store/Store.js";
-import type { ChallengeFacts, DiffStats } from "./facts.js";
+import type { BugFact, ChallengeFacts, DiffStats } from "./facts.js";
 import type { FlawSummary } from "./flaws.js";
+import { unitsOf, type RoundUnits, type UnitRecord } from "./outcome.js";
 
-export interface SignalRecord {
-  bugIds: string[];
-  /** Which bug each target test belongs to; null when it cannot be known. */
-  bugTests: Record<string, string[]> | null;
+export interface SignalRecord extends UnitRecord {
   createdAt: string;
   /** The attempt's message budget, for the prompt-quality evidence. null: no limit; undefined: no assistant. */
   messageBudget?: number | null;
@@ -29,7 +28,14 @@ export interface PasteSignal {
   minutesFromReply: number;
 }
 
+/**
+ * In a staged round a passed stage counts where a bug-fix round counts a fixed bug, and the
+ * reference change of a stage where it counts a bug's minimal fix. The names below are the
+ * bug-fix ones for both, as in every stored report; `round` says which is meant.
+ */
 export interface Signals {
+  /** Present only for a staged round. */
+  round?: "staged";
   logComplete: boolean;
   /** False when the bug-to-test mapping or the bug definitions are missing. */
   perBugAvailable: boolean;
@@ -98,9 +104,6 @@ export interface Signals {
   terminalCommands: number;
 }
 
-/** Terminal commands that run the tests or call the service count as a run for the first-run signal. */
-export const RUN_LIKE = /\b(jest|vitest)\b|\bnpm\s+(run\s+)?(test|start|dev)\b|\bnpx\s+(jest|vitest|tsx|ts-node)\b|\b(curl|wget|http|httpie|node|tsx|ts-node)\b/;
-
 interface TestRunData {
   status?: string;
   score?: { regressions?: string[] } | null;
@@ -161,8 +164,6 @@ function median(xs: number[]): number | null {
 // (replay/links.ts) both use these, so a link always points at the event the score used.
 // `evs` is the whole log in sequence order.
 
-const isRunCommand = (e: LabEvent) => e.type === "terminal-cmd" && RUN_LIKE.test(String((e.data as any).command ?? ""));
-
 /** The test runs the candidate chose to make: runs after Finish are the system's final run. */
 export function candidateRunsOf(evs: LabEvent[]): LabEvent[] {
   const finishIdx = evs.findIndex((e) => e.type === "finish");
@@ -170,10 +171,10 @@ export function candidateRunsOf(evs: LabEvent[]): LabEvent[] {
 }
 
 /** The first run before Finish: a test run, or a terminal command that runs the tests or calls the service. */
-export function firstRunOf(evs: LabEvent[]): { event: LabEvent; kind: "test" | "terminal" } | null {
+export function firstRunOf(evs: LabEvent[], runtime?: Runtime): { event: LabEvent; kind: "test" | "terminal" } | null {
   const finishIdx = evs.findIndex((e) => e.type === "finish");
   const test = candidateRunsOf(evs)[0];
-  const command = evs.find((e, i) => isRunCommand(e) && (finishIdx === -1 || i < finishIdx));
+  const command = evs.find((e, i) => isRunCommand(e, runtime) && (finishIdx === -1 || i < finishIdx));
   if (command && (!test || command.seq < test.seq)) return { event: command, kind: "terminal" };
   return test ? { event: test, kind: "test" } : null;
 }
@@ -193,14 +194,19 @@ export function timeBounds(evs: LabEvent[], createdAt: string): { startTs: strin
   return { startTs, endTs };
 }
 
-/** Each scored run with the bugs fixed at it, and those no earlier run had fixed. */
-export function fixProgress(evs: LabEvent[], bugIds: string[], bugTests: Record<string, string[]>): { run: LabEvent; nowFixed: string[]; fresh: string[] }[] {
+/** Each scored run with the bugs fixed (or stages passed) at it, and those that were at no earlier run. */
+export function fixProgress(evs: LabEvent[], units: RoundUnits): { run: LabEvent; nowFixed: string[]; fresh: string[] }[] {
+  const tests = units.tests;
+  if (!tests) return [];
   const everFixed = new Set<string>();
   return evs
     .filter((e) => e.type === "test-run" && (e.data as TestRunData).status === "scored")
     .map((run) => {
-      const passed = new Set(((run.data as TestRunData).tests ?? []).filter((t) => t.status === "passed").map((t) => t.name));
-      const nowFixed = bugIds.filter((id) => (bugTests[id]?.length ?? 0) > 0 && bugTests[id].every((t) => passed.has(t)));
+      const results = (run.data as TestRunData).tests ?? [];
+      const passed = new Set(results.filter((t) => t.status === "passed").map((t) => t.name));
+      // As computeStageScore: a test reported twice, once failing, has not passed its stage.
+      if (units.staged) for (const t of results) if (t.status === "failed") passed.delete(t.name);
+      const nowFixed = units.ids.filter((id) => (tests[id]?.length ?? 0) > 0 && tests[id].every((t) => passed.has(t)));
       const fresh = nowFixed.filter((id) => !everFixed.has(id));
       for (const id of fresh) everFixed.add(id);
       return { run, nowFixed, fresh };
@@ -233,6 +239,15 @@ export function longestStall(evs: LabEvent[], startTs: string, endTs: string): {
   return { minutes, endedBy };
 }
 
+/** Two pastes of the same piece of a reply into the same file: same block, same length. */
+function samePaste(a: LabEvent, b: LabEvent): boolean {
+  const key = ({ data }: LabEvent) => {
+    const d = data as any;
+    return JSON.stringify([d.path, d.chars, d.lines, d.match.replySeq, d.match.block]);
+  };
+  return key(a) === key(b);
+}
+
 /**
  * Measurements from an attempt's session log, final diff and challenge facts.
  * Pure: the same inputs always give the same result.
@@ -254,8 +269,9 @@ export function computeSignals(
   const candidateRuns = candidateRunsOf(evs);
 
   // --- per-bug state at each scored run
-  const bugTests = record.bugTests;
-  const perBugAvailable = !!bugTests && record.bugIds.every((id) => facts.bugs.some((b) => b.id === id) && bugTests[id]);
+  const units = unitsOf(record);
+  const unitFacts: Pick<BugFact, "id" | "tests" | "files" | "patchLines">[] = units.staged ? (facts.stages ?? []) : facts.bugs;
+  const perBugAvailable = !!units.tests && units.given.every((id) => unitFacts.some((u) => u.id === id) && units.tests![id]);
   const fixMinutes: Record<string, number> = {};
   const fixedPerRun: number[] = [];
   let lastFixed: string[] = [];
@@ -268,7 +284,7 @@ export function computeSignals(
     for (const r of regs) regressionNames.add(r);
     lastScoredRegressions = regs;
   }
-  for (const { run, nowFixed, fresh } of perBugAvailable ? fixProgress(evs, record.bugIds, bugTests!) : []) {
+  for (const { run, nowFixed, fresh } of perBugAvailable ? fixProgress(evs, units) : []) {
     for (const id of fresh) fixMinutes[id] = Math.min(totalMinutes, round1(minutesBetween(startTs, run.ts)));
     fixedPerRun.push(fresh.length);
     lastFixed = nowFixed;
@@ -277,7 +293,7 @@ export function computeSignals(
   // --- first run versus first change
   const saveEvents = evs.filter((e) => e.type === "file-save");
   const terminalEvents = evs.filter((e) => e.type === "terminal-cmd");
-  const first = firstRunOf(evs);
+  const first = firstRunOf(evs, facts.runtime);
   const firstRunEv = first?.event;
   const firstKind = first?.kind ?? "test";
   let changesBeforeFirstRun = 0;
@@ -291,10 +307,12 @@ export function computeSignals(
   const savesPerRun = savesBeforeRuns(evs).map((r) => r.saves);
 
   // --- diff against the minimal fix
-  const bugFiles = new Set(facts.bugs.flatMap((b) => b.files));
-  const fixedFacts = facts.bugs.filter((b) => lastFixed.includes(b.id));
+  const neededFiles = new Set(unitFacts.flatMap((u) => u.files));
+  const fixedFacts = unitFacts.filter((u) => lastFixed.includes(u.id));
   const minimalFixLines = fixedFacts.reduce((n, b) => n + b.patchLines, 0);
-  const unrelatedFiles = diff.files.map((f) => f.path).filter((p) => !bugFiles.has(p));
+  // Building a feature may take new files and new tests, so in a staged round neither counts against it.
+  const unrelatedFiles = diff.files.filter((f) => !neededFiles.has(f.path) && !(units.staged && f.change === "added")).map((f) => f.path);
+  const protectedTouched = units.staged ? diff.protectedTouched.filter((p) => !diff.protectedAdded?.includes(p)) : diff.protectedTouched;
 
   // --- time
   const limit = facts.timeLimitMin;
@@ -307,7 +325,7 @@ export function computeSignals(
     evs.filter((e) => e.type === "reply" && (e.data as any).charged === true).map((e) => Number((e.data as any).promptSeq)),
   );
   const testNames = [...new Set([
-    ...facts.bugs.flatMap((b) => b.tests),
+    ...unitFacts.flatMap((u) => u.tests),
     ...testRuns.flatMap((e) => ((e.data as TestRunData).tests ?? []).map((t) => t.name)),
   ])];
   const prompts: PromptSignal[] = evs
@@ -322,10 +340,17 @@ export function computeSignals(
   // --- pastes of assistant code, and whether a run checked each one (design.md decision 5)
   const replyTs = new Map(evs.filter((e) => e.type === "reply").map((e) => [e.seq, e.ts]));
   const beforeFinish = (e: LabEvent) => finishIdx === -1 || evs.indexOf(e) < finishIdx;
-  const matched = evs.filter((e) => e.type === "paste" && beforeFinish(e) && (e.data as any).match && typeof (e.data as any).match.replySeq === "number");
   const checks = evs.filter(
-    (e) => beforeFinish(e) && (e.type === "test-run" || (e.type === "terminal-cmd" && RUN_LIKE.test(String((e.data as any).command ?? "")))),
+    (e) => beforeFinish(e) && (e.type === "test-run" || isRunCommand(e, facts.runtime)),
   );
+  // The same code pasted again (an undo, a second try) is one paste: the last one stands for it,
+  // unless a run came in between.
+  const matched = evs
+    .filter((e) => e.type === "paste" && beforeFinish(e) && (e.data as any).match && typeof (e.data as any).match.replySeq === "number")
+    .filter((p, i, all) => {
+      const next = all[i + 1];
+      return !next || !samePaste(p, next) || checks.some((c) => c.seq > p.seq && c.seq < next.seq);
+    });
   const aiPastes: PasteSignal[] = matched.map((p, i) => {
     const until = matched[i + 1]?.seq ?? Infinity;
     const replySeq = Number((p.data as any).match.replySeq);
@@ -342,10 +367,11 @@ export function computeSignals(
   const pastes = evs.filter((e) => e.type === "paste");
   const scoredRunSeen = testRuns.some((e) => (e.data as TestRunData).status === "scored");
   return {
+    ...(units.staged ? { round: "staged" as const } : {}),
     logComplete,
     perBugAvailable,
     fixedKnown: logComplete || scoredRunSeen,
-    bugCount: record.bugIds.length,
+    bugCount: units.ids.length,
     totalMinutes,
     timeLimitMin: limit,
     overTime: limit !== null && totalMinutes > limit,
@@ -364,7 +390,7 @@ export function computeSignals(
     changedLines: diff.changedLines,
     minimalFixLines,
     unrelatedFiles,
-    protectedTouched: diff.protectedTouched,
+    protectedTouched,
     fixedByMark,
     marksMinutes: marks,
     longestStallMinutes: round1(stall),

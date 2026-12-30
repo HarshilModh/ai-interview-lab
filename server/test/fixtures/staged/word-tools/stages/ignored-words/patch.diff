@@ -1,0 +1,14 @@
+diff --git a/words/text.py b/words/text.py
+index 565c4b3..3c6ad37 100644
+--- a/words/text.py
++++ b/words/text.py
+@@ -1,7 +1,6 @@
+-def summary(text, ignore=()):
++def summary(text):
+     """Describe a text."""
+-    skipped = {word.lower() for word in ignore}
+-    words = [word for word in text.split() if word.lower() not in skipped]
++    words = text.split()
+     longest = ""
+     for word in words:
+         if len(word) > len(longest):

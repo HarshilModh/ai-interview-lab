@@ -1,0 +1,13 @@
+diff --git a/bookings/repositories/bookings.py b/bookings/repositories/bookings.py
+index 39de2be..1430e34 100644
+--- a/bookings/repositories/bookings.py
++++ b/bookings/repositories/bookings.py
+@@ -40,7 +40,7 @@ def waitlist(event: Event) -> QuerySet[Booking]:
+ 
+ def for_event(event: Event) -> QuerySet[Booking]:
+     """An event's active bookings, in the order they were made."""
+-    return event.bookings.filter(status__in=ACTIVE).select_related("event", "user").order_by("created_at", "id")
++    return event.bookings.select_related("event", "user").order_by("created_at", "id")
+ 
+ 
+ def for_user(user: User) -> QuerySet[Booking]:

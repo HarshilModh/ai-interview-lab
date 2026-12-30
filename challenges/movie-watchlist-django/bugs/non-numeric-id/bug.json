@@ -1,0 +1,8 @@
+{
+  "ticket": "Requests with a non-numeric id, like /lists/abc, are answered with \"not found\" instead of being rejected as invalid.",
+  "category": "missing validation",
+  "fix": "parse_id only rejects a missing value, so text that is not a number becomes 0 and is looked up; it must reject anything that is not a whole number of at least 1.",
+  "tests": [
+    "tests.test_lists test_a_non_numeric_list_id_is_rejected_with_400"
+  ]
+}

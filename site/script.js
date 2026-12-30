@@ -127,42 +127,64 @@
         status.textContent = p === 4 ? "Sandbox removed" : "Sandbox running";
       }
     };
-    var set = function (t) { scrub.value = String(t); show(Number(scrub.value)); };
-
-    // Autoplay a round in about twelve seconds until the visitor takes over.
-    var playing = !reduce;
-    var t = 0, last = 0, hold = 0, visible = false, looping = false;
-    var stop = function () { playing = false; };
-    var start = function () { if (!looping && playing && visible) { looping = true; last = 0; requestAnimationFrame(tick); } };
-    var tick = function (now) {
-      if (!playing || !visible) { looping = false; return; }
-      var dt = last ? Math.min(250, now - last) : 16;
-      last = now;
-      if (!document.hidden) {
-        if (t >= 3600) {
-          hold += dt;
-          if (hold > 2600) { t = 0; hold = 0; }
-        } else {
-          t = Math.min(3600, t + dt * 0.3);
-        }
-        set(Math.round(t));
-      }
-      requestAnimationFrame(tick);
+    // Scrolling is the clock: each step beside the window is a moment of the round.
+    var pin = document.getElementById("round-pin");
+    var steps = Array.prototype.slice.call(document.querySelectorAll(".round-steps li"));
+    var times = steps.map(function (li) { return Number(li.getAttribute("data-t")); });
+    var HOLD = 0.3; // the clock rests around each step, so its state can be read
+    // the height in the viewport at which a step counts as reached
+    var line = function () {
+      var css = getComputedStyle(pin);
+      if (css.position !== "sticky") return innerHeight / 2;
+      var top = parseFloat(css.top) || 0, tall = pin.offsetHeight;
+      if (innerWidth > 960) return top + tall / 2;
+      return top + tall + (innerHeight - top - tall) * 0.5;
     };
-    ["pointerdown", "keydown", "focusin", "wheel"].forEach(function (ev) { strip.addEventListener(ev, stop, { passive: true }); });
-    scrub.addEventListener("input", function () { stop(); show(Number(scrub.value)); });
-    strip.querySelectorAll(".marks button").forEach(function (b) {
-      b.addEventListener("click", function () { stop(); set(Number(b.getAttribute("data-t"))); });
+    var center = function (li) { var r = li.getBoundingClientRect(); return r.top + r.height / 2; };
+    var sync = function () {
+      var at = line(), t = times[0];
+      for (var i = 0; i < steps.length; i++) {
+        var c = center(steps[i]);
+        if (c > at + 1) break;
+        t = times[i];
+        if (i + 1 < steps.length) {
+          var raw = (at - c) / (center(steps[i + 1]) - c);
+          t += (times[i + 1] - times[i]) * Math.max(0, Math.min(1, (raw - HOLD) / (1 - 2 * HOLD)));
+        }
+      }
+      t = Math.round(t);
+      scrub.value = String(t);
+      show(t);
+      var on = 0;
+      times.forEach(function (x, n) { if (t >= x) on = n; });
+      steps.forEach(function (li, n) { li.classList.toggle("on", n === on); });
+    };
+    // the timeline and its moments scroll the page to the matching place
+    var go = function (t, behavior) {
+      t = Math.min(t, times[times.length - 1]);
+      var i = 0;
+      while (i + 2 < times.length && t >= times[i + 1]) i++;
+      var f = (t - times[i]) / (times[i + 1] - times[i]);
+      var raw = f <= 0 ? 0 : f >= 1 ? 1 : HOLD + f * (1 - 2 * HOLD);
+      var a = center(steps[i]), b = center(steps[i + 1]);
+      window.scrollTo({ top: scrollY + a + (b - a) * raw - line(), behavior: behavior });
+    };
+    scrub.addEventListener("input", function () { go(Number(scrub.value), "instant"); });
+    // arrow keys step between the moments; a single second is too small to scroll
+    scrub.addEventListener("keydown", function (e) {
+      var dir = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+      if (!dir) return;
+      e.preventDefault();
+      var now = Number(scrub.value);
+      var next = times.filter(function (x) { return dir > 0 ? x > now : x < now; });
+      if (next.length) go(dir > 0 ? next[0] : next[next.length - 1], "instant");
     });
-    if (reduce) set(2462);
-    else if ("IntersectionObserver" in window) {
-      // only play while the strip is on screen
-      new IntersectionObserver(function (entries) {
-        visible = entries[0].isIntersecting;
-        start();
-      }, { threshold: 0.2 }).observe(stage);
-      set(0);
-    } else set(2462);
+    strip.querySelectorAll(".marks button").forEach(function (b) {
+      b.addEventListener("click", function () { go(Number(b.getAttribute("data-t")), reduce ? "instant" : "smooth"); });
+    });
+    addEventListener("scroll", sync, { passive: true });
+    addEventListener("resize", sync);
+    sync();
   }
 
   // ---- Linear-style motion: headline words, cursor glow ----

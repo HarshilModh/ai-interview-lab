@@ -1,0 +1,8 @@
+{
+  "ticket": "Marking a movie as watched looks fine at first, but when the watchlist is opened again the movie is unwatched.",
+  "category": "data never saved",
+  "fix": "ListService.markWatched has no transaction, so the change to the item is never written; it needs @Transactional (or an explicit save).",
+  "tests": [
+    "dev.practice.watchlist.ItemsTest markingAMovieAsWatchedIsSaved"
+  ]
+}

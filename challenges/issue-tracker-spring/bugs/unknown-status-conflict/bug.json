@@ -1,0 +1,8 @@
+{
+  "ticket": "Sending a misspelled status, like \"done\", is reported as a conflict with the issue's current status instead of being rejected as an invalid value.",
+  "category": "missing validation",
+  "fix": "IssueService.changeStatus turns an unknown status into null instead of rejecting it (parseStatus), so it reaches the workflow check and is refused with 409 instead of 400.",
+  "tests": [
+    "dev.practice.tracker.StatusTest settingAnUnknownStatusIsRejectedWith400"
+  ]
+}

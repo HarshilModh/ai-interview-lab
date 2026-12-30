@@ -1,0 +1,14 @@
+diff --git a/words/text.py b/words/text.py
+index 3c6ad37..d447c7d 100644
+--- a/words/text.py
++++ b/words/text.py
+@@ -1,8 +1,4 @@
+ def summary(text):
+     """Describe a text."""
+     words = text.split()
+-    longest = ""
+-    for word in words:
+-        if len(word) > len(longest):
+-            longest = word
+-    return {"words": len(words), "longest": longest}
++    return {"words": len(words)}

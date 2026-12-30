@@ -1,0 +1,13 @@
+diff --git a/src/services/pricing.ts b/src/services/pricing.ts
+index 9d6bda6..ff9dc79 100644
+--- a/src/services/pricing.ts
++++ b/src/services/pricing.ts
+@@ -4,7 +4,7 @@ const GROUP_DISCOUNT_PERCENT = 10;
+ /** Price of a booking. A group discount is taken off the whole booking and rounded half up to a cent. */
+ export function totalCents(priceCents: number, seats: number): number {
+   const subtotal = priceCents * seats;
+-  if (seats < GROUP_SIZE) return subtotal;
++  if (seats <= GROUP_SIZE) return subtotal;
+ 
+   const discount = Math.round((subtotal * GROUP_DISCOUNT_PERCENT) / 100);
+   return subtotal - discount;

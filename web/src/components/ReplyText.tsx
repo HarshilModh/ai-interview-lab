@@ -1,14 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { colorCode, type CodePiece } from "../monaco";
-import { inlinePieces, paragraphs, parseReply } from "./chatModel";
+import { inlinePieces, parseReply, proseBlocks, type Block } from "./chatModel";
 import { CheckIcon, CopyIcon } from "./Icons";
 
 /**
  * A REPLY, DRAWN.
  *
- * The model's text is turned into three things only: paragraphs, `inline code` and fenced
- * code blocks. Everything is built as ordinary React elements from plain strings, so
- * nothing the model writes can ever become HTML or run. There is deliberately no "Apply"
+ * The model's text is turned into fenced code blocks and a few kinds of prose: paragraphs,
+ * headings, lists, quotes and tables, with `inline code`, bold and emphasis inside them.
+ * Everything is built as ordinary React elements from plain strings, so nothing the model
+ * writes can ever become HTML or run, and links are shown as text. There is deliberately no "Apply"
  * control: a code block can be copied, never written into a file for the candidate.
  */
 
@@ -69,21 +70,67 @@ function CodeBlock({ lang, code, open }: { lang: string | null; code: string; op
   );
 }
 
+/** One line of prose with its styled pieces. */
+function Inline({ text, open }: { text: string; open: boolean }) {
+  return (
+    <>
+      {inlinePieces(text, open).map((piece, k) => {
+        let node: ReactNode = piece.code ? <code key={k}>{piece.text}</code> : piece.text;
+        if (piece.em) node = <em key={k}>{node}</em>;
+        if (piece.strong) node = <strong key={k}>{node}</strong>;
+        return node;
+      })}
+    </>
+  );
+}
+
+/** Blocks of prose, in order. `open`: the last one is still being written. */
+function Prose({ blocks, open }: { blocks: Block[]; open: boolean }) {
+  return (
+    <>
+      {blocks.map((b, i) => {
+        const live = open && i === blocks.length - 1;
+        switch (b.kind) {
+          case "p":
+            return <p key={i} className="reply-p"><Inline text={b.text} open={live} /></p>;
+          case "heading":
+            // Not a real heading element: the page's own outline should not change with each reply.
+            return <p key={i} className="reply-h"><Inline text={b.text} open={live} /></p>;
+          case "list": {
+            const items = b.items.map((item, k) => (
+              <li key={k}><Prose blocks={item} open={live && k === b.items.length - 1} /></li>
+            ));
+            return b.ordered ? <ol key={i} className="reply-list" start={b.start}>{items}</ol> : <ul key={i} className="reply-list">{items}</ul>;
+          }
+          case "quote":
+            return <blockquote key={i} className="reply-quote"><Prose blocks={b.blocks} open={live} /></blockquote>;
+          case "table":
+            return (
+              <div key={i} className="reply-table" tabIndex={0} role="region" aria-label="Table">
+                <table>
+                  <thead><tr>{b.head.map((c, k) => <th key={k} scope="col"><Inline text={c} open={false} /></th>)}</tr></thead>
+                  <tbody>{b.rows.map((row, r) => <tr key={r}>{row.map((c, k) => <td key={k}><Inline text={c} open={live} /></td>)}</tr>)}</tbody>
+                </table>
+              </div>
+            );
+          case "rule":
+            return <hr key={i} className="reply-rule" />;
+        }
+      })}
+    </>
+  );
+}
+
 /** The text of one stretch of a reply. `open` is true while the reply is still streaming. */
 export function ReplyText({ text, open }: { text: string; open: boolean }) {
   return (
     <>
-      {parseReply(text).map((seg, i, all) =>
-        seg.kind === "code" ? (
-          <CodeBlock key={i} lang={seg.lang} code={seg.text} open={open && i === all.length - 1 && !seg.closed} />
-        ) : (
-          paragraphs(seg.text).map((para, j) => (
-            <p key={`${i}-${j}`} className="reply-p">
-              {inlinePieces(para).map((piece, k) => (piece.code ? <code key={k}>{piece.text}</code> : piece.text))}
-            </p>
-          ))
-        ),
-      )}
+      {parseReply(text).map((seg, i, all) => {
+        const live = open && i === all.length - 1;
+        return seg.kind === "code"
+          ? <CodeBlock key={i} lang={seg.lang} code={seg.text} open={live && !seg.closed} />
+          : <Prose key={i} blocks={proseBlocks(seg.text)} open={live} />;
+      })}
     </>
   );
 }

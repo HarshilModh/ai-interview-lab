@@ -1,0 +1,8 @@
+{
+  "ticket": "I moved my event to a bigger room and raised the number of seats, but the people on the waitlist are still waiting.",
+  "category": "missing update",
+  "fix": "change_capacity() in services/event_service.py saves the new capacity but never calls waitlist.promote(), so the new seats are not given out.",
+  "tests": [
+    "tests.test_waitlist.TestFillingFreeSeats test_added_seats_go_to_the_waitlist"
+  ]
+}

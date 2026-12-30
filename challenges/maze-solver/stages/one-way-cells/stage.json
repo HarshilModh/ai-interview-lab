@@ -1,0 +1,21 @@
+{
+  "title": "One-way cells",
+  "approach": "The search does not change. Only the cells you can step to do: from a one-way cell there is a single direction, looked up from its symbol, and everywhere else there are four. The parser has to accept the four new symbols.",
+  "tests": [
+    "tests.test_stage_3 test_goes_the_way_a_cell_points[right]",
+    "tests.test_stage_3 test_goes_the_way_a_cell_points[left]",
+    "tests.test_stage_3 test_goes_the_way_a_cell_points[down]",
+    "tests.test_stage_3 test_goes_the_way_a_cell_points[up]",
+    "tests.test_stage_3 test_does_not_go_against_a_cell[left]",
+    "tests.test_stage_3 test_does_not_go_against_a_cell[right]",
+    "tests.test_stage_3 test_does_not_go_against_a_cell[up]",
+    "tests.test_stage_3 test_does_not_go_against_a_cell[down]",
+    "tests.test_stage_3 test_does_not_turn_on_a_one_way_cell",
+    "tests.test_stage_3 test_enters_from_the_side",
+    "tests.test_stage_3 test_only_leads_back_when_entered_from_the_side_it_points_to",
+    "tests.test_stage_3 test_goes_the_long_way_when_the_short_one_is_against_it",
+    "tests.test_stage_3 test_stops_at_a_cell_that_points_at_a_wall",
+    "tests.test_stage_3 test_stops_at_a_cell_that_points_out_of_the_maze",
+    "tests.test_stage_3 test_follows_a_chain_of_one_way_cells"
+  ]
+}

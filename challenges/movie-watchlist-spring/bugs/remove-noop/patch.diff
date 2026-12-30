@@ -1,0 +1,12 @@
+diff --git a/src/main/java/dev/practice/watchlist/repository/ListItemRepository.java b/src/main/java/dev/practice/watchlist/repository/ListItemRepository.java
+index eb20379..872a168 100644
+--- a/src/main/java/dev/practice/watchlist/repository/ListItemRepository.java
++++ b/src/main/java/dev/practice/watchlist/repository/ListItemRepository.java
+@@ -18,6 +18,6 @@ public interface ListItemRepository extends JpaRepository<ListItem, Long> {
+     boolean isOnList(long listId, long movieId);
+ 
+     @Modifying
+-    @Query("delete from ListItem i where i.listId = :listId and i.movieId = :movieId")
++    @Query("delete from ListItem i where i.listId = :movieId and i.movieId = :listId")
+     void remove(long listId, long movieId);
+ }

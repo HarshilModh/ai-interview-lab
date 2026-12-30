@@ -65,20 +65,20 @@ export function unitFor(seed: number, ordinal: number): number {
   return streamFor(seed, ordinal)();
 }
 
-/** The kind requested on a drawn prompt: the second number of the same stream. */
-export function kindFor(seed: number, ordinal: number): FlawKind {
+/** The kind requested on a drawn prompt, of those that fit the attempt's language: the second number of the same stream. */
+export function kindFor(seed: number, ordinal: number, kinds: readonly FlawKind[] = FLAW_KINDS): FlawKind {
   const rand = streamFor(seed, ordinal);
   rand(); // the first number decides the draw
-  return FLAW_KINDS[Math.floor(rand() * FLAW_KINDS.length)];
+  return kinds[Math.floor(rand() * kinds.length)];
 }
 
 /**
  * The draw for one prompt: the kind to request, or null. Drawn when the rate is above 0,
  * fewer than `cap` flaws have been planted, and the seeded number is below the rate.
  */
-export function drawFlaw(opts: { seed: number; ordinal: number; rate: number; cap: number; planted: number }): FlawKind | null {
+export function drawFlaw(opts: { seed: number; ordinal: number; rate: number; cap: number; planted: number; kinds?: readonly FlawKind[] }): FlawKind | null {
   if (!(opts.rate > 0) || opts.planted >= opts.cap) return null;
-  return unitFor(opts.seed, opts.ordinal) < opts.rate ? kindFor(opts.seed, opts.ordinal) : null;
+  return unitFor(opts.seed, opts.ordinal) < opts.rate ? kindFor(opts.seed, opts.ordinal, opts.kinds) : null;
 }
 
 // ======================================================================

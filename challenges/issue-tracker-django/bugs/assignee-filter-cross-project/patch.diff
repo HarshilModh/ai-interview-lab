@@ -1,0 +1,13 @@
+diff --git a/tracker/repositories/issues.py b/tracker/repositories/issues.py
+index 68a2f03..d4257fc 100644
+--- a/tracker/repositories/issues.py
++++ b/tracker/repositories/issues.py
+@@ -13,7 +13,7 @@ def by_project(project_id: int, status: str | None, page: PageRequest) -> Page[I
+ 
+ 
+ def by_assignee(project_id: int, assignee_id: int, status: str | None, page: PageRequest) -> Page[Issue]:
+-    return _page(Issue.objects.filter(project_id=project_id, assignee_id=assignee_id), status, page)
++    return _page(Issue.objects.filter(assignee_id=assignee_id), status, page)
+ 
+ 
+ def create(project_id: int, title: str, priority: str, assignee_id: int | None, created_by_id: int) -> Issue:

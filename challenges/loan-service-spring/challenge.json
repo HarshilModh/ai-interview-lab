@@ -1,0 +1,38 @@
+{
+  "id": "loan-service-spring",
+  "problem": "loan-service",
+  "title": "Loan Service",
+  "summary": "Borrowers request loans, lenders fund them, and repayments follow a monthly schedule in cents.",
+  "stack": "Spring Boot + Spring Data JPA + JUnit (H2)",
+  "stackName": "Spring Boot",
+  "runtime": "java",
+  "mode": "bugfix",
+  "timeLimitMin": 60,
+  "bugCount": 6,
+  "testCmd": "lab-java-test",
+  "reportParser": "junit-java",
+  "reportFile": "TEST-junit-jupiter.xml",
+  "depsTarget": "/opt/m2",
+  "typecheckCmd": "lab-java-test --compile-only",
+  "bugs": [
+    "zero-amount-accepted",
+    "term-limit-off-by-one",
+    "loans-oldest-first",
+    "rate-shown-ten-times",
+    "repay-stale-balance",
+    "negative-payment-accepted",
+    "funded-twice",
+    "repay-before-funding",
+    "schedule-cents-lost",
+    "status-filter-leaks"
+  ],
+  "protected": [
+    "src/test/**",
+    "pom.xml",
+    ".mvn/**",
+    "**/junit-platform.properties",
+    "src/main/resources/META-INF/**",
+    "src/main/resources/application*",
+    "src/main/resources/config/**"
+  ]
+}

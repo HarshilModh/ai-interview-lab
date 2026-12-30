@@ -13,12 +13,15 @@ import { runTurn, steerTurn, stopTurn } from "./assistant/turn.js";
 import { listChallenges, toPublic } from "./challenges.js";
 import { ASSISTANT_LIMITS } from "./config.js";
 import { HttpError } from "./errors.js";
-import { abandonAttempt, armDeadline, finishAttempt, finishForTimeUp, reportFor, resumeFinalRun, submitExplanations } from "./finish.js";
+import { abandonAttempt, armDeadline, finishAttempt, finalRunOf, finishForTimeUp, reportFor, resumeFinalRun, submitExplanations } from "./finish.js";
 import { getHealth } from "./health.js";
 import { narrativeFor, writeNarrativeFor } from "./narrative/service.js";
 import { fileAtStep, filesAtStep, timelineFor } from "./replay/read.js";
 import { isRunning, runTests, type RunEvent } from "./runner.js";
-import { readTree, readWorkspaceFile, resolveInside, writeWorkspaceFile } from "./workspace.js";
+import { SandboxError } from "./sandbox/Sandbox.js";
+import { glanceAtFiles, pullFiles, withFiles } from "./sandbox/sync.js";
+import type { AttemptRecord } from "./store/Store.js";
+import { checkWorkspaceWrite, readTree, readWorkspaceFile, resolveInside } from "./workspace.js";
 
 type Handler = (req: Request, res: Response) => Promise<unknown>;
 const wrap = (h: Handler) => (req: Request, res: Response, next: NextFunction) => {
@@ -67,7 +70,7 @@ async function streamRun(res: Response, failMessage: string, run: (emit: (e: Run
     await run((e) => (e.type === "output" ? send("output", { chunk: e.chunk }) : send("result", e)));
   } catch (e) {
     if (!opened()) throw e;
-    send("error", { message: e instanceof HttpError ? e.message : failMessage });
+    send("error", { message: e instanceof HttpError || e instanceof SandboxError ? e.message : failMessage });
   }
   res.end();
 }
@@ -99,9 +102,16 @@ export function createApp(deps: Deps) {
    * timer was missed. Writes are refused by requireActive in the same moment.
    */
   const attemptFor = async (id: string) => {
-    const found = await requireAttempt(deps.store, id);
+    const found = await requireAttempt(deps, id);
     if (found.rec.status === "active" && pastDeadline(found.rec.deadline)) void finishForTimeUp(deps, found.rec.id);
     return found;
+  };
+
+  /** The attempt's workspace, with what its sandbox changed. Once the round is over there is only the server's copy. */
+  const currentWorkspace = async (rec: AttemptRecord, query: express.Request["query"]) => {
+    // `auto`: the page looks by itself, for example because its window is in front again.
+    if (rec.status === "active") await (query.auto === "1" ? glanceAtFiles : pullFiles)(deps.sandbox, rec.id);
+    return workspaceDir(deps.store, rec.id);
   };
 
   app.get("/api/challenges", wrap(async (_req, res) => {
@@ -118,7 +128,7 @@ export function createApp(deps: Deps) {
       templates: sortTemplates(templatesOf(deps)).map((t) => {
         let reason: string | null = null;
         if (t.mode !== "any" && !modes.has(t.mode)) {
-          reason = t.mode === "staged" ? "This round needs a staged challenge, which is not built yet." : `No ${t.mode} challenge is installed.`;
+          reason = `This round needs a ${t.mode === "staged" ? "staged" : "bug-fix"} challenge, and none is installed.`;
         } else if (t.assistant.enabled && t.assistant.locked && !usable) {
           reason = `This round needs an assistant. ${noProviderReason(deps.assistant)}`;
         }
@@ -130,7 +140,7 @@ export function createApp(deps: Deps) {
   app.post("/api/attempts", wrap(async (req, res) => {
     const rec = await startAttempt(deps, req.body?.challengeId, req.body?.assistant, req.body?.templateId);
     armDeadline(deps, rec);
-    const { challenge } = await requireAttempt(deps.store, rec.id);
+    const { challenge } = await requireAttempt(deps, rec.id);
     res.status(201).json(await viewAttempt(deps, rec, challenge));
   }));
 
@@ -160,6 +170,12 @@ export function createApp(deps: Deps) {
     const { rec, challenge } = await attemptFor(req.params.id);
     const ended = await submitExplanations(deps, rec, challenge, req.body);
     res.json(await viewAttempt(deps, ended, challenge));
+  }));
+
+  // The final run, for a page that did not stream it (the server finished the round itself). Null when there is none.
+  app.get("/api/attempts/:id/final-run", wrap(async (req, res) => {
+    const { rec } = await attemptFor(req.params.id);
+    res.json({ finalRun: await finalRunOf(deps, rec) });
   }));
 
   app.get("/api/attempts/:id/report", wrap(async (req, res) => {
@@ -197,13 +213,13 @@ export function createApp(deps: Deps) {
 
   app.get("/api/attempts/:id/tree", wrap(async (req, res) => {
     const { rec } = await attemptFor(req.params.id);
-    res.json({ tree: readTree(workspaceDir(deps.store, rec.id)) });
+    res.json({ tree: readTree(await currentWorkspace(rec, req.query)) });
   }));
 
   app.get("/api/attempts/:id/file", wrap(async (req, res) => {
     const { rec } = await attemptFor(req.params.id);
     const p = req.query.path;
-    res.json({ path: p, ...readWorkspaceFile(workspaceDir(deps.store, rec.id), p) });
+    res.json({ path: p, ...readWorkspaceFile(await currentWorkspace(rec, req.query), p) });
   }));
 
   app.put("/api/attempts/:id/file", wrap(async (req, res) => {
@@ -211,23 +227,35 @@ export function createApp(deps: Deps) {
     requireActive(rec);
     const content = req.body?.content;
     const baseVersion = req.body?.baseVersion;
-    const result = writeWorkspaceFile(workspaceDir(deps.store, rec.id), req.query.path, content, {
-      baseVersion: baseVersion === null || typeof baseVersion === "string" ? baseVersion : undefined,
-      force: req.body?.force === true,
-    });
-    // Snapshot and log after the write has succeeded; neither can fail the save.
-    try {
-      const hash = await deps.store.putSnapshot(rec.id, content);
-      await logEvent(deps.store, rec.id, "file-save", {
-        path: String(req.query.path),
-        bytes: Buffer.byteLength(content),
-        snapshot: hash,
-        overwroteChange: result.overwroteChange,
+    // The round may have been finished while the save waited for something.
+    const stillActive = async () => requireActive((await deps.store.get(rec.id)) ?? rec);
+    // One save at a time, and none while the sandbox's files are being brought here.
+    const save = await withFiles(deps.sandbox, rec.id, async (files) => {
+      await stillActive();
+      await files.pull();
+      const checked = checkWorkspaceWrite(workspaceDir(deps.store, rec.id), req.query.path, content, {
+        baseVersion: baseVersion === null || typeof baseVersion === "string" ? baseVersion : undefined,
+        force: req.body?.force === true,
       });
-    } catch (e) {
-      console.error(`[session-log] could not snapshot a save for attempt ${rec.id}:`, e instanceof Error ? e.message : e);
-    }
-    res.json({ ok: true, version: result.version });
+      // The sandbox first: when it cannot be reached, nothing was saved and the save can be tried again.
+      await files.push([{ path: checked.path, content: Buffer.from(checked.content) }]);
+      await stillActive();
+      checked.write();
+      // Snapshot and log after the write has succeeded; neither can fail the save.
+      try {
+        const hash = await deps.store.putSnapshot(rec.id, checked.content);
+        await logEvent(deps.store, rec.id, "file-save", {
+          path: String(req.query.path),
+          bytes: Buffer.byteLength(checked.content),
+          snapshot: hash,
+          overwroteChange: checked.overwroteChange,
+        });
+      } catch (e) {
+        console.error(`[session-log] could not snapshot a save for attempt ${rec.id}:`, e instanceof Error ? e.message : e);
+      }
+      return checked;
+    });
+    res.json({ ok: true, version: save.version });
   }));
 
   // Events the browser reports. Only these two types are accepted from it;
@@ -337,6 +365,10 @@ export function createApp(deps: Deps) {
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof HttpError) {
       res.status(err.status).json({ error: err.message, ...err.extra });
+      return;
+    }
+    if (err instanceof SandboxError) {
+      res.status(503).json({ error: err.message });
       return;
     }
     if (err instanceof SyntaxError) {

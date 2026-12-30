@@ -1,0 +1,13 @@
+diff --git a/src/repositories/bookingRepository.ts b/src/repositories/bookingRepository.ts
+index b8b31d8..eb6c00c 100644
+--- a/src/repositories/bookingRepository.ts
++++ b/src/repositories/bookingRepository.ts
+@@ -67,7 +67,7 @@ export class BookingRepository {
+     const row = this.db
+       .prepare(
+         `SELECT COALESCE(SUM(seats), 0) AS seats FROM bookings
+-         WHERE event_id = ? AND user_id = ? AND status IN ${ACTIVE}`,
++         WHERE event_id = ? AND user_id = ? AND status = 'confirmed'`,
+       )
+       .get(eventId, userId) as { seats: number };
+     return row.seats;

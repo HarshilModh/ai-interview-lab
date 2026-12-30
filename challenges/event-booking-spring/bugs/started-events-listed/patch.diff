@@ -1,0 +1,12 @@
+diff --git a/src/main/java/dev/practice/booking/repository/EventRepository.java b/src/main/java/dev/practice/booking/repository/EventRepository.java
+index 3c2cc8a..2673c74 100644
+--- a/src/main/java/dev/practice/booking/repository/EventRepository.java
++++ b/src/main/java/dev/practice/booking/repository/EventRepository.java
+@@ -19,7 +19,6 @@ public interface EventRepository extends JpaRepository<Event, Long> {
+     /** Events people can still book. */
+     String UPCOMING = """
+         where e.status = SCHEDULED
+-          and e.startsAt > :now
+         """;
+     String AVAILABLE = UPCOMING + " and " + SEATS_LEFT + " > 0 ";
+     String SOONEST_FIRST = " order by e.startsAt, e.id limit :limit offset :offset";

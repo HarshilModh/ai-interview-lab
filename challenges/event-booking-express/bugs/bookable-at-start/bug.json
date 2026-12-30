@@ -1,0 +1,8 @@
+{
+  "ticket": "Someone could still book seats at the exact moment the event started. Booking should be closed by then.",
+  "category": "off-by-one",
+  "fix": "EventService.ensureOpen uses startsAt < now, so an event starting right now still counts as open; it must be <=.",
+  "tests": [
+    "booking seats refused once the event has started"
+  ]
+}

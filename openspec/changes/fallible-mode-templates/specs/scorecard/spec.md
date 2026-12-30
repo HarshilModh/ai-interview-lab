@@ -27,6 +27,10 @@ The system SHALL compute a fixed set of measurements from the attempt's session 
 - **WHEN** a paste matched to a reply's code block is followed by a test run before the next matched paste and before Finish
 - **THEN** the signals count that paste as checked
 
+#### Scenario: The same code pasted twice
+- **WHEN** the same code from the same reply is pasted into the same file twice with no test run in between, and a test run follows
+- **THEN** the signals count one paste, and count it as checked
+
 #### Scenario: Planted flaw outcomes
 - **WHEN** a round planted two trackable flaws, one reverted after a test run and one still in the final files
 - **THEN** the signals record one caught and one shipped flaw, each with whether tests were run after it was applied

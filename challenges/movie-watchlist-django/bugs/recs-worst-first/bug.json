@@ -1,0 +1,8 @@
+{
+  "ticket": "Recommendations list the lowest-rated movies first.",
+  "category": "reversed comparison",
+  "fix": "The sort key uses the rating as it is, which sorts ascending; it must be -movie.rating so the best-rated movie comes first.",
+  "tests": [
+    "tests.test_recommendations test_orders_recommendations_by_rating_best_first"
+  ]
+}

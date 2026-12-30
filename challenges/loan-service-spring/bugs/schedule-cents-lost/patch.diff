@@ -1,0 +1,13 @@
+diff --git a/src/main/java/dev/practice/loans/service/RepaymentSchedule.java b/src/main/java/dev/practice/loans/service/RepaymentSchedule.java
+index 5762a02..55f5020 100644
+--- a/src/main/java/dev/practice/loans/service/RepaymentSchedule.java
++++ b/src/main/java/dev/practice/loans/service/RepaymentSchedule.java
+@@ -21,7 +21,7 @@ final class RepaymentSchedule {
+         long remaining = amountCents;
+         for (int number = 1; number <= termMonths; number++) {
+             long interest = Math.round(remaining * monthlyRate);
+-            long principal = number == termMonths ? remaining : payment - interest;
++            long principal = payment - interest;
+             remaining -= principal;
+             installments.add(new Installment(number, principal + interest, principal, interest));
+         }

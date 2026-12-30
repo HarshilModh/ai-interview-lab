@@ -49,6 +49,15 @@ describe("protected differences", () => {
     expect(listFiles(ws)).not.toContain("node_modules/x/tests/y.test.ts");
     expect(diffProtected(baseline, ws, ["**/tests/**", ...GLOBS])).toEqual([]);
   });
+  it("ignores what Python, pytest and Maven write while running", () => {
+    write(ws, "src/__pycache__/app.cpython-311.pyc", "compiled");
+    write(ws, "tests/__pycache__/a.cpython-311-pytest-8.pyc", "compiled");
+    write(ws, ".pytest_cache/v/cache/lastfailed", "{}");
+    write(ws, "target/classes/App.class", "compiled");
+    expect(listFiles(ws).filter((p) => /pycache|pytest_cache|target/.test(p))).toEqual([]);
+    expect(diffTrees(baseline, ws)).toEqual([]);
+    expect(diffProtected(baseline, ws, ["tests/**", ...GLOBS])).toEqual([]);
+  });
   it("diffTrees lists every changed file for the manifest", () => {
     write(ws, "src/app.ts", "fixed");
     write(ws, "notes.md", "new");
@@ -76,6 +85,17 @@ describe("staging copy", () => {
     expect(read(dest, "jest.config.js")).toBe("original config");
     expect(fs.existsSync(path.join(dest, "tests/extra.test.ts"))).toBe(false);
     expect(fs.existsSync(path.join(dest, "node_modules"))).toBe(false);
+  });
+  it("never takes a compiled or cached file from the workspace", () => {
+    // A compiled file planted next to the source, which Python would load instead of it.
+    write(ws, "src/__pycache__/app.cpython-311.pyc", "compiled from other code");
+    write(ws, ".pytest_cache/v/cache/lastfailed", "{}");
+    write(ws, "target/classes/App.class", "compiled from other code");
+    buildStaging(ws, baseline, GLOBS, dest);
+    expect(fs.existsSync(path.join(dest, "src/__pycache__"))).toBe(false);
+    expect(fs.existsSync(path.join(dest, ".pytest_cache"))).toBe(false);
+    expect(fs.existsSync(path.join(dest, "target"))).toBe(false);
+    expect(read(dest, "src/app.ts")).toBe(read(ws, "src/app.ts"));
   });
   it("leaves the workspace exactly as the candidate left it", () => {
     write(ws, "tests/a.test.ts", "always passes");

@@ -1,0 +1,17 @@
+diff --git a/src/main/java/dev/practice/booking/service/BookingService.java b/src/main/java/dev/practice/booking/service/BookingService.java
+index dc4ebe5..a454b06 100644
+--- a/src/main/java/dev/practice/booking/service/BookingService.java
++++ b/src/main/java/dev/practice/booking/service/BookingService.java
+@@ -93,8 +93,11 @@ public class BookingService {
+             throw new ConflictException("confirmed seats can only be cancelled up to 24 hours before the start");
+         }
+ 
++        boolean freesSeats = booking.getStatus() == BookingStatus.CONFIRMED;
+         booking.setStatus(BookingStatus.CANCELLED);
+-        waitlist.promote(event);
++        if (freesSeats) {
++            waitlist.promote(event);
++        }
+         return booking;
+     }
+ }

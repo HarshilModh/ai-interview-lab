@@ -1,0 +1,12 @@
+diff --git a/src/main/java/dev/practice/booking/service/Waitlist.java b/src/main/java/dev/practice/booking/service/Waitlist.java
+index 12eff22..7b6b659 100644
+--- a/src/main/java/dev/practice/booking/service/Waitlist.java
++++ b/src/main/java/dev/practice/booking/service/Waitlist.java
+@@ -45,6 +45,6 @@ public class Waitlist {
+             return null;
+         }
+         List<Long> queue = bookings.findWaitlist(booking.getEvent()).stream().map(Booking::getId).toList();
+-        return queue.indexOf(booking.getId()) + 1;
++        return queue.indexOf(booking.getId());
+     }
+ }

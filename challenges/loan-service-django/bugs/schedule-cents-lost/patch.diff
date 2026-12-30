@@ -1,0 +1,13 @@
+diff --git a/loans/services/schedule.py b/loans/services/schedule.py
+index 0195cf0..c530c99 100644
+--- a/loans/services/schedule.py
++++ b/loans/services/schedule.py
+@@ -36,7 +36,7 @@ def build_schedule(amount_cents: int, annual_rate_bps: int, term_months: int) ->
+     remaining = amount_cents
+     for number in range(1, term_months + 1):
+         interest = round_cents(remaining * monthly_rate)
+-        principal = remaining if number == term_months else payment - interest
++        principal = payment - interest
+         remaining -= principal
+         installments.append(Installment(number, principal, interest))
+     return installments

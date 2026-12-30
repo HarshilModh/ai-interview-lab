@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="JUnit Jupiter" tests="9" skipped="1" failures="5" errors="2" time="1.438" hostname="&lt;unknown host&gt;" timestamp="2026-12-28T19:23:31">
+<testcase name="isAFailedTest()" classname="dev.practice.shop.MoreTest$WhenSetupFails" time="0">
+<error message="cannot open" type="java.lang.IllegalStateException"><![CDATA[java.lang.IllegalStateException: cannot open
+	at dev.practice.shop.MoreTest$WhenSetupFails.open(MoreTest.java:25)
+]]></error>
+<system-out><![CDATA[
+unique-id: [engine:junit-jupiter]/[class:dev.practice.shop.MoreTest]/[nested-class:WhenSetupFails]/[method:isAFailedTest()]
+display-name: isAFailedTest()
+]]></system-out>
+</testcase>
+<testcase name="failsTwice()" classname="dev.practice.shop.MoreTest$WhenCleaningFails" time="0.001">
+<failure message="expected: &lt;1&gt; but was: &lt;2&gt;" type="org.opentest4j.AssertionFailedError"><![CDATA[org.opentest4j.AssertionFailedError: expected: <1> but was: <2>
+	at org.junit.jupiter.api.AssertionFailureBuilder.build(AssertionFailureBuilder.java:158)
+	at org.junit.jupiter.api.AssertionFailureBuilder.buildAndThrow(AssertionFailureBuilder.java:139)
+	at org.junit.jupiter.api.AssertEquals.failNotEqual(AssertEquals.java:201)
+	at org.junit.jupiter.api.AssertEquals.assertEquals(AssertEquals.java:152)
+	at org.junit.jupiter.api.AssertEquals.assertEquals(AssertEquals.java:147)
+	at org.junit.jupiter.api.Assertions.assertEquals(Assertions.java:558)
+	at dev.practice.shop.MoreTest$WhenCleaningFails.failsTwice(MoreTest.java:41)
+	Suppressed: java.lang.IllegalStateException: cleanup failed
+		at dev.practice.shop.MoreTest$WhenCleaningFails.close(MoreTest.java:36)
+]]></failure>
+<system-out><![CDATA[
+unique-id: [engine:junit-jupiter]/[class:dev.practice.shop.MoreTest]/[nested-class:WhenCleaningFails]/[method:failsTwice()]
+display-name: failsTwice()
+]]></system-out>
+</testcase>
+<testcase name="severalCostTheirSum()" classname="dev.practice.shop.PricesTest" time="0.001">
+<failure message="Response content expected:&lt;750&gt; but was:&lt;253&gt;" type="java.lang.AssertionError"><![CDATA[java.lang.AssertionError: Response content expected:<750> but was:<253>
+	at org.springframework.test.util.AssertionErrors.fail(AssertionErrors.java:51)
+	at org.springframework.test.util.AssertionErrors.assertEquals(AssertionErrors.java:118)
+	at org.springframework.test.web.servlet.result.ContentResultMatchers.lambda$string$1(ContentResultMatchers.java:137)
+	at org.springframework.test.web.servlet.MockMvc$1.andExpect(MockMvc.java:205)
+	at dev.practice.shop.PricesTest.severalCostTheirSum(PricesTest.java:26)
+]]></failure>
+<system-out><![CDATA[
+unique-id: [engine:junit-jupiter]/[class:dev.practice.shop.PricesTest]/[method:severalCostTheirSum()]
+display-name: severalCostTheirSum()
+]]></system-out>
+</testcase>
+<testcase name="costNothing()" classname="dev.practice.shop.PricesTest$NoItems" time="0.001">
+<failure message="Response content expected:&lt;0&gt; but was:&lt;250&gt;" type="java.lang.AssertionError"><![CDATA[java.lang.AssertionError: Response content expected:<0> but was:<250>
+	at org.springframework.test.util.AssertionErrors.fail(AssertionErrors.java:51)
+	at org.springframework.test.util.AssertionErrors.assertEquals(AssertionErrors.java:118)
+	at org.springframework.test.web.servlet.result.ContentResultMatchers.lambda$string$1(ContentResultMatchers.java:137)
+	at org.springframework.test.web.servlet.MockMvc$1.andExpect(MockMvc.java:205)
+	at dev.practice.shop.PricesTest$NoItems.costNothing(PricesTest.java:37)
+]]></failure>
+<system-out><![CDATA[
+unique-id: [engine:junit-jupiter]/[class:dev.practice.shop.PricesTest]/[nested-class:NoItems]/[method:costNothing()]
+display-name: costNothing()
+]]></system-out>
+</testcase>
+<testcase name="largeOrdersAreCheaper()" classname="dev.practice.shop.PricesTest" time="0">
+<skipped><![CDATA[not decided yet]]></skipped>
+<system-out><![CDATA[
+unique-id: [engine:junit-jupiter]/[class:dev.practice.shop.PricesTest]/[method:largeOrdersAreCheaper()]
+display-name: largeOrdersAreCheaper()
+]]></system-out>
+</testcase>
+<testcase name="hasADisplayName()" classname="dev.practice.shop.MoreTest" time="0">
+<system-out><![CDATA[
+unique-id: [engine:junit-jupiter]/[class:dev.practice.shop.MoreTest]/[method:hasADisplayName()]
+display-name: a test with its own words
+]]></system-out>
+</testcase>
+<testcase name="oneCostsItsPrice()" classname="dev.practice.shop.PricesTest" time="0.032">
+<failure message="Response content expected:&lt;250&gt; but was:&lt;251&gt;" type="java.lang.AssertionError"><![CDATA[java.lang.AssertionError: Response content expected:<250> but was:<251>
+	at org.springframework.test.util.AssertionErrors.fail(AssertionErrors.java:51)
+	at org.springframework.test.util.AssertionErrors.assertEquals(AssertionErrors.java:118)
+	at org.springframework.test.web.servlet.result.ContentResultMatchers.lambda$string$1(ContentResultMatchers.java:137)
+	at org.springframework.test.web.servlet.MockMvc$1.andExpect(MockMvc.java:205)
+	at dev.practice.shop.PricesTest.oneCostsItsPrice(PricesTest.java:21)
+]]></failure>
+<system-out><![CDATA[
+unique-id: [engine:junit-jupiter]/[class:dev.practice.shop.PricesTest]/[method:oneCostsItsPrice()]
+display-name: oneCostsItsPrice()
+]]></system-out>
+</testcase>
+<testcase name="neverRuns()" classname="dev.practice.shop.BrokenSetupTest" time="0">
+<error message="no database &lt;here&gt; &amp; now" type="java.lang.IllegalStateException"><![CDATA[java.lang.IllegalStateException: no database <here> & now
+	at dev.practice.shop.BrokenSetupTest.connect(BrokenSetupTest.java:9)
+]]></error>
+<system-out><![CDATA[
+unique-id: [engine:junit-jupiter]/[class:dev.practice.shop.BrokenSetupTest]/[method:neverRuns()]
+display-name: neverRuns()
+]]></system-out>
+</testcase>
+<testcase name="addsUp()" classname="dev.practice.shop.MoreTest" time="0.004">
+<failure message="expected: &lt;a &lt;b&gt; &amp; &quot;c&quot; &amp;lt; ]]&gt; end&gt; but was: &lt;other&gt;" type="org.opentest4j.AssertionFailedError"><![CDATA[org.opentest4j.AssertionFailedError: expected: <a <b> & "c" &lt; ]]]]><![CDATA[> end> but was: <other>
+	at org.junit.jupiter.api.AssertionFailureBuilder.build(AssertionFailureBuilder.java:158)
+	at org.junit.jupiter.api.AssertionFailureBuilder.buildAndThrow(AssertionFailureBuilder.java:139)
+	at org.junit.jupiter.api.AssertEquals.failNotEqual(AssertEquals.java:201)
+	at org.junit.jupiter.api.AssertEquals.assertEquals(AssertEquals.java:184)
+	at org.junit.jupiter.api.AssertEquals.assertEquals(AssertEquals.java:179)
+	at org.junit.jupiter.api.Assertions.assertEquals(Assertions.java:1188)
+	at dev.practice.shop.MoreTest.addsUp(MoreTest.java:18)
+]]></failure>
+<system-out><![CDATA[
+unique-id: [engine:junit-jupiter]/[class:dev.practice.shop.MoreTest]/[method:addsUp()]
+display-name: addsUp()
+]]></system-out>
+</testcase>
+<system-out><![CDATA[
+unique-id: [engine:junit-jupiter]
+display-name: JUnit Jupiter
+]]></system-out>
+</testsuite>

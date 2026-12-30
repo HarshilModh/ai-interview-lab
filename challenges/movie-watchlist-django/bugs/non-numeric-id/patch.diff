@@ -1,0 +1,12 @@
+diff --git a/watchlists/ids.py b/watchlists/ids.py
+index b69acf3..2fc153b 100644
+--- a/watchlists/ids.py
++++ b/watchlists/ids.py
+@@ -5,6 +5,6 @@ def parse_id(raw: object, name: str) -> int:
+     """An id from a path or a request body."""
+     text = str(raw)
+     value = int(text) if text.isascii() and text.isdigit() else 0
+-    if value < 1:
++    if raw is None:
+         raise BadRequest(f"{name} must be a positive integer")
+     return value

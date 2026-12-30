@@ -1,0 +1,8 @@
+{
+  "ticket": "Adding a movie to a watchlist that does not exist crashes with a server error instead of telling the user the list was not found.",
+  "category": "missing existence check",
+  "fix": "ListService.addItem must check that the list exists (getList) before it saves; without it the database refuses the item and the API answers 500.",
+  "tests": [
+    "dev.practice.watchlist.ItemsTest addingAMovieToAListThatDoesNotExistReturns404"
+  ]
+}

@@ -1,0 +1,12 @@
+diff --git a/src/main/java/dev/practice/watchlist/service/ListService.java b/src/main/java/dev/practice/watchlist/service/ListService.java
+index 8c890e9..1cda7a3 100644
+--- a/src/main/java/dev/practice/watchlist/service/ListService.java
++++ b/src/main/java/dev/practice/watchlist/service/ListService.java
+@@ -69,7 +69,6 @@ public class ListService {
+ 
+     @Transactional
+     public void removeItem(long listId, long movieId) {
+-        getItem(listId, movieId);
+         items.remove(listId, movieId);
+     }
+ 

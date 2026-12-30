@@ -1,0 +1,8 @@
+{
+  "ticket": "Filtering a project's issues by assignee also shows that person's issues from other projects.",
+  "category": "wrong rows: query not scoped to the project",
+  "fix": "repositories/issues.by_assignee filters on assignee_id only; it must also filter on project_id, as by_project does.",
+  "tests": [
+    "tests.test_issues test_filtering_by_assignee_shows_only_that_persons_issues_in_this_project"
+  ]
+}

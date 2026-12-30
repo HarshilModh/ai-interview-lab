@@ -244,7 +244,7 @@ describe("a turn (4.4)", () => {
     expect(prompt.data).toEqual({ text: "Say hello", context: "full-repo", openFile: null, selection: false, testOutput: false, testRun: null });
     expect(reply.seq).toBe(done(r).replySeq);
     expect(reply.data).toMatchObject({
-      promptSeq: prompt.seq, modelId: "fake-strong", provider: "fake", promptVersion: "full-repo/3", endReason: "complete",
+      promptSeq: prompt.seq, modelId: "fake-strong", provider: "fake", promptVersion: "full-repo/5", endReason: "complete",
       charged: true, toolCalls: [], usage: { inputTokens: 12, outputTokens: 7 },
       blocks: [{ index: 0, lang: "ts", text: "const x = 1;" }],
     });
@@ -1391,7 +1391,7 @@ describe("reports saved under rules version 1", () => {
     await s.api("DELETE", `/api/attempts/${id}`); // ends the attempt and writes a current report
     const file = path.join(s.root, id, "meta", "report.json");
     const v2 = JSON.parse(fs.readFileSync(file, "utf8"));
-    expect(v2.rulesVersion).toBe(3); // a current report, rewritten below as version 1 saved it
+    expect(v2.rulesVersion).toBe(5); // a current report, rewritten below as version 1 saved it
     expect(v2.areas.find((a: any) => a.key === "prompts").score).toBe(4);
     // Turn it into what version 1 saved: both areas not scored, a band from the other areas.
     const reason = "the rules for this area come in a later version, so the assistant's use is recorded but not scored";

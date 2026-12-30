@@ -1,0 +1,8 @@
+{
+  "ticket": "Adding a movie to a watchlist that does not exist crashes with a server error instead of telling the user the list was not found.",
+  "category": "missing existence check",
+  "fix": "list_service.add_item must use get_list, which raises NotFound for a missing list, instead of asking the repository and going on with None.",
+  "tests": [
+    "tests.test_items test_adding_a_movie_to_a_list_that_does_not_exist_returns_404"
+  ]
+}

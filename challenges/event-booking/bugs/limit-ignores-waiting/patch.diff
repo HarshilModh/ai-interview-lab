@@ -1,0 +1,13 @@
+diff --git a/bookings/repositories/bookings.py b/bookings/repositories/bookings.py
+index 39de2be..3b2496a 100644
+--- a/bookings/repositories/bookings.py
++++ b/bookings/repositories/bookings.py
+@@ -29,7 +29,7 @@ def confirmed_seats(event: Event) -> int:
+ 
+ def seats_held_by(event: Event, user: User) -> int:
+     """Seats this user has at the event, confirmed or waiting."""
+-    held = event.bookings.filter(user=user, status__in=ACTIVE)
++    held = event.bookings.filter(user=user, status=Booking.Status.CONFIRMED)
+     return held.aggregate(total=Sum("seats"))["total"] or 0
+ 
+ 

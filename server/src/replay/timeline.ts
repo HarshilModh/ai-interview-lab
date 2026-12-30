@@ -20,6 +20,7 @@ export type StepKind =
   | "open"
   | "paste"
   | "run"
+  | "stage"
   | "prompt"
   | "steer"
   | "reply"
@@ -67,6 +68,8 @@ export interface RunData {
   fileErrors: string[];
   protectedChanges: string[];
 }
+/** A stage of a staged round unlocked: `run` is the test run that did it, `files` the paths it added. */
+export interface StageData { stage: number | null; title: string; run: number | null; files: string[] }
 export interface PromptData {
   text: string;
   openFile: string | null;
@@ -101,6 +104,7 @@ export type ReplayStep = StepBase & (
   | { kind: "open"; data: OpenData }
   | { kind: "paste"; data: PasteData }
   | { kind: "run"; data: RunData }
+  | { kind: "stage"; data: StageData }
   | { kind: "prompt"; data: PromptData }
   | { kind: "steer"; data: SteerData }
   | { kind: "reply"; data: ReplyData }
@@ -123,6 +127,8 @@ export interface Timeline {
    * event and has no history before it, so the replay starts partway through.
    */
   migrated: boolean;
+  /** A staged round: a run's passed and total count stages, not bugs. */
+  staged: boolean;
   steps: ReplayStep[];
 }
 
@@ -190,17 +196,17 @@ function runData(d: Record<string, unknown>, final: boolean): RunData {
   };
 }
 
-function runLabel(r: RunData): string {
+function runLabel(r: RunData, staged: boolean): string {
   const name = r.final ? "Final test run" : "Test run";
   if (r.status === "errored") return `${name}: the tests could not run`;
   if (r.status === "timeout") return `${name}: stopped, too slow`;
   if (r.status !== "scored" || r.passed === null || r.total === null) return name;
-  const regs = r.regressions.length ? `, ${plural(r.regressions.length, "other test")} failing` : "";
-  return `${name}: ${r.passed} of ${r.total} passing${regs}`;
+  const regs = r.regressions.length ? `, ${plural(r.regressions.length, staged ? "test" : "other test")} failing${staged ? " that passed before" : ""}` : "";
+  return `${name}: ${r.passed} of ${r.total} ${staged ? "stages " : ""}passing${regs}`;
 }
 
 /** Build the step for one event; the allow-list lives here. */
-function stepFor(e: LabEvent, minute: number, afterFinish: boolean): ReplayStep {
+function stepFor(e: LabEvent, minute: number, afterFinish: boolean, staged: boolean): ReplayStep {
   const d = obj(e.data);
   const base = { seq: e.seq, minute };
   switch (e.type) {
@@ -231,7 +237,11 @@ function stepFor(e: LabEvent, minute: number, afterFinish: boolean): ReplayStep 
     }
     case "test-run": {
       const data = runData(d, afterFinish);
-      return { ...base, kind: "run", data, label: runLabel(data) };
+      return { ...base, kind: "run", data, label: runLabel(data, staged) };
+    }
+    case "stage-unlock": {
+      const data: StageData = { stage: num(d.stage), title: str(d.title) ?? "", run: num(d.run), files: strings(d.files) };
+      return { ...base, kind: "stage", data, label: `Unlocked stage${data.stage === null ? "" : ` ${data.stage}`}${data.title ? `: ${data.title}` : ""}` };
     }
     case "prompt": {
       const data: PromptData = {
@@ -288,7 +298,7 @@ function stepFor(e: LabEvent, minute: number, afterFinish: boolean): ReplayStep 
       for (const [k, v] of Object.entries(obj(d.answers))) if (typeof v === "string") answers[k] = v;
       const skipped = bool(d.skipped);
       const n = Object.values(answers).filter((a) => a.trim()).length;
-      return { ...base, kind: "explain", data: { skipped, answers }, label: skipped ? "Skipped the explanations" : `Explained ${plural(n, "fix")}` };
+      return { ...base, kind: "explain", data: { skipped, answers }, label: skipped ? "Skipped the explanations" : `Explained ${plural(n, staged ? "stage" : "fix")}` };
     }
     case "report":
       return { ...base, kind: "report", data: { band: str(d.band) }, label: "Report written" };
@@ -296,12 +306,18 @@ function stepFor(e: LabEvent, minute: number, afterFinish: boolean): ReplayStep 
       const s = scoreOf(d.finalScore);
       return { ...base, kind: "end", data: { passed: s.passed, total: s.total }, label: "Attempt ended" };
     }
+    case "files-left":
+      return { ...base, kind: "other", data: null, label: "The last files could not be taken from the sandbox" };
     case "migrated":
       return { ...base, kind: "migrated", data: null, label: "The log starts here: this attempt was upgraded from an older layout" };
     default:
       return { ...base, kind: "other", data: null, label: "Other event" };
   }
 }
+
+/** Whether a log is of a staged round: its start says how many stages there are. */
+const isStagedLog = (events: LabEvent[]) =>
+  events.some((e) => (e.type === "attempt-start" && num(e.data.stageCount) !== null) || e.type === "stage-unlock");
 
 /**
  * The timeline of an attempt. `createdAt` is the record's creation time, used as minute 0
@@ -311,13 +327,14 @@ export function buildTimeline(events: LabEvent[], createdAt: string): Timeline {
   const evs = [...events].sort((a, b) => a.seq - b.seq);
   const startedAt = evs.find((e) => e.type === "attempt-start")?.ts ?? createdAt;
   const t0 = Date.parse(startedAt);
+  const staged = isStagedLog(evs);
   let afterFinish = false;
   const steps = evs.map((e) => {
     const t = Date.parse(e.ts);
     const minute = Number.isFinite(t) && Number.isFinite(t0) ? round1(Math.max(0, (t - t0) / 60000)) : 0;
-    const step = stepFor(e, minute, afterFinish);
+    const step = stepFor(e, minute, afterFinish, staged);
     if (e.type === "finish") afterFinish = true;
     return step;
   });
-  return { startedAt, migrated: evs[0]?.type === "migrated", steps };
+  return { startedAt, migrated: evs[0]?.type === "migrated", staged, steps };
 }

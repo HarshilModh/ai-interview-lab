@@ -1,0 +1,5 @@
+{
+  "title": "Count the words",
+  "approach": "Split on any run of whitespace instead of on every single space.",
+  "tests": ["tests.test_stage_1 test_several_spaces_between_words", "tests.test_stage_1 test_spaces_around_the_text"]
+}

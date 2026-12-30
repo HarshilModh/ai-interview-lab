@@ -1,0 +1,12 @@
+diff --git a/src/main/java/dev/practice/loans/service/LoanView.java b/src/main/java/dev/practice/loans/service/LoanView.java
+index a53a95e..90e30f7 100644
+--- a/src/main/java/dev/practice/loans/service/LoanView.java
++++ b/src/main/java/dev/practice/loans/service/LoanView.java
+@@ -37,6 +37,6 @@ public record LoanView(
+ 
+     /** Basis points as a percentage, e.g. 7.5 for 750. */
+     private static double percent(int basisPoints) {
+-        return basisPoints / 100.0;
++        return basisPoints / 10.0;
+     }
+ }

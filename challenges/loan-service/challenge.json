@@ -3,6 +3,7 @@
   "title": "Loan Service",
   "summary": "Borrowers request loans, lenders fund them, and repayments follow a monthly schedule in cents.",
   "stack": "Express + TypeScript + Jest (SQLite)",
+  "stackName": "Express",
   "mode": "bugfix",
   "timeLimitMin": 60,
   "bugCount": 6,

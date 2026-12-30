@@ -1,0 +1,13 @@
+diff --git a/bookings/services/booking_service.py b/bookings/services/booking_service.py
+index 6935903..66bc9f5 100644
+--- a/bookings/services/booking_service.py
++++ b/bookings/services/booking_service.py
+@@ -56,7 +56,7 @@ def cancel(user: User, booking_id: int) -> Booking:
+     event_service.ensure_open(event)
+     # Organizers can cancel until the start, and leaving the waitlist costs nobody a seat.
+     needs_notice = booking.status == Booking.Status.CONFIRMED and user.id != event.organizer_id
+-    if needs_notice and event.starts_at - clock.now() < CANCELLATION_NOTICE:
++    if needs_notice and event.starts_at - clock.now() <= CANCELLATION_NOTICE:
+         raise Conflict("confirmed seats can only be cancelled up to 24 hours before the start")
+     bookings.set_status(booking, Booking.Status.CANCELLED)
+     waitlist.promote(event)

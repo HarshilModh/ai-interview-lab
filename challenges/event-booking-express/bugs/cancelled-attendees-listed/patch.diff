@@ -1,0 +1,13 @@
+diff --git a/src/repositories/bookingRepository.ts b/src/repositories/bookingRepository.ts
+index b8b31d8..50cde4c 100644
+--- a/src/repositories/bookingRepository.ts
++++ b/src/repositories/bookingRepository.ts
+@@ -83,7 +83,7 @@ export class BookingRepository {
+ 
+   /** An event's active bookings, in the order they were made. */
+   findByEvent(eventId: number, page: PageRequest): Page<Booking> {
+-    const sql = `${BOOKINGS} WHERE b.event_id = @eventId AND b.status IN ${ACTIVE} ORDER BY b.created_at, b.id`;
++    const sql = `${BOOKINGS} WHERE b.event_id = @eventId ORDER BY b.created_at, b.id`;
+     return selectPage(this.db, sql, { eventId }, page, toModel);
+   }
+ 

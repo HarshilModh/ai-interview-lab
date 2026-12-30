@@ -1,0 +1,10 @@
+diff --git a/loans/services/payment_service.py b/loans/services/payment_service.py
+index 05db2ee..f3dd679 100644
+--- a/loans/services/payment_service.py
++++ b/loans/services/payment_service.py
+@@ -33,4 +33,4 @@ def pay(user: User, loan_id: int, amount_cents: object) -> Loan:
+     balance = loan.balance_cents - amount
+     payments.add(loan_id, amount, paid_at)
+     loans.set_balance(loan_id, balance, paid_at if balance == 0 else None)
+-    return loan_service.require_loan(loan_id)
++    return loan

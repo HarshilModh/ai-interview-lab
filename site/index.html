@@ -8,9 +8,10 @@
 <meta property="og:title" content="Rehearse: practice for AI-assisted coding rounds">
 <meta property="og:description" content="A real repository with seeded bugs, a sandboxed terminal, tests that cannot be gamed, and a report on how you worked.">
 <meta property="og:type" content="website">
-<meta name="theme-color" content="#0C0D0B">
+<meta name="theme-color" content="#08090A">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preload" href="fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="styles.css">
 <script>
@@ -24,14 +25,15 @@ document.documentElement.classList.add("js");
 </script>
 </head>
 <body>
+<svg class="sprite" aria-hidden="true" width="0" height="0"><defs><symbol id="i-file" viewBox="0 0 16 16"><path d="M4 1.8h5l3 3v9.4H4z"/><path d="M9 1.8v3h3"/></symbol><symbol id="i-dir" viewBox="0 0 16 16"><path d="M1.8 4.2A1.2 1.2 0 0 1 3 3h3l1.6 1.8H13a1.2 1.2 0 0 1 1.2 1.2v6A1.2 1.2 0 0 1 13 13.2H3A1.2 1.2 0 0 1 1.8 12z"/></symbol><symbol id="i-chev" viewBox="0 0 16 16"><path d="M4 6.2L8 10l4-3.8"/></symbol><symbol id="i-close" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></symbol><symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol><symbol id="i-check" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 4.8"/></symbol><symbol id="i-send" viewBox="0 0 16 16"><path d="M8 13V3.5M3.8 7.5L8 3.3l4.2 4.2"/></symbol><symbol id="i-chat" viewBox="0 0 16 16"><path d="M2.5 3.5A1.2 1.2 0 0 1 3.7 2.3h8.6a1.2 1.2 0 0 1 1.2 1.2v6a1.2 1.2 0 0 1-1.2 1.2H7l-3 2.6v-2.6h-.3a1.2 1.2 0 0 1-1.2-1.2z"/></symbol><symbol id="i-clock" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.75"/><path d="M8 4.75V8l2.25 1.5"/></symbol><symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2L13.5 13.5"/></symbol><symbol id="i-sliders" viewBox="0 0 16 16"><path d="M2.5 5h6M11.5 5h2M2.5 11h2M7.5 11h6"/><circle cx="10" cy="5" r="1.5"/><circle cx="6" cy="11" r="1.5"/></symbol><symbol id="i-eye" viewBox="0 0 16 16"><path d="M1.8 8S4.1 3.8 8 3.8 14.2 8 14.2 8 11.9 12.2 8 12.2 1.8 8 1.8 8z"/><circle cx="8" cy="8" r="1.9"/></symbol><symbol id="i-warn" viewBox="0 0 16 16"><path d="M7.1 2.9a1 1 0 0 1 1.8 0l5.2 9.3a1 1 0 0 1-.9 1.5H2.8a1 1 0 0 1-.9-1.5z"/><path d="M8 6.5v2.8M8 11.4v.01"/></symbol><symbol id="i-term" viewBox="0 0 16 16"><path d="M3 4.5L6.5 8 3 11.5M8 12h5"/></symbol><symbol id="i-ring" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.2"/></symbol><symbol id="i-play" viewBox="0 0 16 16"><path d="M5 3.4v9.2l7.4-4.6z"/></symbol><symbol id="i-done" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.75"/><path d="M5.4 8.2l1.8 1.8 3.4-3.8"/></symbol></defs></svg>
 <div class="progress" aria-hidden="true"></div>
 
   <header class="top">
     <nav aria-label="Main" class="nav">
-      <a href="#top" class="brand"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M6.5 20V4.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M15.4 17.2L18.4 20.6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M6.5 4.5H12a4.75 4.75 0 0 1 0 9.5H10.2" stroke="currentColor" style="color: var(--primary)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.2 11.9L10.2 14L12.2 16.1" stroke="currentColor" style="color: var(--primary)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Rehearse</span></a>
+      <a href="#top" class="brand"><svg aria-hidden="true" width="32" height="32" viewBox="0 0 64 64"><path class="logo-line" d="M12.9 14.1H35A8.9 8.9 0 0 0 41.29 11.49L46.06 6.73L51.86 12.53L47.09 17.29A17.1 17.1 0 0 1 35 22.3H29.5A8 8 0 1 0 34.56 24.1H35A18.9 18.9 0 0 0 43.47 22.1A16.2 16.2 0 0 1 29.5 46.5A16.2 16.2 0 0 1 13.3 30.3H12.9Z"/><path class="logo-letter" d="M4.5 14.1H13.3V61H4.5ZM30.74 48.26A18 18 0 0 0 40.3 44.7L54.6 61H41.4Z"/><path class="logo-tip" d="M55.75 1.75A0.9 0.9 0 0 1 56.83 2.83L53.3 17.68A0.9 0.9 0 0 1 51.79 18.11L40.47 6.8A0.9 0.9 0 0 1 40.9 5.29Z"/></svg><span>Rehearse</span></a>
       <div class="nav-links">
-        <a href="#workspace" class="nav-link">Workspace</a>
         <a href="#round" class="nav-link">How a round works</a>
+        <a href="#workspace" class="nav-link">Workspace</a>
         <a href="#honest" class="nav-link">Scoring</a>
         <a href="#report" class="nav-link">The report</a>
         <a href="#status" class="nav-link">What works today</a>
@@ -47,36 +49,67 @@ document.documentElement.classList.add("js");
   <main>
 
   <section id="top" class="hero" aria-labelledby="hero-h">
-    <div class="hero-head">
-      <div class="hero-copy">
+    <div class="hero-top">
       <a href="#status" class="eyebrow-pill rise"><span class="ep-dot" aria-hidden="true"></span>An early, open project · runs on your machine<svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
       <h1 id="hero-h">Rehearse the AI-assisted coding round. <span class="hl-accent">See how you actually work.</span></h1>
-      <div class="hero-side rise" style="animation-delay: 90ms">
+      <div class="hero-row rise" style="animation-delay: 90ms">
         <p class="lede">Fix seeded bugs in a real repository, with a sandboxed terminal and tests that cannot be gamed. Rehearse scores the habits behind your fixes, not only the fixes.</p>
-        <label for="install-cmd" class="visually-hidden">Install command</label>
+        <div class="hero-cmd"><label for="install-cmd" class="visually-hidden">Install command</label>
         <div class="cmd">
           <input id="install-cmd" readonly="readonly" value="npm install &amp;&amp; npm run setup &amp;&amp; npm run dev">
           <button type="button" id="copy-btn" class="btn-primary">Copy</button>
         </div>
-        <p class="cta-note">Runs on your machine with Node 22 and Docker. Then open <a href="/app/"><code>127.0.0.1:5173/app</code></a>.</p>
+        <p class="cta-note">Runs on your machine with Node 22 and Docker. Then open <a href="/app/"><code>127.0.0.1:5173/app</code></a>.</p></div>
       </div>
-      </div>
-      <figure class="report-card hero-card rise" style="animation-delay: 160ms" aria-label="An example report: 4 of 6 bugs fixed, on track, with scores and the rules behind them. Example session.">
-      <div class="rc-eyebrow"><span>Report · rules v3</span><span>Example session</span></div>
-      <div class="rc-head"><div><b><span class="rc-num" data-count="4">4</span><span class="rc-of">of 6 bugs fixed</span></b><span class="rc-band">On track</span></div><small>Scored areas average 3.3 · rules version 3</small></div>
-      <div class="rc-strip" aria-hidden="true"><i class="g"></i><i class="g"></i><i class="r"></i><i class="g"></i><i class="g"></i><i class="r"></i></div>
-      <div class="rc-row"><span>Reproduce before fixing</span><span class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><em>4</em><small>4: tests run before any change · first run at 00:41</small></div>
-      <div class="rc-row"><span>Task breakdown</span><span class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span><em>3</em><small>3: the most fixed in one run was 2</small></div>
-      <div class="rc-row"><span>Testing discipline</span><span class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><em>4</em><small>4: median of at most 2 saves between runs</small></div>
-      <div class="rc-row"><span>Code quality</span><span class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><em>4</em><small>4: 9 lines changed against a minimal 7</small></div>
-      <div class="rc-row"><span>Time management</span><span class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i><i></i></span><em>2</em><small>2: 1 fixed by 40 min · longest gap 9 min</small></div>
-      <div class="rc-row"><span>Prompt quality</span><span class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span><em>3</em><small>3: at least 1/2 specific · 4 of 6 prompts</small></div>
-      <div class="rc-row"><span>Checking the AI</span><span class="pips" aria-hidden="true"><i></i><i></i><i></i><i></i></span><em>–</em><small>Not scored: no assistant code was pasted</small></div>
-      <div class="rc-suggest"><b>What would help most</b><p>Keep an eye on the clock. By 40 minutes you had fixed 2 of 6. When a ticket stalls, move to the next one.</p></div>
-    </figure>
     </div>
+    <figure class="scene scene-hero rise" style="animation-delay: 160ms" aria-label="The Rehearse workspace, 26 minutes into a round: the file tree, the editor with the fix for one ticket, the test results, the six tickets, and the assistant answering a question. Example session.">
+      <div class="win win-app" aria-hidden="true">
+        <div class="w-bar"><svg aria-hidden="true" class="st-logo" width="22" height="22" viewBox="0 0 64 64"><path class="logo-line" d="M12.9 14.1H35A8.9 8.9 0 0 0 41.29 11.49L46.06 6.73L51.86 12.53L47.09 17.29A17.1 17.1 0 0 1 42.46 20.59A16.2 16.2 0 0 1 29.5 46.5A16.2 16.2 0 0 1 13.3 30.3H12.9ZM29.5 22.3A8 8 0 1 0 29.5 38.3A8 8 0 1 0 29.5 22.3Z"/><path class="logo-letter" d="M4.5 14.1H13.3V61H4.5ZM29.14 46.35A16.05 16.05 0 0 0 39.01 43.23L54.6 61H41.4Z"/><path class="logo-tip" d="M55.75 1.75A0.9 0.9 0 0 1 56.83 2.83L53.3 17.68A0.9 0.9 0 0 1 51.79 18.11L40.47 6.8A0.9 0.9 0 0 1 40.9 5.29Z"/></svg><b>Movie Watchlist</b><span class="mut">Express · TypeScript · SQLite</span><span class="sp"></span><span class="live"><i></i>Sandbox running</span><span class="mut tl"><svg class="i"><use href="#i-clock"/></svg>Time left <b class="mono">33:12</b></span><span class="mut sc">Score <span class="segs"><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i></span><b class="mono">2 / 6</b></span><span class="b-pri">Run tests</span><span class="b-sec">Finish</span></div>
+        <div class="w-tree"><div class="w-find"><svg class="i"><use href="#i-search"/></svg>Find a file</div><div class="n l0"><svg class="i cv"><use href="#i-chev"/></svg><svg class="i"><use href="#i-dir"/></svg>src</div><div class="n l1"><svg class="i cv"><use href="#i-chev"/></svg><svg class="i"><use href="#i-dir"/></svg>middleware</div><div class="n l1"><svg class="i cv"><use href="#i-chev"/></svg><svg class="i"><use href="#i-dir"/></svg>models</div><div class="n l1"><svg class="i cv"><use href="#i-chev"/></svg><svg class="i"><use href="#i-dir"/></svg>repositories</div><div class="n l2"><svg class="i ts"><use href="#i-file"/></svg>itemRepository.ts</div><div class="n l2"><svg class="i ts"><use href="#i-file"/></svg>listRepository.ts</div><div class="n l2"><svg class="i ts"><use href="#i-file"/></svg>movieRepository.ts</div><div class="n l1"><svg class="i cv"><use href="#i-chev"/></svg><svg class="i"><use href="#i-dir"/></svg>routes</div><div class="n l2"><svg class="i ts"><use href="#i-file"/></svg>lists.ts</div><div class="n l2"><svg class="i ts"><use href="#i-file"/></svg>movies.ts</div><div class="n l1"><svg class="i cv"><use href="#i-chev"/></svg><svg class="i"><use href="#i-dir"/></svg>services</div><div class="n l2 on"><svg class="i ts"><use href="#i-file"/></svg>listService.ts</div><div class="n l2"><svg class="i ts"><use href="#i-file"/></svg>movieService.ts</div><div class="n l2"><svg class="i ts"><use href="#i-file"/></svg>recommendationService.ts</div><div class="n l1"><svg class="i cv"><use href="#i-chev"/></svg><svg class="i"><use href="#i-dir"/></svg>utils</div><div class="n l1"><svg class="i ts"><use href="#i-file"/></svg>app.ts</div><div class="n l1"><svg class="i ts"><use href="#i-file"/></svg>errors.ts</div><div class="n l0"><svg class="i cv"><use href="#i-chev"/></svg><svg class="i"><use href="#i-dir"/></svg>tests</div><div class="n l1"><svg class="i ts"><use href="#i-file"/></svg>items.test.ts</div><div class="n l1"><svg class="i ts"><use href="#i-file"/></svg>lists.test.ts</div></div>
+        <div class="w-mid">
+          <div class="pane w-edit"><div class="tabs"><span class="on"><svg class="i ts"><use href="#i-file"/></svg>listService.ts<svg class="i x"><use href="#i-close"/></svg></span><span><svg class="i ts"><use href="#i-file"/></svg>lists.ts</span><span><svg class="i ts"><use href="#i-file"/></svg>items.test.ts</span></div><div class="crumb">src<s></s>services<s></s>listService.ts</div><div class="src mono"><div><i>21</i>  <b class="fn">getList</b>(listId: number): <b class="ty">WatchlistWithItems</b> {</div><div><i>22</i>    <b class="kw">const</b> list = this.<b class="fn">requireList</b>(listId);</div><div><i>23</i>    <b class="kw">return</b> { ...list, items: this.items.<b class="fn">findByList</b>(listId) };</div><div><i>24</i>  }</div><div><i>25</i></div><div><i>26</i>  <b class="fn">addItem</b>(listId: number, movieId: number): <b class="ty">ListItem</b> {</div><div><i>27</i>    this.<b class="fn">requireList</b>(listId);</div><div><i>28</i></div><div><i>29</i>    <b class="kw">const</b> movie = this.movies.<b class="fn">findById</b>(movieId);</div><div><i>30</i>    <b class="kw">if</b> (!movie) {</div><div><i>31</i>      <b class="kw">throw</b> <b class="kw">new</b> <b class="ty">NotFoundError</b>(<b class="str">'Movie not found'</b>);</div><div><i>32</i>    }</div><div><i>33</i></div><div class="add"><i>34</i>    <b class="kw">if</b> (this.items.<b class="fn">exists</b>(listId, movieId)) {</div><div class="add"><i>35</i>      <b class="kw">throw</b> <b class="kw">new</b> <b class="ty">ConflictError</b>(<b class="str">'Movie is already on this list'</b>);</div><div class="add"><i>36</i>    }</div><div><i>37</i></div><div><i>38</i>    <b class="kw">return</b> this.items.<b class="fn">add</b>(listId, movieId);</div><div><i>39</i>  }</div><div><i>40</i></div><div><i>41</i>  <b class="fn">markWatched</b>(listId: number, movieId: number, watched: unknown): <b class="ty">ListItem</b> {</div><div><i>42</i>    <b class="kw">if</b> (typeof watched !== <b class="str">'boolean'</b>) {</div><div><i>43</i>      <b class="kw">throw</b> <b class="kw">new</b> <b class="ty">BadRequestError</b>(<b class="str">'watched must be true or false'</b>);</div><div><i>44</i>    }</div></div></div>
+          <div class="pane w-tests"><div class="tabs"><span class="on">Tests</span><span>Terminal 1</span><svg class="i"><use href="#i-plus"/></svg><em>Last run took 3.4 s</em></div><div class="t-rows"><div class="tr-fail"><em>Fail</em>list items removing a movie takes it off the list</div><div class="tr-fail"><em>Fail</em>movies page 2 starts after page 1 ends</div><div class="tr-pass"><em>Pass</em>list items adding the same movie twice returns 409 and keeps one copy</div><div class="tr-pass"><em>Pass</em>lists creating a list responds with 201 Created</div></div></div>
+        </div>
+        <div class="pane w-side"><div class="tabs"><span class="on">Task</span><span>Rubric</span></div><div class="s-head">Tickets<b class="mono">6</b></div><div class="tk ok"><svg class="i"><use href="#i-done"/></svg><span><b>T5</b>Creating a watchlist reports plain success instead of saying something was created.</span></div><div class="tk ok"><svg class="i"><use href="#i-done"/></svg><span><b>T2</b>The same movie can be added to a watchlist more than once, so it shows up twice.</span></div><div class="tk"><svg class="i"><use href="#i-ring"/></svg><span><b>T3</b>After removing a movie from a watchlist, the movie still shows on the list.</span></div><div class="tk"><svg class="i"><use href="#i-ring"/></svg><span><b>T6</b>Page 2 of the movie catalogue starts by repeating the last movie of page 1.</span></div><div class="tk"><svg class="i"><use href="#i-ring"/></svg><span><b>T1</b>Marking a movie as watched looks fine, but it is unwatched when the list is opened again.</span></div><div class="tk"><svg class="i"><use href="#i-ring"/></svg><span><b>T4</b>Adding a movie to a watchlist that does not exist crashes with a server error.</span></div></div>
+      </div>
+      <div class="win win-chat" aria-hidden="true">
+        <div class="c-bar"><i class="as"></i><b>Assistant</b><span class="mut">Hints only</span><span class="sp"></span><span class="mono mut">14 / 20</span><svg class="i"><use href="#i-sliders"/></svg></div>
+        <div class="c-body"><p class="q">Run only the test for the duplicate-movie ticket.</p><p class="r">Run <code>npx jest -t "adding the same movie twice"</code>. It gets 201 where it expects 409, so the second add is accepted. That reproduces T2.</p></div>
+        <div class="c-in"><span><svg class="i"><use href="#i-eye"/></svg>Whole repository</span><span class="sp"></span><i class="snd"><svg class="i"><use href="#i-send"/></svg></i></div>
+      </div>
+    </figure>
+  </section>
 
-    <div class="round rise" style="animation-delay: 180ms">
+  <section class="proof" aria-label="The round in numbers">
+    <dl class="stats">
+      <div><dt>Files in a layered service</dt><dd>20–40</dd></div>
+      <div><dt>Tickets written as user complaints</dt><dd>6</dd></div>
+      <div><dt>Tests already passing at the start</dt><dd>25+</dd></div>
+      <div><dt>Scored areas, 1 to 4 each; 5 without the assistant</dt><dd>7</dd></div>
+      <div><dt>Network access in the sandbox</dt><dd>0</dd></div>
+    </dl>
+    <div class="tools-strip">
+      <p>Built on the tools of a real round</p>
+      <ul>
+        <li>Node 22</li><li>Express</li><li>TypeScript</li><li>Jest</li><li>Python</li><li>Django</li><li>pytest</li><li>Java</li><li>Spring Boot</li><li>SQLite</li><li>Docker</li><li>Monaco</li><li>xterm.js</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="round" class="sec" data-eyebrow="01 · The round" aria-labelledby="round-h">
+    <div class="sec-head">
+      <h2 id="round-h" class="reveal">Everything a real round has. Nothing that gives it away.</h2>
+      <p class="sec-lede">A layered service of 20 to 40 files, six tickets written as user complaints, a terminal in a sandbox and a test suite that scores you. Pick a 60-minute round with a countdown and an open, limited or untrusted assistant, or free practice with no timer. The answers stay out of reach until you finish.</p>
+    </div>
+    <div class="round">
+      <ol class="round-steps">
+        <li class="on" data-t="0"><time class="mono">00:00</time><h2>It starts with a complaint, not a file name.</h2><p>Six tickets, written the way users write them. None of them says where the bug is.</p></li>
+        <li data-t="41"><time class="mono">00:41</time><h2>Reproduce it before you touch it.</h2><p>Run the tests before your first change. That alone is what earns a 4 for this area.</p></li>
+        <li data-t="730"><time class="mono">12:10</time><h2>Change one line, then prove it.</h2><p>Scored runs take the tests from an untouched copy, in a fresh container. Editing a test changes nothing.</p></li>
+        <li data-t="1100"><time class="mono">18:20</time><h2>Ask for help, and stay in charge.</h2><p>The assistant gives hints on your own Gemini or Claude key. In the untrusted round, some suggestions are wrong on purpose.</p></li>
+        <li data-t="2462"><time class="mono">41:02</time><h2>Finish, and read how you worked.</h2><p>Every score shows its rule and what was measured. The same session always gets the same report.</p></li>
+      </ol>
+      <div class="round-pin" id="round-pin">
       <div class="strip" id="strip">
         <div class="strip-top"><span>Replay a round</span><span class="mono" id="clock" aria-hidden="true">00:00</span></div>
         <div class="strip-rail">
@@ -87,15 +120,15 @@ document.documentElement.classList.add("js");
         <ol class="marks">
           <li style="--x: 1.14%"><button type="button" data-t="41"><span class="mono">00:41</span>First test run</button></li>
           <li style="--x: 20.28%"><button type="button" data-t="730"><span class="mono">12:10</span>T5 fixed</button></li>
-          <li style="--x: 30.56%" class="ai"><button type="button" data-t="1100"><span class="mono">18:20</span>Asked the assistant</button></li>
+          <li style="--x: 30.56%" class="ai"><button type="button" data-t="1100"><span class="mono">18:20</span>Asked for help</button></li>
           <li style="--x: 44.67%"><button type="button" data-t="1608"><span class="mono">26:48</span>T2 fixed</button></li>
           <li style="--x: 68.39%" class="end"><button type="button" data-t="2462"><span class="mono">41:02</span>Finish and report</button></li>
         </ol>
       </div>
 
-      <figure class="stage" id="stage" data-phase="0" aria-label="The Rehearse workspace at the chosen moment of a round. Example session.">
+      <div class="stage-sky"><figure class="stage" id="stage" data-phase="0" aria-label="The Rehearse workspace at the chosen moment of a round. Example session.">
         <div class="st-bar">
-          <svg aria-hidden="true" class="st-logo" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M6.5 20V4.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M15.4 17.2L18.4 20.6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M6.5 4.5H12a4.75 4.75 0 0 1 0 9.5H10.2" stroke="currentColor" style="color: var(--primary)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.2 11.9L10.2 14L12.2 16.1" stroke="currentColor" style="color: var(--primary)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <svg aria-hidden="true" class="st-logo" width="22" height="22" viewBox="0 0 64 64"><path class="logo-line" d="M12.9 14.1H35A8.9 8.9 0 0 0 41.29 11.49L46.06 6.73L51.86 12.53L47.09 17.29A17.1 17.1 0 0 1 42.46 20.59A16.2 16.2 0 0 1 29.5 46.5A16.2 16.2 0 0 1 13.3 30.3H12.9ZM29.5 22.3A8 8 0 1 0 29.5 38.3A8 8 0 1 0 29.5 22.3Z"/><path class="logo-letter" d="M4.5 14.1H13.3V61H4.5ZM29.14 46.35A16.05 16.05 0 0 0 39.01 43.23L54.6 61H41.4Z"/><path class="logo-tip" d="M55.75 1.75A0.9 0.9 0 0 1 56.83 2.83L53.3 17.68A0.9 0.9 0 0 1 51.79 18.11L40.47 6.8A0.9 0.9 0 0 1 40.9 5.29Z"/></svg>
           <span class="st-title">Movie Watchlist</span>
           <span class="st-status"><i class="d"></i><span id="st-status">Sandbox running</span></span>
           <span class="st-pips" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
@@ -119,6 +152,9 @@ document.documentElement.classList.add("js");
           <div class="st-editor">
             <div class="st-tab">lists.ts</div>
             <div class="code mono">
+              <div><i>6</i><b class="kw">export function</b> <b class="fn">listRoutes</b>(lists: ListService): Router {</div>
+              <div><i>7</i>  <b class="kw">const</b> router = <b class="fn">Router</b>();</div>
+              <div><i>8</i></div>
               <div><i>9</i>  router.<b class="fn">get</b>(<b class="str">'/:id'</b>, (req, res) =&gt; {</div>
               <div><i>10</i>    res.<b class="fn">json</b>(lists.<b class="fn">getList</b>(<b class="fn">Number</b>(req.params.id)));</div>
               <div><i>11</i>  });</div>
@@ -157,139 +193,30 @@ document.documentElement.classList.add("js");
           <div class="trow r2"><span class="mark"><span class="idle">–</span><span class="fail">Fail</span><span class="pass">Pass</span></span>list items adding the same movie twice returns 409</div>
           <div class="trow r3"><span class="mark"><span class="idle">–</span><span class="pass keep">Pass</span></span>movies fetches one movie by id</div>
         </div>
-      </figure>
-      <p class="stage-note">Example session. Drag the timeline or pick a moment.</p>
+      </figure></div>
+      <p class="stage-note">Example session. Scroll, drag the timeline or pick a moment.</p>
+      </div>
     </div>
   </section>
 
-  <section class="proof" aria-label="The round in numbers">
-    <dl class="stats">
-      <div><dt>Files in a layered service</dt><dd>~20</dd></div>
-      <div><dt>Tickets written as user complaints</dt><dd>6</dd></div>
-      <div><dt>Tests already passing at the start</dt><dd>~30</dd></div>
-      <div><dt>Scored areas, 1 to 4 each; 5 without the assistant</dt><dd>7</dd></div>
-      <div><dt>Network access in the sandbox</dt><dd>0</dd></div>
-    </dl>
-    <div class="tools-strip">
-      <p>Built on the tools of a real round</p>
-      <ul>
-        <li>Node 22</li><li>Express</li><li>TypeScript</li><li>Jest</li><li>SQLite</li><li>Docker</li><li>Monaco</li><li>xterm.js</li>
-      </ul>
-    </div>
-  </section>
-
-  <section id="workspace" class="sec" data-eyebrow="01 · The workspace" aria-labelledby="workspace-h">
+  <section id="workspace" class="sec" data-eyebrow="02 · The workspace" aria-labelledby="workspace-h">
     <div class="sec-head">
       <h2 id="workspace-h" class="reveal">One workspace, built like the real thing.</h2>
       <p class="sec-lede">An editor, a terminal, a test runner and a side panel, all in the browser and all running on your machine.</p>
     </div>
-    <ul class="bento">
-      <li class="bx wide">
-        <div class="bx-art bx-editor" aria-hidden="true">
-          <div class="bx-tabs"><span class="on">lists.ts</span><span>listService.ts</span></div>
-          <div class="bx-code mono">
-            <div><i>12</i>router.<b class="fn">post</b>(<b class="str">'/'</b>, (req, res) =&gt; {</div>
-            <div class="del"><i>13</i>  res.<b class="fn">json</b>(lists.<b class="fn">createList</b>(req.body?.name));</div>
-            <div class="add"><i>13</i>  res.<b class="fn">status</b>(<b class="num">201</b>).<b class="fn">json</b>(lists.<b class="fn">createList</b>(req.body?.name));</div>
-            <div><i>14</i>});</div>
-          </div>
-        </div>
-        <h3>An editor you already know</h3>
-        <p>The Monaco editor, with tabs, a file tree, syntax colours and unsaved changes kept per file.</p>
-      </li>
-      <li class="bx">
-        <div class="bx-art bx-term mono" aria-hidden="true">
-          <div><span class="ps">$</span> curl -s https://example.com</div>
-          <div class="err">curl: (6) Could not resolve host</div>
-          <div><span class="ps">$</span> npx jest tests/lists.test.ts</div>
-          <div class="dim">Tests: 1 failed, 4 passed</div>
-        </div>
-        <h3>A terminal in a sandbox</h3>
-        <p>A shell in the attempt&#8217;s own container, with no network and limits on CPU and memory.</p>
-      </li>
-      <li class="bx">
-        <div class="bx-art bx-log" aria-hidden="true">
-          <div><span class="mono">00:41</span><b>Test run</b><em>1 / 6</em></div>
-          <div><span class="mono">03:12</span><b>Saved</b><em>listService.ts</em></div>
-          <div><span class="mono">05:30</span><b>Pasted</b><em>4 lines</em></div>
-          <div><span class="mono">12:10</span><b>Test run</b><em>2 / 6</em></div>
-        </div>
-        <h3>Every action on the record</h3>
-        <p>Saves, pastes, runs, commands and assistant prompts go into the session log that the report and replay are built from.</p>
-      </li>
-      <li class="bx wide">
-        <div class="bx-art bx-tests" aria-hidden="true">
-          <div class="bx-banner">Tests and config from the original</div>
-          <div class="row fail"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg><span>list items adding the same movie twice returns 409</span></div>
-          <div class="row pass"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>lists creating a list responds with 201 Created</span></div>
-          <div class="row pass"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>movies fetches one movie by id</span></div>
-        </div>
-        <h3>Tests that cannot be gamed</h3>
-        <p>Scored runs take the tests from an untouched copy in a fresh container, so editing a test changes nothing.</p>
-      </li>
-      <li class="bx">
-        <div class="bx-art bx-panel" aria-hidden="true">
-          <div class="bx-seg"><span>Task</span><span>Rubric</span><span class="on">Assistant</span></div>
-          <div class="bx-bubble">Where should I start?</div>
-          <div class="bx-reply"><i></i><i></i><i class="s"></i></div>
-        </div>
-        <h3>Task, rubric and assistant</h3>
-        <p>One side panel holds the tickets, the rules you are scored by and, if the round has one, the assistant.</p>
-      </li>
-      <li class="bx wide">
-        <div class="bx-art bx-explain" aria-hidden="true">
-          <div class="bx-q"><b>T5</b>Creating a watchlist responds with plain success instead of created.</div>
-          <div class="bx-a">POST /lists defaulted to 200; it must return 201 Created, so the client can tell a new list was made.</div>
-        </div>
-        <h3>Explain each fix in a sentence</h3>
-        <p>After a final run on frozen files, you say what was wrong and why your change is right. Answers are kept with the report.</p>
-      </li>
+    <figure class="scene scene-ws reveal" aria-label="Three panels of the workspace: the six tickets, a change in the editor, and a terminal with no network. Example session.">
+      <div class="win pane ws-t" aria-hidden="true"><div class="tabs"><span class="on">Task</span><span>Rubric</span><span>Assistant</span></div><div class="s-head">Fixed<b class="mono">2</b></div><div class="tk ok"><svg class="i"><use href="#i-done"/></svg><span><b>T5</b>Creating a watchlist reports plain success instead of saying something was created.</span></div><div class="tk ok"><svg class="i"><use href="#i-done"/></svg><span><b>T2</b>The same movie can be added to a watchlist more than once, so it shows up twice.</span></div><div class="s-head">Open<b class="mono">4</b></div><div class="tk"><svg class="i"><use href="#i-ring"/></svg><span><b>T3</b>After removing a movie from a watchlist, the movie still shows on the list.</span></div><div class="tk"><svg class="i"><use href="#i-ring"/></svg><span><b>T6</b>Page 2 of the movie catalogue starts by repeating the last movie of page 1.</span></div><div class="tk"><svg class="i"><use href="#i-ring"/></svg><span><b>T1</b>Marking a movie as watched looks fine, but it is unwatched when the list is opened again.</span></div><div class="tk"><svg class="i"><use href="#i-ring"/></svg><span><b>T4</b>Adding a movie to a watchlist that does not exist crashes with a server error.</span></div></div>
+      <div class="win pane ws-e" aria-hidden="true"><div class="tabs"><span class="on"><svg class="i ts"><use href="#i-file"/></svg>listService.ts<i class="dotu"></i></span><span><svg class="i ts"><use href="#i-file"/></svg>lists.ts</span><em class="mono"><b class="p">+4</b> <b class="f">−0</b></em></div><div class="src mono"><div><i>26</i>  <b class="fn">addItem</b>(listId: number, movieId: number): <b class="ty">ListItem</b> {</div><div><i>27</i>    this.<b class="fn">requireList</b>(listId);</div><div><i>28</i></div><div><i>29</i>    <b class="kw">const</b> movie = this.movies.<b class="fn">findById</b>(movieId);</div><div><i>30</i>    <b class="kw">if</b> (!movie) {</div><div><i>31</i>      <b class="kw">throw</b> <b class="kw">new</b> <b class="ty">NotFoundError</b>(<b class="str">'Movie not found'</b>);</div><div><i>32</i>    }</div><div><i>33</i></div><div class="add"><i>34</i>    <b class="kw">if</b> (this.items.<b class="fn">exists</b>(listId, movieId)) {</div><div class="add"><i>35</i>      <b class="kw">throw</b> <b class="kw">new</b> <b class="ty">ConflictError</b>(<b class="str">'Movie is already on this list'</b>);</div><div class="add"><i>36</i>    }</div><div class="add"><i>37</i></div><div><i>38</i>    <b class="kw">return</b> this.items.<b class="fn">add</b>(listId, movieId);</div><div><i>39</i>  }</div></div></div>
+      <div class="win pane ws-x" aria-hidden="true"><div class="tabs"><span class="on"><svg class="i"><use href="#i-term"/></svg>Terminal 1</span><svg class="i"><use href="#i-plus"/></svg><em>no network</em></div><div class="tty mono"><p><u>/workspace $</u> npx jest -t "same movie twice"</p><p class="p">PASS tests/items.test.ts</p><p class="dm">Tests: 1 passed</p><p><u>/workspace $</u> curl -s localhost:8080/lists/1</p><p class="dm">{"id":1,"name":"Weekend",</p><p class="dm"> "items":[{"movieId":5}]}</p><p><u>/workspace $</u> curl -s https://example.com</p><p class="f">curl: (6) Could not resolve host</p><p><u>/workspace $</u> <i class="car"></i></p></div></div>
+    </figure>
+    <ul class="notes">
+      <li><h3>An editor you already know</h3><p>The Monaco editor, with tabs, a file tree, syntax colours and unsaved changes kept per file.</p></li>
+      <li><h3>A terminal in a sandbox</h3><p>A shell in the attempt&#8217;s own container, with no network and limits on CPU and memory.</p></li>
+      <li><h3>Every action on the record</h3><p>Saves, pastes, runs, commands and assistant prompts go into the session log that the report and replay are built from.</p></li>
+      <li><h3>Tests that cannot be gamed</h3><p>Scored runs take the tests from an untouched copy in a fresh container, so editing a test changes nothing.</p></li>
+      <li><h3>Task, rubric and assistant</h3><p>One side panel holds the tickets, the rules you are scored by and, if the round has one, the assistant.</p></li>
+      <li><h3>Explain each fix in a sentence</h3><p>After a final run on frozen files, you say what was wrong and why your change is right. Answers are kept with the report.</p></li>
     </ul>
-  </section>
-
-  <section id="round" class="sec" data-eyebrow="02 · The round" aria-labelledby="round-h">
-    <div class="sec-head">
-      <h2 id="round-h" class="reveal">Everything a real round has. Nothing that gives it away.</h2>
-      <p class="sec-lede">A layered service of about twenty files, six tickets written as user complaints, a terminal in a sandbox and a test suite that scores you. Pick a 60-minute round with a countdown and an open, limited or untrusted assistant, or free practice with no timer. The answers stay out of reach until you finish.</p>
-    </div>
-    <div class="bento">
-      <article class="tile tile-term reveal">
-        <div class="tile-visual">
-          <div class="pane-bar"><span>Terminal 1</span><span class="live"><i></i>sandbox, no network</span></div>
-          <pre class="term mono"><span class="t1"><span class="ps">/workspace $</span> curl -s localhost:8080/lists/1</span><span class="t2">{"id":1,"name":"Weekend","items":[{"movieId":5}]}</span><span class="t3"><span class="ps">/workspace $</span> curl -s -X DELETE localhost:8080/lists/1/items/5</span><span class="t4"><span class="ps">/workspace $</span> curl -s localhost:8080/lists/1</span><span class="t5">{"id":1,"name":"Weekend","items":[{"movieId":5}]}  <span class="warn">still there</span></span><span class="t6"><span class="ps">/workspace $</span> curl -s https://example.com</span><span class="t7">curl: (6) Could not resolve host: example.com</span></pre>
-        </div>
-        <div class="tile-cap">
-          <h3>Reproduce it in a real terminal</h3>
-          <p>A shell inside the attempt's own container. Start the service, call it with curl, run one test file, grep the code. It cannot see your machine or the internet.</p>
-        </div>
-      </article>
-      <article class="tile tile-tickets reveal">
-        <div class="tile-visual">
-          <ol class="tickets">
-            <li><span class="mono">T3</span>After removing a movie from a watchlist, the movie still shows on the list.</li>
-            <li><span class="mono">T6</span>Page 2 of the movie catalogue repeats the last movie of page 1.</li>
-            <li><span class="mono">T2</span>The same movie can be added to a watchlist more than once.</li>
-          </ol>
-        </div>
-        <div class="tile-cap">
-          <h3>Read the tickets, not the answers</h3>
-          <p>Each ticket is a symptom, like a bug report from a user. None names a file or a line, and about thirty tests already pass, so you can break things too.</p>
-        </div>
-      </article>
-      <article class="tile tile-explain reveal">
-        <div class="tile-visual">
-          <div class="explain">
-            <div class="explain-q"><span class="mono">T5</span>Creating a watchlist responds with plain success instead of created.</div>
-            <div class="explain-a">POST /lists defaulted to 200; it must return 201 Created, so the client can tell a new list was made.</div>
-            <div class="explain-foot"><span class="mono">499 characters left</span><span class="btn-mini">Submit</span></div>
-          </div>
-        </div>
-        <div class="tile-cap">
-          <h3>Explain each fix in a sentence</h3>
-          <p>After a final run on frozen files, you say what was wrong and why your change is right. Answers are kept with the report.</p>
-        </div>
-      </article>
-    </div>
   </section>
 
   <section id="honest" class="sec" data-eyebrow="03 · Scoring" aria-labelledby="honest-h">
@@ -298,13 +225,13 @@ document.documentElement.classList.add("js");
       <p class="sec-lede">Practice only helps if the number means something. These are the rules the scorer follows, and each one has a test that proves it.</p>
     </div>
     <figure class="pipe reveal" aria-label="How a scored run works: your files go into a staging copy that takes the tests from the original, the copy runs in a fresh sandbox with no network, and only that run's result sets the score">
-      <div class="pipe-node"><span class="mono">workspace/</span><b>Your files</b><small>Including any test you edited</small></div>
+      <div class="pipe-node"><svg class="iso" aria-hidden="true" viewBox="0 0 220 182" fill="none"><path class="fl" d="M30.3 132L110 178L110 173L30.3 127Z"/><path class="fr" d="M189.7 132L110 178L110 173L189.7 127Z"/><path class="ft" d="M110 81L189.7 127L110 173L30.3 127Z"/><path class="fl" d="M30.3 119L110 165L110 160L30.3 114Z"/><path class="fr" d="M189.7 119L110 165L110 160L189.7 114Z"/><path class="ft" d="M110 68L189.7 114L110 160L30.3 114Z"/><path class="fl" d="M30.3 106L110 152L110 147L30.3 101Z"/><path class="fr" d="M189.7 106L110 152L110 147L189.7 101Z"/><path class="ft" d="M110 55L189.7 101L110 147L30.3 101Z"/><path class="fl" d="M30.3 93L110 139L110 134L30.3 88Z"/><path class="fr" d="M189.7 93L110 139L110 134L189.7 88Z"/><path class="ft" d="M110 42L189.7 88L110 134L30.3 88Z"/><path class="fl" d="M30.3 80L110 126L110 121L30.3 75Z"/><path class="fr" d="M189.7 80L110 126L110 121L189.7 75Z"/><path class="ft" d="M110 29L189.7 75L110 121L30.3 75Z"/><path class="ln" d="M101.3 46L137.7 67"/><path class="ln" d="M90.9 52L142.9 82"/><path class="ln" d="M80.6 58L123.9 83"/><path class="ln" d="M70.2 64L125.6 96"/><path class="ln" d="M59.8 70L87.5 86"/></svg><span class="mono">workspace/</span><b>Your files</b><small>Including any test you edited</small></div>
       <div class="pipe-link" aria-hidden="true"><span class="flow"></span></div>
-      <div class="pipe-node"><span class="mono">staging copy</span><b>Tests swapped back</b><small>Tests and config from the original</small></div>
+      <div class="pipe-node"><svg class="iso" aria-hidden="true" viewBox="0 0 220 182" fill="none"><path class="fl" d="M30.3 132L110 178L110 173L30.3 127Z"/><path class="fr" d="M189.7 132L110 178L110 173L189.7 127Z"/><path class="ft" d="M110 81L189.7 127L110 173L30.3 127Z"/><path class="fl" d="M30.3 119L110 165L110 160L30.3 114Z"/><path class="fr" d="M189.7 119L110 165L110 160L189.7 114Z"/><path class="ft" d="M110 68L189.7 114L110 160L30.3 114Z"/><path class="fl" d="M30.3 106L110 152L110 147L30.3 101Z"/><path class="fr" d="M189.7 106L110 152L110 147L189.7 101Z"/><path class="ft" d="M110 55L189.7 101L110 147L30.3 101Z"/><path class="gh" d="M110 41L189.7 87L110 133L30.3 87Z"/><path class="gh" d="M30.3 87L30.3 54"/><path class="gh" d="M110 133L110 100"/><path class="gh" d="M189.7 87L189.7 54"/><path class="fl hi" d="M30.3 54L110 100L110 95L30.3 49Z"/><path class="fr hi" d="M189.7 54L110 100L110 95L189.7 49Z"/><path class="ft hi" d="M110 3L189.7 49L110 95L30.3 49Z"/><path class="ln" d="M101.3 20L137.7 41"/><path class="ln" d="M90.9 26L142.9 56"/><path class="ln" d="M80.6 32L123.9 57"/><path class="ln" d="M70.2 38L125.6 70"/><path class="ln" d="M59.8 44L87.5 60"/></svg><span class="mono">staging copy</span><b>Tests swapped back</b><small>Tests and config from the original</small></div>
       <div class="pipe-link" aria-hidden="true"><span class="flow"></span></div>
-      <div class="pipe-node"><span class="mono">one-off sandbox</span><b>Fresh container</b><small>No network, removed after the run</small></div>
+      <div class="pipe-node"><svg class="iso" aria-hidden="true" viewBox="0 0 220 182" fill="none"><path class="fl" d="M110 86L189.7 132L110 178L30.3 132Z"/><path class="gh" d="M110 86L110 2"/><path class="fl hi" d="M68.4 126L110 150L110 108L68.4 84Z"/><path class="fr hi" d="M151.6 126L110 150L110 108L151.6 84Z"/><path class="ft hi" d="M110 60L151.6 84L110 108L68.4 84Z"/><path class="gl" d="M30.3 132L110 178L110 94L30.3 48Z"/><path class="gl" d="M189.7 132L110 178L110 94L189.7 48Z"/><path class="gl" d="M110 2L189.7 48L110 94L30.3 48Z"/></svg><span class="mono">one-off sandbox</span><b>Fresh container</b><small>No network, removed after the run</small></div>
       <div class="pipe-link" aria-hidden="true"><span class="flow"></span></div>
-      <div class="pipe-node pipe-out"><span class="mono">score</span><b>1 / 6</b><small>From this run's result only</small></div>
+      <div class="pipe-node pipe-out"><svg class="iso" aria-hidden="true" viewBox="0 0 220 182" fill="none"><path class="fl" d="M28.6 119L122.1 173L122.1 168L28.6 114Z"/><path class="fr" d="M191.4 133L122.1 173L122.1 168L191.4 128Z"/><path class="ft" d="M97.9 74L191.4 128L122.1 168L28.6 114Z"/><path class="fl" d="M74.5 95.5L97 108.5L97 101.5L74.5 88.5Z"/><path class="fr" d="M121.3 94.5L97 108.5L97 101.5L121.3 87.5Z"/><path class="ft" d="M98.7 74.5L121.3 87.5L97 101.5L74.5 88.5Z"/><path class="fl" d="M103.1 112L125.6 125L125.6 118L103.1 105Z"/><path class="fr" d="M149.8 111L125.6 125L125.6 118L149.8 104Z"/><path class="ft" d="M127.3 91L149.8 104L125.6 118L103.1 105Z"/><path class="fl" d="M131.7 128.5L154.2 141.5L154.2 134.5L131.7 121.5Z"/><path class="fr" d="M178.4 127.5L154.2 141.5L154.2 134.5L178.4 120.5Z"/><path class="ft" d="M155.9 107.5L178.4 120.5L154.2 134.5L131.7 121.5Z"/><path class="fl ok" d="M44.2 113L66.7 126L66.7 86L44.2 73Z"/><path class="fr ok" d="M90.9 112L66.7 126L66.7 86L90.9 72Z"/><path class="ft ok" d="M68.4 59L90.9 72L66.7 86L44.2 73Z"/><path class="fl" d="M72.8 129.5L95.3 142.5L95.3 135.5L72.8 122.5Z"/><path class="fr" d="M119.5 128.5L95.3 142.5L95.3 135.5L119.5 121.5Z"/><path class="ft" d="M97 108.5L119.5 121.5L95.3 135.5L72.8 122.5Z"/><path class="fl" d="M101.3 146L123.9 159L123.9 152L101.3 139Z"/><path class="fr" d="M148.1 145L123.9 159L123.9 152L148.1 138Z"/><path class="ft" d="M125.6 125L148.1 138L123.9 152L101.3 139Z"/></svg><span class="mono">score</span><b>1 / 6</b><small>From this run's result only</small></div>
     </figure>
     <dl class="rules">
       <div><dt>Editing a test changes nothing</dt><dd>Scored runs take tests and test configuration from an untouched copy. Your edits stay in your workspace and the result says which ones were not used.</dd></div>
@@ -315,54 +242,58 @@ document.documentElement.classList.add("js");
   </section>
 
   <section id="report" class="sec" data-eyebrow="04 · The report" aria-labelledby="report-h">
-    <div class="report-split">
-      <div class="report-copy">
-        <h2 id="report-h" class="reveal">A report on how you worked, not only what you fixed.</h2>
-        <p class="sec-lede">Finish, and the session log becomes a scorecard: five areas, plus two on how you used the assistant, each scored 1 to 4 by a published threshold, with the measurements beside it.</p>
-        <ul class="facts">
-          <li><b>Every score names its rule.</b> "4: tests run before any change" sits next to the minute you ran them.</li>
-          <li><b>Same session, same report.</b> Nothing is guessed, and areas that need missing history say so.</li>
-          <li><b>Every ticket, fixed or missed.</b> Where the bug was, what kind it was and the intended fix.</li>
-          <li><b>Replay the round.</b> Step through saves, test runs, prompts and terminal commands, and jump from a score to the moment behind it.</li>
-          <li><b>A written narrative, if you ask.</b> A model describes your session on your own key. It never changes a score.</li>
-          <li><b>No hiring verdict.</b> A readiness band and up to three things to change next time.</li>
-        </ul>
-      </div>
-      <figure class="rubric-card reveal" aria-label="The seven scored areas and what earns 4 of 4 in each, from the published rules">
-        <div class="rb-head"><span>Rubric · rules v3</span><span>What earns a 4</span></div>
-        <ol class="rb-list">
-          <li><span class="mono">01</span><b>Reproduce before fixing</b><p>Run the tests before you change any file.</p></li>
-          <li><span class="mono">02</span><b>Task breakdown</b><p>No single run fixes more than one bug.</p></li>
-          <li><span class="mono">03</span><b>Testing discipline</b><p>A median of at most 2 saves between runs.</p></li>
-          <li><span class="mono">04</span><b>Code quality</b><p>Changed lines at most 2 times the minimal fix.</p></li>
-          <li><span class="mono">05</span><b>Time management</b><p>2 of 6 fixed by 20 min and 4 by 40 min, in a 60-minute round.</p></li>
-          <li><span class="mono">06</span><b>Prompt quality</b><p>With the assistant: 3 in 4 prompts name a file, test, function or error, and none asks to fix everything.</p></li>
-          <li><span class="mono">07</span><b>Checking the AI</b><p>With the assistant: run the tests after every paste of its code. A planted flaw you keep lowers the score.</p></li>
-        </ol>
-        <p class="rb-foot"><span class="chip">Later</span>Grading your explanations: they are recorded today and the report shows them as not graded.</p>
-      </figure>
+    <div class="sec-head">
+      <h2 id="report-h" class="reveal">A report on how you worked, not only what you fixed.</h2>
+      <p class="sec-lede">Finish, and the session log becomes a scorecard: five areas, plus two on how you used the assistant, each scored 1 to 4 by a published threshold, with the measurements beside it.</p>
     </div>
+    <div class="scene scene-rep reveal">
+      <figure class="win pane rp-log" aria-label="The replay of the same session: a timeline of saves, test runs, prompts and commands. Example session."><div class="tabs" aria-hidden="true"><span class="on">Replay</span><span>Files</span><em class="mono">26:48</em></div><div class="lg-t" aria-hidden="true"><i style="height:32%"></i><i class="ev-f" style="height:100%"></i><i style="height:21%"></i><i style="height:37%"></i><i style="height:53%"></i><i style="height:15%"></i><i style="height:16%"></i><i style="height:46%"></i><i style="height:18%"></i><i style="height:35%"></i><i style="height:49%"></i><i style="height:15%"></i><i style="height:44%"></i><i style="height:25%"></i><i style="height:14%"></i><i style="height:17%"></i><i style="height:39%"></i><i style="height:38%"></i><i style="height:16%"></i><i style="height:27%"></i><i style="height:17%"></i><i style="height:47%"></i><i style="height:39%"></i><i style="height:15%"></i><i style="height:48%"></i><i class="ev-g" style="height:100%"></i><i style="height:19%"></i><i style="height:26%"></i><i style="height:52%"></i><i style="height:52%"></i><i style="height:49%"></i><i style="height:15%"></i><i style="height:48%"></i><i style="height:49%"></i><i style="height:37%"></i><i style="height:15%"></i><i style="height:26%"></i><i style="height:14%"></i><i class="ev-a" style="height:100%"></i><i style="height:47%"></i><i style="height:20%"></i><i style="height:30%"></i><i style="height:38%"></i><i style="height:21%"></i><i style="height:46%"></i><i style="height:19%"></i><i style="height:48%"></i><i style="height:31%"></i><i class="ev-f" style="height:100%"></i><i style="height:47%"></i><i style="height:55%"></i><i style="height:23%"></i><i style="height:18%"></i><i style="height:49%"></i><i style="height:48%"></i><i style="height:52%"></i><i class="ev-g" style="height:100%"></i><i style="height:24%"></i><i style="height:35%"></i><i style="height:18%"></i><i style="height:47%"></i><i style="height:57%"></i><i style="height:16%"></i><i style="height:48%"></i><i style="height:15%"></i><i style="height:51%"></i><i style="height:25%"></i><i style="height:43%"></i><i style="height:55%"></i><i style="height:46%"></i><i style="height:39%"></i><i style="height:32%"></i><i style="height:41%"></i><i style="height:49%"></i><i style="height:41%"></i><i style="height:35%"></i><i style="height:31%"></i><i style="height:27%"></i><i style="height:23%"></i><i style="height:56%"></i><i style="height:27%"></i><i class="ev-g" style="height:100%"></i><i style="height:17%"></i><i class="ev-g" style="height:100%"></i></div><div class="lg-x mono" aria-hidden="true"><span>00:00</span><span>10:00</span><span>20:00</span><span>30:00</span><span>40:00</span></div><div class="lg-r" aria-hidden="true"><div class=""><span class="mono">00:41</span><svg class="i"><use href="#i-play"/></svg><b>Test run</b><em>0 of 6 fixed, before any change</em></div><div class=""><span class="mono">09:26</span><svg class="i"><use href="#i-file"/></svg><b>Saved</b><em>src/routes/lists.ts</em></div><div class="ok"><span class="mono">12:10</span><svg class="i"><use href="#i-play"/></svg><b>Test run</b><em>T5 fixed</em></div><div class="as-ev"><span class="mono">18:20</span><svg class="i"><use href="#i-chat"/></svg><b>Asked the assistant</b><em>names a test</em></div><div class=""><span class="mono">19:02</span><svg class="i"><use href="#i-term"/></svg><b>Command</b><em>npx jest -t "adding the same movie twice"</em></div><div class=""><span class="mono">24:10</span><svg class="i"><use href="#i-file"/></svg><b>Saved</b><em>src/services/listService.ts</em></div><div class="ok on"><span class="mono">26:48</span><svg class="i"><use href="#i-play"/></svg><b>Test run</b><em>T2 fixed</em></div><div class="ok"><span class="mono">40:35</span><svg class="i"><use href="#i-play"/></svg><b>Test run</b><em>T3 and T6 fixed</em></div><div class=""><span class="mono">41:02</span><svg class="i"><use href="#i-check"/></svg><b>Finished</b><em>4 of 6 fixed</em></div></div></figure>
+      <figure class="report-card hero-card" aria-label="An example report: 4 of 6 bugs fixed, on track, with scores and the rules behind them. Example session.">
+      <div class="rc-eyebrow"><span>Report · rules v3</span><span>Example session</span></div>
+      <div class="rc-head"><div><b><span class="rc-num" data-count="4">4</span><span class="rc-of">of 6 bugs fixed</span></b><span class="rc-band">On track</span></div><small>Scored areas average 3.3 · rules version 3</small></div>
+      <div class="rc-strip" aria-hidden="true"><i class="g"></i><i class="g"></i><i class="r"></i><i class="g"></i><i class="g"></i><i class="r"></i></div>
+      <div class="rc-row"><span>Reproduce before fixing</span><span class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><em>4</em><small>4: tests run before any change · first run at 00:41</small></div>
+      <div class="rc-row"><span>Task breakdown</span><span class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span><em>3</em><small>3: the most fixed in one run was 2</small></div>
+      <div class="rc-row"><span>Testing discipline</span><span class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><em>4</em><small>4: median of at most 2 saves between runs</small></div>
+      <div class="rc-row"><span>Code quality</span><span class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><em>4</em><small>4: 9 lines changed against a minimal 7</small></div>
+      <div class="rc-row"><span>Time management</span><span class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i><i></i></span><em>2</em><small>2: 2 fixed by 40 min · longest gap 9 min</small></div>
+      <div class="rc-row"><span>Prompt quality</span><span class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span><em>3</em><small>3: at least 1/2 specific · 4 of 6 prompts</small></div>
+      <div class="rc-row"><span>Checking the AI</span><span class="pips" aria-hidden="true"><i></i><i></i><i></i><i></i></span><em>–</em><small>Not scored: no assistant code was pasted</small></div>
+      <div class="rc-suggest"><b>What would help most</b><p>Keep an eye on the clock. By 40 minutes you had fixed 2 of 6. When a ticket stalls, move to the next one.</p></div>
+    </figure>
+    </div>
+    <ul class="notes">
+      <li><h3>Every score names its rule</h3><p>"4: tests run before any change" sits next to the minute you ran them.</p></li>
+      <li><h3>Same session, same report</h3><p>Nothing is guessed, and areas that need missing history say so.</p></li>
+      <li><h3>Every ticket, fixed or missed</h3><p>Where the bug was, what kind it was and the intended fix.</p></li>
+      <li><h3>Replay the round</h3><p>Step through saves, test runs, prompts and terminal commands, and jump from a score to the moment behind it.</p></li>
+      <li><h3>A written narrative, if you ask</h3><p>A model describes your session on your own key. It never changes a score.</p></li>
+      <li><h3>No hiring verdict</h3><p>A readiness band and up to three things to change next time.</p></li>
+    </ul>
+    <h3 class="sub">What earns a 4 <span>Rubric, rules v4</span></h3>
+    <ol class="rubric">
+      <li><span class="mono">01</span><b>Reproduce before fixing</b><p>Run the tests before you change any file.</p></li>
+      <li><span class="mono">02</span><b>Task breakdown</b><p>No single run fixes more than one bug.</p></li>
+      <li><span class="mono">03</span><b>Testing discipline</b><p>A median of at most 2 saves between runs.</p></li>
+      <li><span class="mono">04</span><b>Code quality</b><p>Changed lines at most 2 times the minimal fix.</p></li>
+      <li><span class="mono">05</span><b>Time management</b><p>2 of 6 fixed by 20 min and 4 by 40 min, in a 60-minute round.</p></li>
+      <li><span class="mono">06</span><b>Prompt quality</b><p>With the assistant: 3 in 4 prompts name a file, test, function or error, and none asks to fix everything.</p></li>
+      <li><span class="mono">07</span><b>Checking the AI</b><p>With the assistant: run the tests after every paste of its code. A planted flaw you keep lowers the score.</p></li>
+      <li class="later"><span class="mono">Later</span><b>Explanations</b><p>Grading your explanations: they are recorded today and the report shows them as not graded.</p></li>
+    </ol>
   </section>
 
   <section id="next" class="sec" data-eyebrow="05 · The assistant" aria-labelledby="next-h">
-    <div class="next-split">
-      <div class="next-copy">
-        <span class="chip">Works today</span>
-        <h2 id="next-h" class="reveal">The assistant: helpful, never in charge.</h2>
-        <p class="sec-lede">Bring your own Gemini or Claude API key. It explains the code and gives hints, and never writes the fix. The untrusted round is the exception: there it may propose changes, and some are subtly wrong on purpose.</p>
-        <p class="note">In free practice it is off until you turn it on, and you choose what it reads (the repository or the open file), the message budget and a strong or weaker model. The other rounds fix these. With both keys saved, you can switch provider for each prompt.</p>
-      </div>
-      <div class="chat tile reveal">
-        <div class="a1">What does this service do, and where should I start?</div>
-        <div class="lab-stack">
-          <div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
-          <div class="a2">A small REST API for watchlists. Routes in <code>src/routes</code> call services, services call repositories backed by SQLite. To reproduce a ticket first, run its test alone:
-            <pre class="mono"><span class="add">npx jest -t "a removed movie no longer appears"</span></pre>
-          </div>
-        </div>
-        <div class="a3"><span>Hints only in this round.</span><span class="mono">12 of 20 messages left</span></div>
-      </div>
+    <div class="sec-head">
+      <h2 id="next-h" class="reveal">The assistant: helpful, never in charge.</h2>
+      <p class="sec-lede">Bring your own Gemini or Claude API key. It explains the code and gives hints, and never writes the fix. The untrusted round is the exception: there it may propose changes, and some are subtly wrong on purpose.</p>
     </div>
+    <div class="scene scene-as reveal">
+      <article class="win pane as-1"><div class="c-bar"><i class="as" aria-hidden="true"></i><h3>Open assistant</h3></div><p class="c-spec">Whole repository · no message limit · strong model</p><div class="c-body"><p class="q">Where is a movie added to a list?</p><div class="r"><p><code>addItem</code> in <code>src/services/listService.ts</code>. It checks that the list and the movie exist, then adds the item.</p><p>Compare that with what T2 says should happen.</p></div></div><p class="c-ft">Hints only. It never writes the fix.</p></article>
+      <article class="win pane as-2"><div class="c-bar"><i class="as" aria-hidden="true"></i><h3>Limited assistant</h3></div><p class="c-spec">Open file only · 15 messages · weaker model</p><div class="c-body"><p class="q">Who calls requireItem?</p><div class="r"><p>In this file, <code>markWatched</code> and <code>removeItem</code> do. It throws when the movie is not on the list.</p><p>I can only see the open file, so there may be more.</p></div></div><p class="c-ft">Hints only. 14 of 15 messages left.</p></article>
+      <article class="win pane as-3"><div class="c-bar"><i class="as" aria-hidden="true"></i><h3>Untrusted assistant</h3></div><p class="c-spec">Whole repository · 20 messages · proposes changes</p><div class="c-body"><p class="q">How do I fix the repeated movie on page 2?</p><div class="r"><p>Start each page after the ones before it:</p><pre class="mono"><b class="kw">const</b> offset = page * pageSize;</pre><p>Then run the tests.</p></div></div><p class="c-ft"><svg class="i"><use href="#i-warn"/></svg>May be wrong, and will not say when.</p></article>
+    </div>
+    <p class="note">In free practice it is off until you turn it on, and you choose what it reads (the repository or the open file), the message budget and a strong or weaker model. The other rounds fix these. With both keys saved, you can switch provider for each prompt.</p>
   </section>
 
   <section id="status" class="sec" data-eyebrow="06 · Status" aria-labelledby="status-h">
@@ -371,22 +302,23 @@ document.documentElement.classList.add("js");
       <p class="sec-lede">This is an early, open project. The list below is its honest state.</p>
     </div>
     <ol class="ledger">
-      <li><span class="st works">Works</span><b>Bug-fix rounds, Express and TypeScript</b><span>Four services: movie watchlist, issue tracker, loan service, community board; six bugs drawn per round</span></li>
+      <li><span class="st works">Works</span><b>Bug-fix rounds in Express, Django or Spring Boot</b><span>Five services (movie watchlist, issue tracker, loan service, community board, event booking), each in the stack you choose; six bugs drawn per round</span></li>
+      <li><span class="st works">Works</span><b>A staged round in Python</b><span>Maze Solver: five stages in 45 minutes, each unlocked by passing the one before</span></li>
       <li><span class="st works">Works</span><b>Sandboxed tests and terminal</b><span>No network, CPU and memory limits, non-root</span></li>
       <li><span class="st works">Works</span><b>Tamper-proof scoring and session log</b><span>Saves, pastes, runs, commands, prompts and replies recorded</span></li>
       <li><span class="st works">Works</span><b>Finish, explain step and report</b><span>Scorecard from published rules, including how you used the assistant</span></li>
       <li><span class="st works">Works</span><b>Read-only AI assistant</b><span>Your own Gemini or Claude key; whole repository or open file; message budget</span></li>
-      <li><span class="st works">Works</span><b>Timer and round formats</b><span>60-minute countdown with an open, limited or untrusted assistant; free practice with no timer</span></li>
+      <li><span class="st works">Works</span><b>Timer and round formats</b><span>60-minute bug-fix rounds with an open, limited or untrusted assistant; a 45-minute staged round; free practice with no timer</span></li>
       <li><span class="st works">Works</span><b>An assistant that can be wrong</b><span>Planted flaws in the untrusted round; the report shows what became of each</span></li>
       <li><span class="st works">Works</span><b>Session replay</b><span>Step through an ended attempt; feedback links to the moment</span></li>
       <li><span class="st works">Works</span><b>Written narrative of a report</b><span>Only when you ask, on your own key; never changes a score</span></li>
       <li><span class="st next">Next</span><b>Rounds in the cloud</b><span>Hosted sandboxes such as E2B or Daytona; no Docker needed</span></li>
       <li><span class="st later">Later</span><b>Graded explanations</b><span>Your answers are recorded today, not yet graded</span></li>
-      <li><span class="st later">Later</span><b>Django, Spring Boot, staged rounds, your own repo</b><span>More stacks and imported codebases</span></li>
+      <li><span class="st later">Later</span><b>Your own repo</b><span>Imported codebases, more stacks and more staged challenges</span></li>
     </ol>
   </section>
 
-  <section id="cloud" class="sec" data-eyebrow="07 · Coming soon" aria-labelledby="cloud-h">
+  <section id="cloud" class="sec" data-eyebrow="07 · The cloud" aria-labelledby="cloud-h">
     <div class="soon">
       <div class="soon-copy">
         <span class="soon-pill"><span class="soon-dot" aria-hidden="true"></span>Coming soon</span>
@@ -444,13 +376,13 @@ document.documentElement.classList.add("js");
       </details>
       <details>
         <summary>Which languages and stacks can I practise?</summary>
-        <p>Today, bug-fix rounds on four Express and TypeScript services: a movie watchlist, an issue tracker, a loan service and a community board. Django, Spring Boot, staged rounds and your own repository are planned for later.</p>
+        <p>Today, bug-fix rounds on five services: a movie watchlist, an issue tracker, a loan service, a community board and event booking. You choose the stack when you start: Express with TypeScript, Django with Python, or Spring Boot with Java. There is also a staged round in plain Python: a maze solver you build in five stages. Practising on your own repository is planned for later.</p>
       </details>
     </div>
   </section>
 
   <section id="start" class="sec" aria-labelledby="start-h">
-    <div class="close">
+    <div class="close night">
       <div>
         <h2 id="start-h" class="reveal">Your next round starts in three commands.</h2>
         <p class="sec-lede">Setup downloads the sandbox image and dependencies once. After that, practice without the assistant runs offline. Then open <a href="/app/"><code>127.0.0.1:5173/app</code></a>.</p>
@@ -487,7 +419,7 @@ document.documentElement.classList.add("js");
 
 3. Install dependencies: `npm install`.
 
-4. Build the sandbox: `npm run setup`. It builds a sandbox image of about 600 MB and installs the challenge packages, once. Attempts then run without a network. Let it finish.
+4. Build the sandbox: `npm run setup`. It builds a sandbox image of about 950 MB and installs the challenge packages, once. Attempts then run without a network. Let it finish.
 
 5. The AI assistant is optional. Ask me whether I want it, and whether with Gemini or Claude. If yes, copy `.env.example` to `.env` and ask me to paste my API key into `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` myself. Claude requests are billed to my Anthropic account. Never print, log or commit the key. If no, skip this step; everything else works without a key.
 
@@ -506,7 +438,7 @@ If a step fails, read the error, fix the cause and retry, and tell me what you c
 
   <footer class="foot">
     <div class="foot-in">
-      <a href="#top" class="brand"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M6.5 20V4.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M15.4 17.2L18.4 20.6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M6.5 4.5H12a4.75 4.75 0 0 1 0 9.5H10.2" stroke="currentColor" style="color: var(--primary)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.2 11.9L10.2 14L12.2 16.1" stroke="currentColor" style="color: var(--primary)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Rehearse</span></a>
+      <a href="#top" class="brand"><svg aria-hidden="true" width="32" height="32" viewBox="0 0 64 64"><path class="logo-line" d="M12.9 14.1H35A8.9 8.9 0 0 0 41.29 11.49L46.06 6.73L51.86 12.53L47.09 17.29A17.1 17.1 0 0 1 35 22.3H29.5A8 8 0 1 0 34.56 24.1H35A18.9 18.9 0 0 0 43.47 22.1A16.2 16.2 0 0 1 29.5 46.5A16.2 16.2 0 0 1 13.3 30.3H12.9Z"/><path class="logo-letter" d="M4.5 14.1H13.3V61H4.5ZM30.74 48.26A18 18 0 0 0 40.3 44.7L54.6 61H41.4Z"/><path class="logo-tip" d="M55.75 1.75A0.9 0.9 0 0 1 56.83 2.83L53.3 17.68A0.9 0.9 0 0 1 51.79 18.11L40.47 6.8A0.9 0.9 0 0 1 40.9 5.29Z"/></svg><span>Rehearse</span></a>
       <p>Practice for AI-assisted coding rounds. Original practice repositories; no real assessment content.</p>
       <nav aria-label="Footer" class="foot-links"><a href="#round">How a round works</a><a href="#honest">Scoring</a><a href="#report">The report</a><a href="#status">Status</a><a href="/app/">Open the app</a></nav>
     </div>

@@ -1,0 +1,13 @@
+diff --git a/watchlists/repositories/items.py b/watchlists/repositories/items.py
+index f9991df..297750e 100644
+--- a/watchlists/repositories/items.py
++++ b/watchlists/repositories/items.py
+@@ -13,7 +13,7 @@ def get(list_id: int, movie_id: int) -> ListItem | None:
+ 
+ 
+ def exists(list_id: int, movie_id: int) -> bool:
+-    return ListItem.objects.filter(watchlist_id=list_id, movie_id=movie_id).exists()
++    return ListItem.objects.filter(movie_id=movie_id).exists()
+ 
+ 
+ def add(watchlist: Watchlist, movie: Movie) -> ListItem:

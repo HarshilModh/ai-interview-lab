@@ -10,7 +10,9 @@ import type { AssistantView, ConversationTurn, ToolActivity, Tier, TurnEvent } f
  *   - how the server's saved conversation becomes that shape (`fromServer`),
  *   - where a steering message sits inside a reply (`layoutTurn`),
  *   - how a queued prompt absorbs a steering message that was not delivered (`joinQueued`),
- *   - how the reply text is cut into paragraphs, inline code and fenced code blocks (`parseReply`),
+ *   - how the reply text is cut into fenced code blocks (`parseReply`), blocks of prose such as
+ *     lists (`proseBlocks`) and styled pieces of a line (`inlinePieces`),
+ *   - how the files it looked at are summed up in a few words (`toolSummary`),
  *   - which provider and model the next prompt can use (`modelChoices`, `startingChoice`).
  */
 
@@ -192,12 +194,180 @@ export function paragraphs(text: string): string[] {
   return text.split(/\n{2,}/).map((p) => p.replace(/^\n+|\n+$/g, "")).filter((p) => p.trim() !== "");
 }
 
-/** One paragraph to pieces: plain text and `inline code`. Never HTML, so nothing here can run. */
-export function inlinePieces(text: string): { code: boolean; text: string }[] {
-  return text
-    .split(/(`[^`\n]+`)/g)
-    .filter(Boolean)
-    .map((p) => (p.length > 2 && p.startsWith("`") && p.endsWith("`") ? { code: true, text: p.slice(1, -1) } : { code: false, text: p }));
+/** A stretch of one line of prose: plain, `inline code`, **strong** or *emphasised* (or both). */
+export interface Piece {
+  code: boolean;
+  text: string;
+  strong?: true;
+  em?: true;
+}
+
+// The next thing worth styling: a code span, **strong**, a [label](target) link, or *emphasis*.
+// Underscores are left alone on purpose: in a chat about code they are names (`__init__`, snake_case).
+// A star next to a slash is a file pattern (src/**/*.ts), not a mark.
+const INLINE = /`([^`\n]+)`|\*\*(?!\/)(\S(?:(?:`[^`\n]+`|[^`])*?\S)?)\*\*|\[([^\]\n]+)\]\(([^()\s]+)\)|\*([^\s*/](?:(?:`[^`\n]+`|[^*`\n])*?[^\s*])?)\*(?![\w*])/g;
+
+/**
+ * One paragraph to pieces. Never HTML, so nothing here can run. A link is never made
+ * clickable: its label is shown, followed by the address when it leads to a website.
+ *
+ * `open` is true for the last paragraph of a reply that is still streaming: a `**` or a
+ * backtick whose partner has not arrived yet is then closed early, so the marks do not
+ * flash on screen while the words come in.
+ */
+export function inlinePieces(text: string, open = false): Piece[] {
+  if (open) {
+    const last = text.slice(text.lastIndexOf("\n") + 1);
+    const outside = last.replace(/`[^`]*`/g, "");
+    if (outside.includes("`")) text += text.endsWith("`") ? "" : "`";
+    if ((outside.replace(/`.*$/, "").match(/\*\*/g) ?? []).length % 2) text = /\*\*$/.test(text) ? text.slice(0, -2) : `${text.trimEnd()}**`;
+  }
+  const out: Piece[] = [];
+  const add = (piece: Piece) => {
+    const prev = out[out.length - 1];
+    // Neighbouring plain text (around a mark that turned out to be literal) stays one piece.
+    if (prev && !prev.code && !piece.code && prev.strong === piece.strong && prev.em === piece.em) prev.text += piece.text;
+    else if (piece.text) out.push(piece);
+  };
+  let pos = 0;
+  for (const m of text.matchAll(INLINE)) {
+    const at = m.index!;
+    const [whole, code, strong, label, target, em] = m;
+    // `2*3*4` is a sum, not emphasis.
+    if (em !== undefined && /[\w*/]/.test(text[at - 1] ?? "")) continue;
+    add({ code: false, text: text.slice(pos, at) });
+    if (code !== undefined) add({ code: true, text: code });
+    else if (label !== undefined) {
+      for (const piece of inlinePieces(label)) add(piece);
+      if (/^https?:/i.test(target) && target !== label) add({ code: false, text: ` (${target})` });
+    } else if (strong !== undefined) for (const piece of inlinePieces(strong)) add({ ...piece, strong: true });
+    else for (const piece of inlinePieces(em)) add({ ...piece, em: true });
+    pos = at + whole.length;
+  }
+  add({ code: false, text: text.slice(pos) });
+  return out;
+}
+
+/** One block of prose. A list item and a quote hold blocks of their own, so lists can nest. */
+export type Block =
+  | { kind: "p"; text: string }
+  | { kind: "heading"; text: string }
+  | { kind: "list"; ordered: boolean; start: number; items: Block[][] }
+  | { kind: "quote"; blocks: Block[] }
+  | { kind: "table"; head: string[]; rows: string[][] }
+  | { kind: "rule" };
+
+const HEADING = /^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$/;
+const RULE = /^ {0,3}([-*_])(?:\s*\1){2,}\s*$/;
+const QUOTE = /^ {0,3}>\s?(.*)$/;
+const ITEM = /^(\s*)([-*\u2022]|(\d{1,3})[.)])(\s+)(.*)$/;
+const TABLE_RULE = /^\s*\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+
+const cells = (line: string) => line.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+const indentOf = (line: string) => line.length - line.trimStart().length;
+
+/**
+ * Prose to blocks: the small part of Markdown that models write in a chat (headings, lists,
+ * quotes, tables, rules). Anything else stays a paragraph, exactly as it was written.
+ */
+export function proseBlocks(text: string): Block[] {
+  const lines = text.split("\n");
+  const out: Block[] = [];
+  let para: string[] = [];
+  const flush = () => {
+    for (const p of paragraphs(para.join("\n"))) out.push({ kind: "p", text: p });
+    para = [];
+  };
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    const heading = HEADING.exec(line);
+    if (heading) {
+      flush();
+      out.push({ kind: "heading", text: heading[1] });
+      i++;
+      continue;
+    }
+    if (RULE.test(line)) {
+      flush();
+      out.push({ kind: "rule" });
+      i++;
+      continue;
+    }
+    if (QUOTE.test(line)) {
+      flush();
+      const inner: string[] = [];
+      for (let m; i < lines.length && (m = QUOTE.exec(lines[i])); i++) inner.push(m[1]);
+      out.push({ kind: "quote", blocks: proseBlocks(inner.join("\n")) });
+      continue;
+    }
+    if (line.includes("|") && lines[i + 1]?.includes("|") && TABLE_RULE.test(lines[i + 1])) {
+      flush();
+      const head = cells(line);
+      const rows: string[][] = [];
+      for (i += 2; i < lines.length && lines[i].includes("|"); i++) {
+        const row = cells(lines[i]);
+        rows.push(head.map((_, c) => row[c] ?? ""));
+      }
+      out.push({ kind: "table", head, rows });
+      continue;
+    }
+    const first = ITEM.exec(line);
+    // Inside a paragraph only "1." may start a numbered list, so "...in\n2024. Then" stays prose.
+    if (first && (para.length === 0 || first[3] === undefined || first[3] === "1")) {
+      flush();
+      const base = first[1].length;
+      const ordered = first[3] !== undefined;
+      const items: Block[][] = [];
+      while (i < lines.length) {
+        const m = ITEM.exec(lines[i]);
+        // A new item of this list: same kind of marker, not indented under the one before.
+        if (!m || (m[3] !== undefined) !== ordered || m[1].length < base || m[1].length > base + 1 || RULE.test(lines[i])) break;
+        const inner = m[1].length + m[2].length + Math.min(m[4].length, 4);
+        const body = [m[5]];
+        for (i++; i < lines.length; i++) {
+          const next = lines[i];
+          if (next.trim() === "") {
+            // A blank line stays inside the item only when what follows is indented under it.
+            const after = lines.slice(i).find((l) => l.trim() !== "");
+            if (after === undefined || indentOf(after) < base + 2) break;
+            body.push("");
+            continue;
+          }
+          const depth = indentOf(next);
+          if (depth < base + 2 && (ITEM.test(next) || HEADING.test(next) || RULE.test(next) || QUOTE.test(next))) break;
+          body.push(next.slice(Math.min(depth, inner)));
+        }
+        items.push(proseBlocks(body.join("\n")));
+        // Blank lines between two items of the same list do not end it.
+        let j = i;
+        while (j < lines.length && lines[j].trim() === "") j++;
+        if (j > i && j < lines.length && ITEM.test(lines[j])) i = j;
+      }
+      out.push({ kind: "list", ordered, start: ordered ? Number(first[3]) : 1, items });
+      continue;
+    }
+    para.push(line);
+    i++;
+  }
+  flush();
+  return out;
+}
+
+/** What the assistant looked at in one turn, in a few words: "Read 3 files, listed files". */
+export function toolSummary(tools: ToolActivity[]): string {
+  const ok = tools.filter((t) => t.ok);
+  const files = new Set(ok.filter((t) => t.tool === "read_file").map((t) => t.target)).size;
+  const searches = ok.filter((t) => t.tool === "search").length;
+  const refused = tools.length - ok.length;
+  const parts = [
+    files ? `read ${files} file${files === 1 ? "" : "s"}` : "",
+    searches ? `searched ${searches === 1 ? "once" : `${searches} times`}` : "",
+    ok.some((t) => t.tool === "list_files") ? "listed files" : "",
+    refused ? `${refused} refused` : "",
+  ].filter(Boolean);
+  const text = parts.join(", ");
+  return text ? text[0].toUpperCase() + text.slice(1) : `${tools.length} steps`;
 }
 
 // ---------------------------------------------------------------------------

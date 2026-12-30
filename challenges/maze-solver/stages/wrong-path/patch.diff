@@ -1,0 +1,10 @@
+diff --git a/maze/solver.py b/maze/solver.py
+index 867c005..2f955e4 100644
+--- a/maze/solver.py
++++ b/maze/solver.py
+@@ -20,5 +20,4 @@ def _walk(grid: Grid, position: Position, came_from: Optional[Position], path: l
+     for following in neighbours(grid, position):
+         if following != came_from and _walk(grid, following, position, path):
+             return True
+-    path.pop()
+     return False

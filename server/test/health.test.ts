@@ -35,8 +35,8 @@ describe("health", () => {
 
   it.skipIf(!dockerReady)("detects missing or outdated dependency volumes", async () => {
     const s = new DockerSandbox({ image: IMAGE, ...opts });
-    expect(await s.depsReady("lab-deps-does-not-exist", "abc")).toBe(false);
-    expect(await s.depsReady("lab-deps-movie-watchlist", "not-the-current-hash")).toBe(false);
+    expect(await s.depsReady({ volume: "lab-deps-does-not-exist", target: "/x", runtime: "node", hash: "abc" })).toBe(false);
+    expect(await s.depsReady({ volume: "lab-deps-movie-watchlist", target: "/x", runtime: "node", hash: "not-the-current-hash" })).toBe(false);
   });
 
   it.skipIf(!dockerReady)("is ready after setup", async () => {

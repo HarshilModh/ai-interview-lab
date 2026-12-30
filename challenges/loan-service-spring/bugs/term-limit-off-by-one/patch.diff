@@ -1,0 +1,13 @@
+diff --git a/src/main/java/dev/practice/loans/service/LoanService.java b/src/main/java/dev/practice/loans/service/LoanService.java
+index 424eaae..1627727 100644
+--- a/src/main/java/dev/practice/loans/service/LoanService.java
++++ b/src/main/java/dev/practice/loans/service/LoanService.java
+@@ -38,7 +38,7 @@ public class LoanService {
+ 
+         long amountCents = WholeNumbers.require(input.path("amountCents"), 1, MAX_AMOUNT_CENTS,
+             "amountCents must be a whole number of cents from 1 to " + MAX_AMOUNT_CENTS);
+-        int termMonths = (int) WholeNumbers.require(input.path("termMonths"), 1, MAX_TERM_MONTHS,
++        int termMonths = (int) WholeNumbers.require(input.path("termMonths"), 1, MAX_TERM_MONTHS - 1,
+             "termMonths must be a whole number of months from 1 to " + MAX_TERM_MONTHS);
+         int annualRateBps = 0;
+         if (input.hasNonNull("annualRateBps")) {

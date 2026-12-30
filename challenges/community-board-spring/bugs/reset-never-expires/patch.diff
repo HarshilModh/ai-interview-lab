@@ -1,0 +1,12 @@
+diff --git a/src/main/java/dev/practice/board/service/PasswordResetService.java b/src/main/java/dev/practice/board/service/PasswordResetService.java
+index f63dbd7..e678600 100644
+--- a/src/main/java/dev/practice/board/service/PasswordResetService.java
++++ b/src/main/java/dev/practice/board/service/PasswordResetService.java
+@@ -77,6 +77,6 @@ public class PasswordResetService {
+     }
+ 
+     private boolean isExpired(ResetToken token) {
+-        return !clock.instant().isBefore(token.getExpiresAt());
++        return Duration.between(token.getExpiresAt(), clock.instant()).toDays() > 0;
+     }
+ }

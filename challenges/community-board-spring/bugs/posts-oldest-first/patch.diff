@@ -1,0 +1,13 @@
+diff --git a/src/main/java/dev/practice/board/service/PostService.java b/src/main/java/dev/practice/board/service/PostService.java
+index d7e48d9..5fe5993 100644
+--- a/src/main/java/dev/practice/board/service/PostService.java
++++ b/src/main/java/dev/practice/board/service/PostService.java
+@@ -14,7 +14,7 @@ import tools.jackson.databind.JsonNode;
+ 
+ @Service
+ public class PostService {
+-    private static final Sort BOARD_ORDER = Sort.by("id").descending();
++    private static final Sort BOARD_ORDER = Sort.by("id");
+ 
+     private final PostRepository posts;
+     private final Clock clock;

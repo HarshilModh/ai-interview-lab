@@ -153,7 +153,7 @@ describe("the assistant areas in the band and the suggestions", () => {
     const careless = buildScorecard({ ...base, savesBetweenRuns: 5, ...promptsOf(0, 3), ...pastesOf(0, 3) }, null, true);
     expect(good.band).toBe("on track");
     expect(careless.band).toBe("borderline");
-    expect(careless.rulesVersion).toBe(3);
+    expect(careless.rulesVersion).toBe(5);
   });
   it("suggests checking pasted code, citing the count", () => {
     const card = buildScorecard({ ...base, ...promptsOf(1, 0), ...pastesOf(1, 2) }, null, true);
@@ -245,6 +245,21 @@ describe("suggestions", () => {
   });
   it("gives none for an area scoring 4", () => {
     expect(buildSuggestions(base, buildAreas(base))).toEqual([]);
+  });
+  it("speaks of the unused time when the round ended early with work left", () => {
+    const text = (s: Partial<Signals>) => {
+      const all = { ...base, fixedByMark: [2, 3, 3] as [number, number, number], fixedBugs: ["1", "2", "3"], ...s };
+      return buildSuggestions(all, buildAreas(all)).find((x) => x.area === "time")?.text;
+    };
+    expect(text({ totalMinutes: 31.5 })).toMatch(/^You ended the round with 28\.5 of 60 minutes left and 3 tickets not fixed\./);
+    expect(text({ totalMinutes: 45, fixedBugs: ["1", "2", "3", "4", "5"] })).toMatch(/15 of 60 minutes left and 1 ticket not fixed/);
+    expect(text({ totalMinutes: 31.5, round: "staged" })).toMatch(/28\.5 of 60 minutes left and 3 stages not passed/);
+    // Less than a quarter left, or nothing left to fix: the clock advice, as before.
+    expect(text({ totalMinutes: 45.1 })).toMatch(/^Keep an eye on the clock\. By 40 minutes you had fixed 3 of 6/);
+    expect(text({ totalMinutes: 60 })).toMatch(/^Keep an eye on the clock/);
+    expect(text({ totalMinutes: 42, fixedByMark: [0, 6, 6], fixedBugs: base.fixedBugs })).toMatch(/^Keep an eye on the clock/);
+    // No time limit: nothing about time at all.
+    expect(text({ timeLimitMin: null, totalMinutes: 31.5 })).toBeUndefined();
   });
   it("cites the measured number for low testing discipline", () => {
     const s: Signals = { ...base, savesBetweenRuns: 9 };

@@ -1,0 +1,13 @@
+diff --git a/src/main/java/dev/practice/watchlist/service/MovieService.java b/src/main/java/dev/practice/watchlist/service/MovieService.java
+index 6ff0052..9a38dec 100644
+--- a/src/main/java/dev/practice/watchlist/service/MovieService.java
++++ b/src/main/java/dev/practice/watchlist/service/MovieService.java
+@@ -23,7 +23,7 @@ public class MovieService {
+     /** One page of the catalogue, of one genre or of all of them when genre is null. */
+     public MoviePage browse(PageRequest request, String genre) {
+         List<Movie> items = movies.findPage(genre, request.pageSize(), request.offset());
+-        long total = genre == null ? movies.count() : movies.countByGenre(genre);
++        long total = movies.count();
+         return new MoviePage(items, total, request.page(), request.pageSize());
+     }
+ }

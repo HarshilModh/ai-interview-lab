@@ -3,6 +3,7 @@ import type { ChallengeFacts, DiffStats } from "../src/grading/facts.js";
 import type { FlawSummary } from "../src/grading/flaws.js";
 import { buildReport, type ReportInput } from "../src/grading/report.js";
 import { feedbackLinks } from "../src/replay/links.js";
+import type { Runtime } from "../src/runtimes.js";
 import type { AssistantSettings, LabEvent } from "../src/store/Store.js";
 
 /**
@@ -48,13 +49,13 @@ function session() {
   };
   const paste = (min: number, replySeq: number) => ev(min, "paste", { path: "src/a.ts", chars: 9, lines: 1, match: { replySeq, block: 0, kind: "exact" } });
 
-  const links = (over: { diff?: DiffStats; flaws?: FlawSummary; assistant?: AssistantSettings } = {}) => {
+  const links = (over: { diff?: DiffStats; flaws?: FlawSummary; assistant?: AssistantSettings; runtime?: Runtime } = {}) => {
     const record: ReportInput["record"] = { bugIds, bugTests, createdAt: at(0), lastScore: null, assistant: over.assistant };
     const report = buildReport({
-      attemptId: "x", challenge: { id: "c", title: "C" }, record, facts, events,
+      attemptId: "x", challenge: { id: "c", title: "C" }, record, facts: { ...facts, runtime: over.runtime }, events,
       diff: over.diff ?? noDiff, outcome: "finished", generatedAt: at(99), flaws: over.flaws ?? null,
     });
-    return { report, ...feedbackLinks(events, report, { bugIds, bugTests, createdAt: at(0) }) };
+    return { report, ...feedbackLinks(events, report, { bugIds, bugTests, createdAt: at(0), runtime: over.runtime }) };
   };
   return { events, ev, start, save, run, finish, prompt, paste, links };
 }
@@ -77,6 +78,15 @@ describe("feedback links", () => {
     t.run(2, []);
     t.finish(3);
     expect(t.links().areas.reproduce).toEqual([cmd]);
+
+    // The challenge's runtime decides which commands count, for the score and the link alike.
+    const p = session();
+    p.start();
+    const pytest = p.ev(1, "terminal-cmd", { command: "pytest" });
+    const run = p.run(2, []);
+    p.finish(3);
+    expect(p.links({ runtime: "python" }).areas.reproduce).toEqual([pytest]);
+    expect(p.links().areas.reproduce).toEqual([run]);
   });
 
   it("reproduce with no run before Finish links to the finish event", () => {

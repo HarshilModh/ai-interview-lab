@@ -1,0 +1,8 @@
+{
+  "ticket": "An event with two free seats shows a negative number of seats left as soon as a large group joins its waitlist.",
+  "category": "wrong aggregate",
+  "fix": "_with_counts() in repositories/events.py subtracts the seats of every booking that is not cancelled; waiting bookings hold no seats, so only confirmed ones may be summed.",
+  "tests": [
+    "tests.test_events.TestOneEvent test_counts_confirmed_seats_and_waiting_bookings"
+  ]
+}

@@ -27,6 +27,7 @@
 .replay button.replay-mark:hover:not(:disabled) { background: var(--ink); }
 .replay button.replay-mark.k-prompt, .replay button.replay-mark.k-steer { background: var(--ink); border-radius: var(--rounded-pill); height: 8px; }
 .replay button.replay-mark.k-reply { background: var(--assist); }
+.replay button.replay-mark.k-stage { background: var(--ink); height: 14px; width: 4px; }
 .replay button.replay-mark.pass { background: var(--pass); }
 .replay button.replay-mark.fail { background: var(--fail); }
 .replay button.replay-mark.k-flaw { background: var(--warn); transform: translate(-50%, -50%) rotate(45deg); width: 8px; height: 8px; }
@@ -66,7 +67,7 @@
   .replay { overflow: auto; }
   .replay-body { display: flex; flex-direction: column; flex: none; }
   .replay-files { max-height: 220px; }
-  .replay-center { height: 560px; }
+  .replay-center { flex: none; height: 560px; } /* `.center` grows from nothing, and here there is no height to fill */
   .replay-side { height: 640px; }
   .replay-top { flex-wrap: wrap; }
 }

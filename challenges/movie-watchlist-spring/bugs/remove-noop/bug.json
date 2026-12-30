@@ -1,0 +1,8 @@
+{
+  "ticket": "After removing a movie from a watchlist, the movie still shows on the list.",
+  "category": "change never saved",
+  "fix": "ListItemRepository.remove compares the list's id with the movie column and the other way round; it must be i.listId = :listId and i.movieId = :movieId.",
+  "tests": [
+    "dev.practice.watchlist.ItemsTest aRemovedMovieNoLongerAppearsOnTheList"
+  ]
+}

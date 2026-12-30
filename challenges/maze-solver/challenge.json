@@ -1,0 +1,28 @@
+{
+  "id": "maze-solver",
+  "title": "Maze Solver",
+  "summary": "A program that finds the way through a maze, built up in five stages.",
+  "stack": "Python + pytest",
+  "stackName": "Python",
+  "runtime": "python",
+  "mode": "staged",
+  "timeLimitMin": 45,
+  "testCmd": "/opt/venv/bin/pytest -p no:cacheprovider -o junit_family=xunit1 --junitxml=/out/junit.xml",
+  "reportParser": "junit-xml",
+  "reportFile": "junit.xml",
+  "depsTarget": "/opt/venv",
+  "typecheckCmd": "/opt/venv/bin/python -m compileall -q .",
+  "stages": ["wrong-path", "shortest-path", "one-way-cells", "keys-and-doors", "bombs"],
+  "protected": [
+    "tests/**",
+    "tasks/**",
+    "mazes/stage-*.txt",
+    "**/conftest.py",
+    "{,.}pytest.ini",
+    "{,.}pytest.toml",
+    "pyproject.toml",
+    "setup.cfg",
+    "tox.ini",
+    "requirements.*"
+  ]
+}

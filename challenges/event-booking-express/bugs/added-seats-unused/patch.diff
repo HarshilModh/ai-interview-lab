@@ -1,0 +1,12 @@
+diff --git a/src/services/eventService.ts b/src/services/eventService.ts
+index 1434ab5..b556c89 100644
+--- a/src/services/eventService.ts
++++ b/src/services/eventService.ts
+@@ -42,7 +42,6 @@ export class EventService {
+       throw new ConflictError('more seats than that are already confirmed');
+     }
+     this.events.setCapacity(event.id, capacity);
+-    this.waitlist.promote(this.getEvent(eventId));
+     return this.getEvent(eventId);
+   }
+ 

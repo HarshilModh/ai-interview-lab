@@ -1,0 +1,10 @@
+diff --git a/watchlists/services/recommendation_service.py b/watchlists/services/recommendation_service.py
+index 663f952..06e0ae9 100644
+--- a/watchlists/services/recommendation_service.py
++++ b/watchlists/services/recommendation_service.py
+@@ -17,4 +17,4 @@ def recommend(list_id: int, limit: int = DEFAULT_LIMIT) -> list[Movie]:
+     candidates = [movie for movie in movies.in_genres({m.genre for m in on_list}) if movie.id not in listed_ids]
+     # Equal ratings stay in catalogue order, so the result is stable.
+     candidates.sort(key=lambda movie: (-movie.rating, movie.id))
+-    return candidates[:limit]
++    return candidates[: limit + 1]

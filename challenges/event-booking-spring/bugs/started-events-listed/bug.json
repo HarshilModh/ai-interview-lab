@@ -1,0 +1,8 @@
+{
+  "ticket": "The list of upcoming events still shows events that took place days ago.",
+  "category": "missing filter",
+  "fix": "The UPCOMING condition in EventRepository no longer looks at startsAt; it must keep only events with startsAt after now.",
+  "tests": [
+    "dev.practice.booking.EventsTest$Listing leavesOutEventsThatHaveStarted"
+  ]
+}

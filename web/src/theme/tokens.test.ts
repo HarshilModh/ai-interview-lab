@@ -36,6 +36,12 @@ const TEXT = 4.5;
 const NON_TEXT = 3;
 const pairs: Pair[] = [
   ["ink", "bg", TEXT, "body text on page"],
+  ["ink", "canvas", TEXT, "selected file in the tree"],
+  ["text-2", "canvas", TEXT, "file names in the tree"],
+  ["muted", "canvas", TEXT, "folders and top bar labels"],
+  ["assist", "canvas", TEXT, "messages left in the top bar"],
+  ["warn", "canvas", TEXT, "unsaved dot and countdown"],
+  ["pass", "canvas", NON_TEXT, "score segments and sandbox dot"],
   ["ink", "surface", TEXT, "body text on panels"],
   ["ink", "sunken", TEXT, "text on tab strips and the tree"],
   ["ink", "accent-soft", TEXT, "selected file name"],
@@ -76,6 +82,8 @@ const pairs: Pair[] = [
   ["control-border", "surface", NON_TEXT, "input borders"],
   ["control-border", "bg", NON_TEXT, "input borders on page"],
   ["pass", "sunken", NON_TEXT, "sandbox status dot"],
+  ["brand-gemini", "surface", NON_TEXT, "Gemini logo"],
+  ["brand-claude", "surface", NON_TEXT, "Claude logo"],
 ];
 
 describe.each(["light", "dark"] as ThemeName[])("contrast in the %s theme", (theme) => {
@@ -90,6 +98,18 @@ describe.each(["light", "dark"] as ThemeName[])("contrast in the %s theme", (the
   });
   it("terminal dim text", () => {
     expect(contrast(ansi[theme].brightBlack, c.surface)).toBeGreaterThanOrEqual(NON_TEXT);
+  });
+});
+
+describe("the Rehearse logo", () => {
+  const { light, dark } = colors;
+  it.each([
+    ["light: arrowhead on the page", light["brand-rehearse"], light.bg],
+    ["light: arrowhead in the top bar", light["brand-rehearse"], light.canvas],
+    ["dark: line on the page", dark["brand-rehearse"], dark.bg],
+    ["dark: line in the top bar", dark["brand-rehearse"], dark.canvas],
+  ])("%s", (_label, fg, bg) => {
+    expect(contrast(fg, bg)).toBeGreaterThanOrEqual(NON_TEXT);
   });
 });
 

@@ -1,0 +1,13 @@
+diff --git a/src/main/java/dev/practice/booking/repository/BookingRepository.java b/src/main/java/dev/practice/booking/repository/BookingRepository.java
+index e607f0d..afe8ba5 100644
+--- a/src/main/java/dev/practice/booking/repository/BookingRepository.java
++++ b/src/main/java/dev/practice/booking/repository/BookingRepository.java
+@@ -10,7 +10,7 @@ import org.springframework.data.jpa.repository.Query;
+ 
+ public interface BookingRepository extends JpaRepository<Booking, Long> {
+     String ACTIVE = "(CONFIRMED, WAITLISTED)";
+-    String BY_EVENT = " from Booking b where b.event = :event and b.status in " + ACTIVE;
++    String BY_EVENT = " from Booking b where b.event = :event";
+     String BY_USER = " from Booking b where b.user = :user";
+ 
+     @Query("select coalesce(sum(b.seats), 0) from Booking b where b.event = :event and b.status = CONFIRMED")

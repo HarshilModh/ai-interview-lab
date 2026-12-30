@@ -1,0 +1,16 @@
+diff --git a/src/main/java/dev/practice/loans/repository/LoanRepository.java b/src/main/java/dev/practice/loans/repository/LoanRepository.java
+index 2dc417e..93bbedf 100644
+--- a/src/main/java/dev/practice/loans/repository/LoanRepository.java
++++ b/src/main/java/dev/practice/loans/repository/LoanRepository.java
+@@ -13,7 +13,10 @@ public interface LoanRepository extends JpaRepository<Loan, Long>, JpaSpecificat
+     default List<Loan> findByBorrower(long borrowerId, List<LoanStatus> statuses) {
+         Specification<Loan> wanted = ofBorrower(borrowerId);
+         if (!statuses.isEmpty()) {
+-            wanted = wanted.and(inAnyOf(statuses));
++            wanted = wanted.and(inAnyOf(statuses.subList(0, 1)));
++        }
++        for (LoanStatus status : statuses.stream().skip(1).toList()) {
++            wanted = wanted.or(inAnyOf(List.of(status)));
+         }
+         return findAll(wanted, Sort.by("id").descending());
+     }

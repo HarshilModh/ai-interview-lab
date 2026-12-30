@@ -1,0 +1,43 @@
+{
+  "id": "event-booking-express",
+  "problem": "event-booking",
+  "title": "Event Booking",
+  "summary": "Events with limited seats, group prices, cancellations and a waitlist that fills free seats.",
+  "stack": "Express + TypeScript + Jest (SQLite)",
+  "stackName": "Express",
+  "mode": "bugfix",
+  "timeLimitMin": 60,
+  "bugCount": 6,
+  "testCmd": "node_modules/.bin/jest --ci --json --outputFile=/out/jest.json --cacheDirectory=/tmp/jest-cache",
+  "reportParser": "jest-json",
+  "reportFile": "jest.json",
+  "depsTarget": "/workspace/node_modules",
+  "typecheckCmd": "node_modules/.bin/tsc --noEmit -p .",
+  "bugs": [
+    "started-events-listed",
+    "full-events-available",
+    "cancelled-attendees-listed",
+    "group-price-from-five",
+    "notice-boundary",
+    "position-from-zero",
+    "my-bookings-oldest-first",
+    "bookable-at-start",
+    "waiting-seats-taken",
+    "attendees-visible-to-all",
+    "added-seats-unused",
+    "cancelled-event-keeps-waitlist",
+    "limit-ignores-waiting",
+    "small-booking-overtakes",
+    "waitlist-oversells",
+    "leaving-queue-blocks",
+    "newcomer-skips-queue",
+    "discount-rounded-down"
+  ],
+  "protected": [
+    "tests/**",
+    "jest.config.js",
+    "package.json",
+    "package-lock.json",
+    "tsconfig.json"
+  ]
+}

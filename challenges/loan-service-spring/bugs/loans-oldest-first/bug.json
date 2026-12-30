@@ -1,0 +1,8 @@
+{
+  "ticket": "A borrower's list of loans shows their oldest loan first, so a loan they just requested is at the bottom.",
+  "category": "wrong ordering",
+  "fix": "LoanRepository.findByBorrower sorts by id ascending; a borrower's loans are listed newest first (descending), as for lenders.",
+  "tests": [
+    "dev.practice.loans.LoansTest myLoansAreListedNewestFirst"
+  ]
+}

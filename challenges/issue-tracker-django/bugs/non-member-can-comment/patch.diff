@@ -1,0 +1,13 @@
+diff --git a/tracker/services/comment_service.py b/tracker/services/comment_service.py
+index 89bdb73..ef5d15d 100644
+--- a/tracker/services/comment_service.py
++++ b/tracker/services/comment_service.py
+@@ -12,7 +12,7 @@ def list_comments(user: User, issue_id: int) -> QuerySet[Comment]:
+ 
+ 
+ def add_comment(user: User, issue_id: int, body: object) -> Comment:
+-    issue = issue_service.require_issue_for_member(user, issue_id)
++    issue = issue_service.require_issue(issue_id)
+     if not isinstance(body, str) or not body.strip():
+         raise BadRequest("body is required")
+     comment = comments.add(issue.id, user.id, body.strip())

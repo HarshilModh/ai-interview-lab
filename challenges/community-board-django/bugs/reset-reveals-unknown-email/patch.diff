@@ -1,0 +1,13 @@
+diff --git a/board/services/password_reset_service.py b/board/services/password_reset_service.py
+index 336d00e..6dd10a3 100644
+--- a/board/services/password_reset_service.py
++++ b/board/services/password_reset_service.py
+@@ -24,7 +24,7 @@ def request_reset(email: object) -> None:
+         raise BadRequest("email is required")
+     user = users.get_by_email(email.strip())
+     if user is None:
+-        return
++        raise BadRequest("No account uses that email")
+ 
+     # Only the newest link works.
+     reset_tokens.delete_unused(user.id)

@@ -5,19 +5,37 @@
 #   ESC ] 697 ; P ; <shell pid> BEL        once, at startup
 #   ESC ] 697 ; C ; <base64 command> BEL   when a command starts (from PS0)
 #   ESC ] 697 ; D ; <exit status> BEL      when it ends (from PROMPT_COMMAND)
+#
+# In a cloud sandbox the connection can drop, and what is printed meanwhile is lost. There
+# LAB_MARKERS names a file that also gets every marker, and each marker ends with its number
+# (";<n>"), so the server can read the ones it missed and count none twice.
 
 HISTFILE=
 HISTCONTROL=
 HISTSIZE=1000
 
+__lab_file=${LAB_MARKERS:-}
+unset LAB_MARKERS
+__lab_n=1
+# __lab_mark <kind> <value> <number>
+__lab_mark() {
+  if [ -z "$__lab_file" ]; then
+    printf '\033]697;%s;%s\007' "$1" "$2"
+  else
+    { printf '%s;%s;%s\n' "$1" "$2" "$3" >> "$__lab_file"; } 2>/dev/null
+    printf '\033]697;%s;%s;%s\007' "$1" "$2" "$3"
+  fi
+}
 __lab_start() {
   local line
   line=$(HISTTIMEFORMAT= history 1 | sed 's/^ *[0-9]* *//')
-  printf '\033]697;C;%s\007' "$(printf '%s' "$line" | base64 -w0)"
+  # Runs in a subshell, where counting would be forgotten: __lab_end counts for both.
+  __lab_mark C "$(printf '%s' "$line" | base64 -w0)" $((__lab_n + 1))
 }
 __lab_end() {
   local status=$?
-  printf '\033]697;D;%s\007' "$status"
+  __lab_n=$((__lab_n + 2))
+  __lab_mark D "$status" "$__lab_n"
   return $status
 }
 
@@ -28,4 +46,4 @@ PS1='\[\033[36m\]\w\[\033[0m\] \$ '
 alias ll='ls -la'
 export PATH="/workspace/node_modules/.bin:$PATH"
 
-printf '\033]697;P;%s\007' "$$"
+__lab_mark P "$$" 1

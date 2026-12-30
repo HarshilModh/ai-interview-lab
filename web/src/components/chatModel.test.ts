@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ConversationTurn } from "../api";
 import {
-  endTurn, errorOpensSettings, failTurn, fromServer, inlinePieces, joinQueued, layoutTurn, modelChoices, newLiveTurn, paragraphs, parseReply, providerLabel, startingChoice, turnNote, windowFor, type Steer,
+  endTurn, errorOpensSettings, failTurn, fromServer, inlinePieces, joinQueued, layoutTurn, modelChoices, newLiveTurn, paragraphs, parseReply, proseBlocks, providerLabel, startingChoice, toolSummary, turnNote, windowFor, type Steer,
 } from "./chatModel";
 
 const steer = (id: string, state: Steer["state"], atChar: number | null, text = id): Steer => ({ id, text, state, atChar, reason: null });
@@ -122,6 +122,93 @@ describe("paragraphs and inline code", () => {
       { code: true, text: "x" },
     ]);
     expect(inlinePieces("a lone ` backtick")).toEqual([{ code: false, text: "a lone ` backtick" }]);
+  });
+});
+
+describe("bold, emphasis and links", () => {
+  const plain = (text: string) => ({ code: false, text });
+
+  it("marks **bold** and *emphasis*, also around inline code", () => {
+    expect(inlinePieces("**What it is:** an *API*.")).toEqual([
+      { code: false, text: "What it is:", strong: true }, plain(" an "), { code: false, text: "API", em: true }, plain("."),
+    ]);
+    expect(inlinePieces("**run `npm test` first**")).toEqual([
+      { code: false, text: "run ", strong: true }, { code: true, text: "npm test", strong: true }, { code: false, text: " first", strong: true },
+    ]);
+  });
+
+  it("leaves code, sums, globs and underscored names alone", () => {
+    for (const text of ["2*3*4", "a * b * c", "src/**/*.ts and test/**/*.ts", "**/*.ts or **/*.js", "the __init__ of snake_case_name", "a lone ** mark"]) {
+      expect(inlinePieces(text)).toEqual([plain(text)]);
+    }
+    expect(inlinePieces("`**/*`")).toEqual([{ code: true, text: "**/*" }]);
+  });
+
+  it("shows a link's label, and the address only when it is a website; nothing is clickable", () => {
+    expect(inlinePieces("see [src/app.ts](src/app.ts) now")).toEqual([plain("see src/app.ts now")]);
+    expect(inlinePieces("[docs](https://example.com/a)")).toEqual([plain("docs (https://example.com/a)")]);
+  });
+
+  it("closes an unfinished mark while the reply streams, and only then", () => {
+    expect(inlinePieces("- a **What it", true)).toEqual([plain("- a "), { code: false, text: "What it", strong: true }]);
+    expect(inlinePieces("open `src/ap", true)).toEqual([plain("open "), { code: true, text: "src/ap" }]);
+    expect(inlinePieces("next **", true)).toEqual([plain("next ")]);
+    expect(inlinePieces("a **What it")).toEqual([plain("a **What it")]);
+  });
+});
+
+describe("proseBlocks", () => {
+  const p = (text: string) => ({ kind: "p", text });
+
+  it("nests a list under the item it is indented below", () => {
+    expect(proseBlocks("Overview:\n\n- **What:** an API\n- **Parts:**\n  - `app.ts`: wires it\n  - `db`: stores it\n\nDone.")).toEqual([
+      p("Overview:"),
+      {
+        kind: "list", ordered: false, start: 1,
+        items: [
+          [p("**What:** an API")],
+          [p("**Parts:**"), { kind: "list", ordered: false, start: 1, items: [[p("`app.ts`: wires it")], [p("`db`: stores it")]] }],
+        ],
+      },
+      p("Done."),
+    ]);
+  });
+
+  it("keeps a numbered list together across blank lines, and its number after a code block", () => {
+    expect(proseBlocks("1. one\n\n2. two\n   more")).toEqual([{ kind: "list", ordered: true, start: 1, items: [[p("one")], [p("two\nmore")]] }]);
+    expect(proseBlocks("3. three")).toMatchObject([{ kind: "list", ordered: true, start: 3 }]);
+  });
+
+  it("starts a list right after a line of text, but not at a year", () => {
+    expect(proseBlocks("Check:\n* a\n* b").map((b) => b.kind)).toEqual(["p", "list"]);
+    expect(proseBlocks("It shipped in\n2024. Then it broke.")).toEqual([p("It shipped in\n2024. Then it broke.")]);
+  });
+
+  it("reads headings, quotes, rules and tables", () => {
+    expect(proseBlocks("### Where to look\n> a hint\n> more\n\n---\n| File | Role |\n|---|:--|\n| a.ts | routes |\n| b.ts |")).toEqual([
+      { kind: "heading", text: "Where to look" },
+      { kind: "quote", blocks: [p("a hint\nmore")] },
+      { kind: "rule" },
+      { kind: "table", head: ["File", "Role"], rows: [["a.ts", "routes"], ["b.ts", ""]] },
+    ]);
+  });
+
+  it("leaves plain prose, and HTML, as paragraphs of text", () => {
+    expect(proseBlocks("one\ntwo\n\n<b>three</b> | four")).toEqual([p("one\ntwo"), p("<b>three</b> | four")]);
+    expect(proseBlocks("-5 is negative\n#hashtag")).toEqual([p("-5 is negative\n#hashtag")]);
+  });
+
+  it("finishes on every prefix of a reply, as happens while it streams", () => {
+    const reply = "# T\n- **a**\n  1. `b`\n\n     c\n\n> q\n| x | y |\n|--|--|\n| 1 | 2 |\n* * *\n\u2022 z";
+    for (let n = 0; n <= reply.length; n++) expect(Array.isArray(proseBlocks(reply.slice(0, n)))).toBe(true);
+  });
+});
+
+describe("toolSummary", () => {
+  it("counts files once, and names searches, listings and refusals", () => {
+    const t = (tool: string, target: string, ok = true) => ({ tool, target, ok });
+    expect(toolSummary([t("list_files", "**/*"), t("read_file", "a.ts"), t("read_file", "a.ts"), t("read_file", "b.ts")])).toBe("Read 2 files, listed files");
+    expect(toolSummary([t("search", "x"), t("search", "y"), t("read_file", ".env", false)])).toBe("Searched 2 times, 1 refused");
   });
 });
 

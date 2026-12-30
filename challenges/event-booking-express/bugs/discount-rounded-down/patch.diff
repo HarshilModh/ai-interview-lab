@@ -1,0 +1,12 @@
+diff --git a/src/services/pricing.ts b/src/services/pricing.ts
+index 9d6bda6..6f66db7 100644
+--- a/src/services/pricing.ts
++++ b/src/services/pricing.ts
+@@ -6,6 +6,6 @@ export function totalCents(priceCents: number, seats: number): number {
+   const subtotal = priceCents * seats;
+   if (seats < GROUP_SIZE) return subtotal;
+ 
+-  const discount = Math.round((subtotal * GROUP_DISCOUNT_PERCENT) / 100);
++  const discount = Math.floor((subtotal * GROUP_DISCOUNT_PERCENT) / 100);
+   return subtotal - discount;
+ }

@@ -1,0 +1,17 @@
+/* ---------- the tech stack choice on a challenge card (StackChoice.tsx) ---------- */
+.stack-choice { display: inline-flex; flex-wrap: wrap; gap: 2px; margin-top: 10px; padding: 2px; border-radius: var(--rounded-md); background: var(--fill-1); box-shadow: inset 0 0 0 1px var(--hairline); }
+.picker .challenge-card .stack-choice button[role="radio"] { padding: 4px 10px; border: 0; border-radius: var(--rounded-sm); background: none; box-shadow: none; color: var(--muted); font: 400 12.5px/1.4 var(--font-text); }
+.picker .challenge-card .stack-choice button[role="radio"]:hover { color: var(--ink); }
+.picker .challenge-card .stack-choice button[role="radio"][aria-checked="true"] { background: var(--fill-3); color: var(--ink); font-weight: 500; }
+.picker .challenge-card .stack-choice button[role="radio"]:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+/* The attempt's stack beside its title: the title gives way first. */
+.topbar-stack { flex-shrink: 0; color: var(--muted); font-size: var(--text-xs); white-space: nowrap; }
+/* With the stack named, narrower windows need the room: the dot stays, and its words are still read out. */
+@media (max-width: 1320px) {
+  .topbar .status-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+
+/* Python and Java test names are one long word: break them instead of cutting them off. */
+.test-row { overflow-wrap: anywhere; }
+.test-row > :first-child { flex-shrink: 0; }

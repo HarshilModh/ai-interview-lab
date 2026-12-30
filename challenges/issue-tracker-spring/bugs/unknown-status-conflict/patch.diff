@@ -1,0 +1,13 @@
+diff --git a/src/main/java/dev/practice/tracker/service/IssueService.java b/src/main/java/dev/practice/tracker/service/IssueService.java
+index cf4c696..72259e6 100644
+--- a/src/main/java/dev/practice/tracker/service/IssueService.java
++++ b/src/main/java/dev/practice/tracker/service/IssueService.java
+@@ -68,7 +68,7 @@ public class IssueService {
+     @Transactional
+     public Issue changeStatus(User user, long issueId, String status) {
+         Issue issue = requireIssueForMember(user, issueId);
+-        Status next = parseStatus(status);
++        Status next = Status.parse(status).orElse(null);
+         if (!Workflow.canMove(issue.getStatus(), next)) {
+             throw new ConflictException(
+                 "An issue cannot go from " + issue.getStatus().text() + " to " + status);

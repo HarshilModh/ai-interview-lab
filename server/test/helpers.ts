@@ -18,7 +18,7 @@ export const IMAGE = "interview-sandbox";
  */
 export const ORIGINAL_SIX = ["missing-list-500", "duplicate-item", "remove-noop", "recs-include-listed", "create-status", "page-off-by-one"];
 
-export const IMAGE_VERSION = 2;
+export const IMAGE_VERSION = 4;
 
 function probe(args: string[]): boolean {
   try {
@@ -83,7 +83,8 @@ export function fakeAssistant(
  */
 export function stubSandbox(): Sandbox {
   return {
-    available: async () => ({ engine: true, image: "current" }),
+    available: async () => ({ engine: true, image: "current", todo: null }),
+    setupTodo: { title: "Finish setup", message: "Set up the stub.", short: "Set up the stub" },
     depsReady: async () => true,
     start: async () => {},
     ensure: async () => {},
@@ -91,7 +92,10 @@ export function stubSandbox(): Sandbox {
     runOnce: async () => {
       throw new Error("the stub sandbox cannot run tests");
     },
-    shell: () => ({ file: "true", args: [] }),
+    openShell: async () => ({ onData: () => {}, onExit: () => {}, write: () => {}, resize: () => {}, kill: () => {} }),
+    push: async () => {},
+    pull: async () => {},
+    tidy: async () => {},
     stop: async () => {},
     status: async () => "running",
     cleanupOrphans: async () => 0,

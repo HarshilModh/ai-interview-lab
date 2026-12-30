@@ -1,0 +1,13 @@
+diff --git a/src/main/java/dev/practice/tracker/service/Workflow.java b/src/main/java/dev/practice/tracker/service/Workflow.java
+index 6ad454a..d81dfc8 100644
+--- a/src/main/java/dev/practice/tracker/service/Workflow.java
++++ b/src/main/java/dev/practice/tracker/service/Workflow.java
+@@ -13,7 +13,7 @@ final class Workflow {
+     private static final Map<Status, Set<Status>> TRANSITIONS = Map.of(
+         Status.OPEN, EnumSet.of(Status.IN_PROGRESS, Status.CLOSED),
+         Status.IN_PROGRESS, EnumSet.of(Status.OPEN, Status.CLOSED),
+-        Status.CLOSED, EnumSet.of(Status.OPEN));
++        Status.CLOSED, EnumSet.of(Status.OPEN, Status.IN_PROGRESS));
+ 
+     private Workflow() {}
+ 

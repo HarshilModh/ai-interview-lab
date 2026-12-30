@@ -1,0 +1,41 @@
+{
+  "id": "issue-tracker-django",
+  "problem": "issue-tracker",
+  "title": "Issue Tracker",
+  "summary": "Projects, members and issues moving through a status workflow, with assignees and comments.",
+  "stack": "Django + Django REST Framework + pytest (SQLite)",
+  "stackName": "Django",
+  "runtime": "python",
+  "mode": "bugfix",
+  "timeLimitMin": 60,
+  "bugCount": 6,
+  "testCmd": "/opt/venv/bin/python manage.py check && /opt/venv/bin/pytest -p no:cacheprovider -o junit_family=xunit1 --junitxml=/out/junit.xml",
+  "reportParser": "junit-xml",
+  "reportFile": "junit.xml",
+  "depsTarget": "/opt/venv",
+  "typecheckCmd": "/opt/venv/bin/python -m compileall -q . && /opt/venv/bin/python manage.py check",
+  "bugs": [
+    "title-blank-accepted",
+    "comments-newest-first",
+    "page-size-ignored",
+    "status-change-stale",
+    "unknown-status-conflict",
+    "comment-count-stale",
+    "assignee-filter-cross-project",
+    "non-member-can-comment",
+    "closed-to-in-progress",
+    "issue-author-deletes-comments"
+  ],
+  "protected": [
+    "tests/**",
+    "**/conftest.py",
+    "{,.}pytest.ini",
+    "{,.}pytest.toml",
+    "pyproject.toml",
+    "setup.cfg",
+    "tox.ini",
+    "requirements.*",
+    "manage.py",
+    "config/settings.py"
+  ]
+}

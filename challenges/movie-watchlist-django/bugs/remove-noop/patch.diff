@@ -1,0 +1,10 @@
+diff --git a/watchlists/repositories/items.py b/watchlists/repositories/items.py
+index f9991df..e5c87e1 100644
+--- a/watchlists/repositories/items.py
++++ b/watchlists/repositories/items.py
+@@ -21,4 +21,4 @@ def add(watchlist: Watchlist, movie: Movie) -> ListItem:
+ 
+ 
+ def remove(list_id: int, movie_id: int) -> None:
+-    ListItem.objects.filter(watchlist_id=list_id, movie_id=movie_id).delete()
++    ListItem.objects.filter(watchlist_id=movie_id, movie_id=list_id).delete()

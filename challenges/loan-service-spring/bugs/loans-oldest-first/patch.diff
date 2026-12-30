@@ -1,0 +1,13 @@
+diff --git a/src/main/java/dev/practice/loans/repository/LoanRepository.java b/src/main/java/dev/practice/loans/repository/LoanRepository.java
+index 2dc417e..1d1035f 100644
+--- a/src/main/java/dev/practice/loans/repository/LoanRepository.java
++++ b/src/main/java/dev/practice/loans/repository/LoanRepository.java
+@@ -15,7 +15,7 @@ public interface LoanRepository extends JpaRepository<Loan, Long>, JpaSpecificat
+         if (!statuses.isEmpty()) {
+             wanted = wanted.and(inAnyOf(statuses));
+         }
+-        return findAll(wanted, Sort.by("id").descending());
++        return findAll(wanted, Sort.by("id"));
+     }
+ 
+     /** Every loan, newest first, optionally only those in the given statuses. */

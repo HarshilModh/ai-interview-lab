@@ -1,0 +1,13 @@
+diff --git a/src/main/java/dev/practice/tracker/service/IssueService.java b/src/main/java/dev/practice/tracker/service/IssueService.java
+index cf4c696..5b90792 100644
+--- a/src/main/java/dev/practice/tracker/service/IssueService.java
++++ b/src/main/java/dev/practice/tracker/service/IssueService.java
+@@ -50,7 +50,7 @@ public class IssueService {
+         projects.requireMember(projectId, user.getId());
+ 
+         JsonNode title = input.path("title");
+-        if (!title.isString() || title.stringValue().isBlank()) {
++        if (!title.isString() || title.stringValue().isEmpty()) {
+             throw new BadRequestException("title is required");
+         }
+ 

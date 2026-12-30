@@ -1,0 +1,8 @@
+{
+  "ticket": "An event with two free seats shows a negative number of seats left as soon as a large group joins its waitlist.",
+  "category": "wrong aggregate",
+  "fix": "The EVENTS query in EventRepository subtracts the seats of every booking that is not cancelled; waiting bookings hold no seats, so only confirmed ones may be summed.",
+  "tests": [
+    "one event counts confirmed seats and waiting bookings"
+  ]
+}

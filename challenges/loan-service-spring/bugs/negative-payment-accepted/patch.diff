@@ -1,0 +1,17 @@
+diff --git a/src/main/java/dev/practice/loans/service/PaymentService.java b/src/main/java/dev/practice/loans/service/PaymentService.java
+index ab8c8f8..b46b6ff 100644
+--- a/src/main/java/dev/practice/loans/service/PaymentService.java
++++ b/src/main/java/dev/practice/loans/service/PaymentService.java
+@@ -42,8 +42,11 @@ public class PaymentService {
+             throw new ForbiddenException("Only the borrower can pay this loan");
+         }
+ 
+-        long amountCents = WholeNumbers.require(amount, 1, NO_LIMIT,
++        long amountCents = WholeNumbers.require(amount, -NO_LIMIT, NO_LIMIT,
+             "amountCents must be a positive whole number of cents");
++        if (amountCents == 0) {
++            throw new BadRequestException("amountCents must be a positive whole number of cents");
++        }
+         if (loan.getStatus() != LoanStatus.FUNDED) {
+             throw new ConflictException("A " + loan.getStatus().text() + " loan cannot be paid");
+         }

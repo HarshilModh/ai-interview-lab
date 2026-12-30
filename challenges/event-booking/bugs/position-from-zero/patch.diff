@@ -1,0 +1,10 @@
+diff --git a/bookings/services/waitlist.py b/bookings/services/waitlist.py
+index 342c9bf..37ff751 100644
+--- a/bookings/services/waitlist.py
++++ b/bookings/services/waitlist.py
+@@ -26,4 +26,4 @@ def position(booking: Booking) -> int | None:
+     if booking.status != Booking.Status.WAITLISTED:
+         return None
+     queue = list(bookings.waitlist(booking.event).values_list("id", flat=True))
+-    return queue.index(booking.id) + 1
++    return queue.index(booking.id)

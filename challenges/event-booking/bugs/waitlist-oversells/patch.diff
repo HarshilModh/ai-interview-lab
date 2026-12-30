@@ -1,0 +1,12 @@
+diff --git a/bookings/services/waitlist.py b/bookings/services/waitlist.py
+index 342c9bf..9c9bc54 100644
+--- a/bookings/services/waitlist.py
++++ b/bookings/services/waitlist.py
+@@ -18,7 +18,6 @@ def promote(event: Event) -> None:
+         if booking.seats > free:
+             break
+         bookings.set_status(booking, Booking.Status.CONFIRMED)
+-        free -= booking.seats
+ 
+ 
+ def position(booking: Booking) -> int | None:

@@ -1,0 +1,8 @@
+{
+  "ticket": "After making a payment, the confirmation still shows the balance from before the payment.",
+  "category": "stale response",
+  "fix": "payment_service.pay returns the loan it loaded before saving the payment; it must load the loan again after set_balance.",
+  "tests": [
+    "tests.test_payments test_a_payment_returns_the_loan_with_its_new_balance"
+  ]
+}

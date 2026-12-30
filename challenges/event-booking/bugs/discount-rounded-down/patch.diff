@@ -1,0 +1,11 @@
+diff --git a/bookings/services/pricing.py b/bookings/services/pricing.py
+index 97c3bc8..2c987e7 100644
+--- a/bookings/services/pricing.py
++++ b/bookings/services/pricing.py
+@@ -7,5 +7,5 @@ def total_cents(price_cents: int, seats: int) -> int:
+     subtotal = price_cents * seats
+     if seats < GROUP_SIZE:
+         return subtotal
+-    discount = (subtotal * GROUP_DISCOUNT_PERCENT + 50) // 100
++    discount = subtotal * GROUP_DISCOUNT_PERCENT // 100
+     return subtotal - discount

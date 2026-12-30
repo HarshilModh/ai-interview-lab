@@ -1,0 +1,11 @@
+{
+  "title": "The path has wrong turns in it",
+  "approach": "The search adds each cell to the path when it enters it, but never takes it out when the cell turns out to be a dead end. Removing the cell before going back leaves only the route.",
+  "tests": [
+    "tests.test_stage_1 test_leaves_out_a_dead_end",
+    "tests.test_stage_1 test_leaves_out_a_long_dead_end",
+    "tests.test_stage_1 test_leaves_out_several_dead_ends",
+    "tests.test_stage_1 test_every_step_goes_to_the_next_cell",
+    "tests.test_stage_1 test_says_when_every_way_is_a_dead_end"
+  ]
+}

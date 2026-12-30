@@ -1,0 +1,13 @@
+diff --git a/loans/services/loan_service.py b/loans/services/loan_service.py
+index 81a0182..bbb8eef 100644
+--- a/loans/services/loan_service.py
++++ b/loans/services/loan_service.py
+@@ -53,7 +53,7 @@ def fund(user: User, loan_id: int) -> Loan:
+     if user.role != Role.LENDER:
+         raise Forbidden("Only lenders can fund loans")
+     loan = require_loan(loan_id)
+-    if loan.status != LoanStatus.REQUESTED:
++    if loan.status == LoanStatus.REPAID:
+         raise Conflict(f"A {loan.status} loan cannot be funded")
+     loans.mark_funded(loan_id, clock.now())
+     return require_loan(loan_id)

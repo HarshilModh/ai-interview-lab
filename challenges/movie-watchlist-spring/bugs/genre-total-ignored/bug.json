@@ -1,0 +1,8 @@
+{
+  "ticket": "Filtering the catalogue by genre shows the right movies, but the total still counts every movie.",
+  "category": "missing filter",
+  "fix": "MovieService.browse always counts the whole catalogue; with a genre it must count only that genre (movies.countByGenre).",
+  "tests": [
+    "dev.practice.watchlist.MoviesTest filtersByGenre"
+  ]
+}

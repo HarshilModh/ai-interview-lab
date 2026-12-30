@@ -2,6 +2,7 @@
  * The sandbox shell (sandbox/bashrc) writes private escape sequences into the
  * terminal stream:   ESC ] 6 9 7 ; <kind> ; <value> BEL
  *   P = shell process id, C = command started (base64 text), D = command ended (exit status)
+ * In a cloud sandbox the marker's number follows:   ; <n>   (see sandbox/cloudShell.ts)
  *
  * MarkerParser removes them from the stream and reports them. It works on
  * bytes and copes with a sequence split across any number of chunks.
@@ -9,6 +10,8 @@
 export interface Marker {
   kind: "P" | "C" | "D";
   value: string;
+  /** Counts up from 1. Only in a cloud sandbox. */
+  n?: number;
 }
 
 const PREFIX = Buffer.from("\x1b]697;");
@@ -55,8 +58,8 @@ export class MarkerParser {
         break;
       }
       const body = rest.subarray(PREFIX.length, end).toString("latin1");
-      const m = /^([PCD]);(.*)$/s.exec(body);
-      if (m) markers.push({ kind: m[1] as Marker["kind"], value: m[2] });
+      const m = /^([PCD]);([^;]*)(?:;(\d{1,9}))?$/.exec(body);
+      if (m) markers.push({ kind: m[1] as Marker["kind"], value: m[2], ...(m[3] ? { n: Number(m[3]) } : {}) });
       i = esc + end + 1;
     }
     return { clean: out.length === 1 ? out[0] : Buffer.concat(out), markers };

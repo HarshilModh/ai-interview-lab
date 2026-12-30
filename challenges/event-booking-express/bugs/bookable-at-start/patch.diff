@@ -1,0 +1,13 @@
+diff --git a/src/services/eventService.ts b/src/services/eventService.ts
+index 1434ab5..c77c0ec 100644
+--- a/src/services/eventService.ts
++++ b/src/services/eventService.ts
+@@ -59,7 +59,7 @@ export class EventService {
+     if (event.status === 'cancelled') {
+       throw new ConflictError('the event is cancelled');
+     }
+-    if (event.startsAt <= this.clock.now()) {
++    if (event.startsAt < this.clock.now()) {
+       throw new ConflictError('the event has already started');
+     }
+   }

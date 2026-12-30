@@ -1,0 +1,13 @@
+diff --git a/src/services/waitlist.ts b/src/services/waitlist.ts
+index 062ea7c..470d859 100644
+--- a/src/services/waitlist.ts
++++ b/src/services/waitlist.ts
+@@ -21,7 +21,7 @@ export class Waitlist {
+   promote(event: Event): void {
+     let free = this.freeSeats(event);
+     for (const booking of this.bookings.findWaitlist(event.id)) {
+-      if (booking.seats > free) break;
++      if (booking.seats > free) continue;
+ 
+       this.bookings.setStatus(booking.id, 'confirmed');
+       free -= booking.seats;

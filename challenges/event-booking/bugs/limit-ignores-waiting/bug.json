@@ -1,0 +1,8 @@
+{
+  "ticket": "One person got around the limit of 6 seats at a sold-out event by joining the waitlist several times.",
+  "category": "wrong rows: status left out",
+  "fix": "seats_held_by() in repositories/bookings.py counts confirmed seats only; seats on the waitlist count towards the limit too.",
+  "tests": [
+    "tests.test_bookings.TestSeatsPerPerson test_waiting_seats_count"
+  ]
+}

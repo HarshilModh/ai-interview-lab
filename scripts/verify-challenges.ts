@@ -8,9 +8,14 @@
 //   4. every pair that may be drawn together fails exactly the union of their tests
 //   5. every bug can be drawn (and how often it is, and how many distinct draws there are)
 //   6. 20 seeded draws fail exactly the union, and leaving any one bug out turns exactly its tests green
+// A staged challenge has no pool: its checks are in verify-staged.ts (docs/authoring-stages.md).
 // Tests run in the sandbox image with no network, like a real attempt.
 //
+// The versions of a problem in different stacks are compared first (versions.ts).
+//
 // Options: --challenge <id>   only this challenge (its pool may be empty while it is being authored)
+//          --problem <id>     only the versions of this problem
+//          --stack <name>     only this tech stack ("Express", "Django", "Spring Boot")
 //          --jobs <n>         test runs at once (default 4)
 //          --seed <n>         draws use seeds n..n+19 (default 1)
 //          --dir <path>       challenges folder (default ./challenges)
@@ -20,11 +25,17 @@ import os from "node:os";
 import path from "node:path";
 import picomatch from "picomatch";
 // Plain JavaScript helpers shared with setup and doctor.
-import { CHALLENGES_DIR, IMAGE, depsVolume, engineRunning, imageCurrent, lockHash, volumeHash } from "./lib.mjs";
+import { CHALLENGES_DIR, IMAGE, depsVolume, engineRunning, imageCurrent, lockHash, runtimeOf, volumeHash } from "./lib.mjs";
 // The same pool rules the server uses to draw an attempt's bugs.
 import {
   canBeDrawn, conflicts, countDraws, draw, patchFiles, patchProblems, unknownConflicts, type Conflicts, type PoolBug,
 } from "../server/src/pool.js";
+// The same report readers the server scores with, so the two cannot disagree on a test's name or result.
+import { reportParsers, type ReportParser } from "../server/src/reportParsers.js";
+import { parseProblem } from "../server/src/challenges.js";
+import { applyPatch, copySolution } from "../server/src/stages.js";
+import { problemsOf, versionProblems, type Version } from "./versions.js";
+import { verifyStaged, type Prepared, type StagedRun } from "./verify-staged.js";
 
 const DRAWS = 20;
 const FREQUENCY_SEEDS = 1000;
@@ -47,6 +58,8 @@ function intOption(name: string, fallback: number, min: number): number {
   return n;
 }
 const onlyChallenge = option("challenge");
+const onlyProblem = option("problem");
+const onlyStack = option("stack")?.toLowerCase();
 const jobs = intOption("jobs", 4, 1);
 const baseSeed = intOption("seed", 1, 0);
 const challengesDir = path.resolve(option("dir") ?? CHALLENGES_DIR);
@@ -68,8 +81,16 @@ function failStage(id: string, problems: string[]): never {
 interface ChallengeDef {
   id: string;
   dir: string;
+  title: string;
+  problem: string;
+  stackName: string | null;
+  timeLimitMin: number;
   testCmd: string;
+  reportParser: ReportParser;
   reportFile: string;
+  runtime?: string;
+  mode?: unknown;
+  stages: string[];
   depsTarget: string;
   summary?: unknown;
   typecheckCmd?: string;
@@ -89,14 +110,17 @@ function readChallenges(): ChallengeDef[] {
   return fs
     .readdirSync(challengesDir)
     .filter((d) => fs.existsSync(path.join(challengesDir, d, "challenge.json")))
-    .filter((d) => !onlyChallenge || d === onlyChallenge)
     .map((id) => {
       const raw = JSON.parse(fs.readFileSync(path.join(challengesDir, id, "challenge.json"), "utf8"));
       return {
         ...raw,
         id,
         dir: path.join(challengesDir, id),
+        depsTarget: raw.depsTarget || runtimeOf({ ...raw, id }).depsTarget,
+        problem: parseProblem(raw.problem, id),
+        stackName: raw.stackName ?? null,
         bugs: Array.isArray(raw.bugs) ? raw.bugs : [],
+        stages: Array.isArray(raw.stages) ? raw.stages : [],
         protected: Array.isArray(raw.protected) ? raw.protected : [],
       };
     });
@@ -115,13 +139,22 @@ function readBug(c: ChallengeDef, id: string): BugDef {
   };
 }
 
+/** What the versions of a problem are compared by. A file that is missing is reported by the structure checks. */
+function asVersion(c: ChallengeDef): Version {
+  const task = path.join(c.dir, "README.md");
+  return {
+    id: c.id, problem: c.problem, stackName: c.stackName, title: c.title, summary: String(c.summary ?? ""),
+    task: fs.existsSync(task) ? fs.readFileSync(task, "utf8") : "", timeLimitMin: c.timeLimitMin, bugCount: c.bugCount, reportParser: c.reportParser,
+    bugs: c.bugs.filter((id) => fs.existsSync(path.join(c.dir, "bugs", id, "bug.json"))).map((id) => {
+      const b = readBug(c, id);
+      return { id, ticket: String(b.ticket ?? ""), category: String(b.category ?? ""), tests: b.tests };
+    }),
+  };
+}
+
 // ---------- test runs ----------
 
-interface RunResult {
-  all: Set<string>;
-  failed: Set<string>;
-  files: Set<string>;
-}
+type RunResult = StagedRun;
 
 /** A small queue so at most `jobs` containers run at once. */
 let running = 0;
@@ -137,20 +170,29 @@ async function slot<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Copy the solution, apply the bugs and run the challenge's type check in the sandbox. */
-async function typecheckWith(c: ChallengeDef, ids: string[]): Promise<string | null> {
+/** The solution with some bugs applied. */
+function withBugs(c: ChallengeDef, ids: string[]): Prepared {
+  return {
+    what: label(ids),
+    build: async (dest) => {
+      copySolution(c.dir, dest);
+      for (const b of ids) {
+        await applyPatch(path.join(c.dir, "bugs", b, "patch.diff"), dest).catch((e) => {
+          throw new Error(`bug "${b}" does not apply${ids.length > 1 ? ` together with ${label(ids)}` : ""}:\n${String(e.stderr || e.message).trim()}`);
+        });
+      }
+    },
+  };
+}
+
+/** Run the challenge's type check on a repository in the sandbox. The problem as text, or null. */
+async function typecheck(c: ChallengeDef, repo: Prepared): Promise<string | null> {
   return slot(async () => {
     runCount++;
     const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "lab-tsc-")));
     try {
       const ws = path.join(base, "workspace");
-      fs.cpSync(path.join(c.dir, "solution"), ws, { recursive: true, filter: (s) => path.basename(s) !== "node_modules" });
-      for (const b of ids) {
-        const r = await exec("git", ["apply", "--whitespace=nowarn", path.join(c.dir, "bugs", b, "patch.diff")], {
-          cwd: ws, env: { ...process.env, GIT_CEILING_DIRECTORIES: base },
-        });
-        if (r.code !== 0) return `bug "${b}" does not apply:\n${r.out.trim()}`;
-      }
+      await repo.build(ws);
       const r = await exec("docker", [
         "run", "--rm", "--init", "--network", "none",
         "--user", `${process.getuid!()}:${process.getgid!()}`,
@@ -158,12 +200,13 @@ async function typecheckWith(c: ChallengeDef, ids: string[]): Promise<string | n
         "-v", `${ws}:/workspace`, "-v", `${depsVolume(c.id)}:${c.depsTarget}:ro`,
         "-w", "/workspace", IMAGE, "sh", "-lc", c.typecheckCmd!,
       ]);
-      return r.code === 0 ? null : `${label(ids)} fails the type check, which would point a candidate at the bug:\n${r.out.trim().slice(0, 2000)}`;
+      return r.code === 0 ? null : `${repo.what} fails the type check, which would point a candidate at the problem:\n${r.out.trim().slice(0, 2000)}`;
     } finally {
       fs.rmSync(base, { recursive: true, force: true });
     }
   });
 }
+const typecheckWith = (c: ChallengeDef, ids: string[]) => typecheck(c, withBugs(c, ids)).catch((e) => (e as Error).message);
 
 function exec(cmd: string, argv: string[], opts: { cwd?: string; env?: NodeJS.ProcessEnv } = {}): Promise<{ code: number; out: string }> {
   return new Promise((resolve) => {
@@ -179,8 +222,8 @@ function exec(cmd: string, argv: string[], opts: { cwd?: string; env?: NodeJS.Pr
 let runCount = 0;
 const label = (ids: string[]) => (ids.length ? `[${ids.join(", ")}]` : "the solution");
 
-/** Copy the solution, apply the bugs, run the tests in the sandbox. Throws a readable message on failure. */
-async function runWith(c: ChallengeDef, ids: string[]): Promise<RunResult> {
+/** Run the challenge's tests on a repository in the sandbox. Throws a readable message on failure. */
+async function runTests(c: ChallengeDef, repo: Prepared): Promise<RunResult> {
   return slot(async () => {
     runCount++;
     const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "lab-verify-")));
@@ -188,13 +231,7 @@ async function runWith(c: ChallengeDef, ids: string[]): Promise<RunResult> {
       const ws = path.join(base, "workspace");
       const out = path.join(base, "out");
       fs.mkdirSync(out);
-      fs.cpSync(path.join(c.dir, "solution"), ws, { recursive: true, filter: (s) => path.basename(s) !== "node_modules" });
-      for (const b of ids) {
-        const r = await exec("git", ["apply", "--whitespace=nowarn", path.join(c.dir, "bugs", b, "patch.diff")], {
-          cwd: ws, env: { ...process.env, GIT_CEILING_DIRECTORIES: base },
-        });
-        if (r.code !== 0) throw new Error(`bug "${b}" does not apply${ids.length > 1 ? ` together with ${label(ids)}` : ""}:\n${r.out.trim()}`);
-      }
+      await repo.build(ws);
       const r = await exec("docker", [
         "run", "--rm", "--init", "--network", "none",
         "--user", `${process.getuid!()}:${process.getgid!()}`,
@@ -204,18 +241,26 @@ async function runWith(c: ChallengeDef, ids: string[]): Promise<RunResult> {
         "-w", "/workspace", IMAGE, "sh", "-lc", c.testCmd,
       ]);
       const report = path.join(out, c.reportFile);
-      if (!fs.existsSync(report)) throw new Error(`the test run with ${label(ids)} produced no report:\n${r.out.trim().slice(-2000)}`);
-      const json = JSON.parse(fs.readFileSync(report, "utf8"));
-      const result: RunResult = { all: new Set(), failed: new Set(), files: new Set() };
-      for (const file of json.testResults) {
-        result.files.add(String(file.name).replace("/workspace/", ""));
-        if (file.assertionResults.length === 0 && file.status === "failed") {
-          throw new Error(`a test file failed to run with ${label(ids)}:\n${String(file.message).slice(0, 2000)}`);
-        }
-        for (const t of file.assertionResults) {
-          result.all.add(t.fullName);
-          if (t.status !== "passed") result.failed.add(t.fullName);
-        }
+      if (!fs.existsSync(report)) throw new Error(`the test run with ${repo.what} produced no report:\n${r.out.trim().slice(-2000)}`);
+      const parsed = reportParsers[c.reportParser](fs.readFileSync(report, "utf8"));
+      if (!parsed) throw new Error(`the report of the test run with ${repo.what} cannot be read as ${c.reportParser}:\n${r.out.trim().slice(-2000)}`);
+      if (parsed.fileErrors.length > 0) {
+        const { file, message } = parsed.fileErrors[0];
+        throw new Error(`a test file failed to run with ${repo.what}: ${file}\n${message.slice(0, 2000)}`);
+      }
+      const result: RunResult = { all: new Set(), failed: new Set(), files: new Set(), fileOf: new Map() };
+      for (const t of parsed.tests) {
+        // Without it the check that every test file is protected would pass by seeing no files.
+        if (!t.file) throw new Error(`the report does not say which file "${t.name}" is in (for pytest, add \`-o junit_family=xunit1\` to the test command)`);
+        result.files.add(t.file);
+        result.fileOf.set(t.name, t.file);
+        result.all.add(t.name);
+        if (t.status !== "passed") result.failed.add(t.name);
+      }
+      // A challenge has no skipped tests: one would hide a bug, so it counts as failing.
+      for (const name of parsed.skipped) {
+        result.all.add(name);
+        result.failed.add(name);
       }
       return result;
     } finally {
@@ -228,7 +273,7 @@ async function runWith(c: ChallengeDef, ids: string[]): Promise<RunResult> {
 const memo = new Map<string, Promise<RunResult>>();
 function runSet(c: ChallengeDef, ids: string[]): Promise<RunResult> {
   const key = `${c.id}:${[...ids].sort().join(",")}`;
-  if (!memo.has(key)) memo.set(key, runWith(c, [...ids].sort()));
+  if (!memo.has(key)) memo.set(key, runTests(c, withBugs(c, [...ids].sort())));
   return memo.get(key)!;
 }
 
@@ -249,13 +294,22 @@ function mismatch(got: Set<string>, want: Set<string>): string {
 
 async function verify(c: ChallengeDef): Promise<void> {
   console.log(`\n${c.id}`);
-  if (volumeHash(depsVolume(c.id)) !== lockHash(c.dir)) die(`${c.id}: dependencies missing or out of date. Run \`npm run setup\`.`);
+  if (volumeHash(depsVolume(c.id)) !== lockHash(c.dir, c.runtime)) die(`${c.id}: dependencies missing or out of date. Run \`npm run setup\`.`);
 
   // 1. Structure
   const problems: string[] = [];
+  if (!Object.hasOwn(reportParsers, c.reportParser)) problems.push(`"reportParser" is ${JSON.stringify(c.reportParser)}; expected one of ${Object.keys(reportParsers).join(", ")}`);
   if (typeof c.summary !== "string" || !c.summary.trim()) problems.push(`"summary" is missing: one line on what the service does, shown in the picker`);
   else if (c.summary.length > 100) problems.push(`"summary" is ${c.summary.length} characters; keep it to 100`);
   if (!fs.existsSync(path.join(c.dir, "README.md"))) problems.push(`README.md is missing: the task text shown above the tickets when an attempt starts`);
+  if (c.mode !== undefined && c.mode !== "bugfix" && c.mode !== "staged") problems.push(`"mode" is ${JSON.stringify(c.mode)}; expected bugfix or staged`);
+  if (c.mode === "staged") {
+    if (problems.length) failStage(c.id, problems);
+    const result = await verifyStaged(c, { test: (p) => runTests(c, p), typecheck: (p) => typecheck(c, p) }, c);
+    if (result.problems.length) failStage(c.id, result.problems);
+    for (const line of result.passed) console.log(`  ✓ ${line}`);
+    return;
+  }
   // While a challenge is being authored its pool may be empty; check the solution only.
   const authoring = c.bugs.length === 0 && onlyChallenge === c.id;
   const bugsDir = path.join(c.dir, "bugs");
@@ -401,9 +455,20 @@ function conflictsOf(id: string, pool: string[], c: Conflicts): string[] {
 
 if (!engineRunning()) die("Docker is not running. Start it and try again.");
 if (!imageCurrent()) die("Sandbox image missing or out of date. Run `npm run setup` first.");
-const challenges = readChallenges();
-if (challenges.length === 0) die(onlyChallenge ? `No challenge "${onlyChallenge}" in ${challengesDir}.` : "No challenges found.");
+const all = readChallenges();
+const challenges = all.filter((c) =>
+  (!onlyChallenge || c.id === onlyChallenge) && (!onlyProblem || c.problem === onlyProblem) && (!onlyStack || c.stackName?.toLowerCase() === onlyStack));
+if (challenges.length === 0) {
+  const asked = [onlyChallenge && `challenge "${onlyChallenge}"`, onlyProblem && `problem "${onlyProblem}"`, onlyStack && `stack "${onlyStack}"`].filter(Boolean);
+  die(asked.length ? `No ${asked.join(" with ")} in ${challengesDir}.` : "No challenges found.");
+}
 
 const started = Date.now();
+const chosen = new Set(challenges.map((c) => c.problem));
+for (const versions of problemsOf(all.filter((c) => chosen.has(c.problem) && c.mode !== "staged").map(asVersion))) {
+  const problems = versionProblems(versions);
+  if (problems.length) failStage(versions[0].problem, problems);
+  console.log(`\n${versions[0].problem}: ${versions.map((v) => v.stackName).join(", ")} are the same problem`);
+}
 for (const c of challenges) await verify(c);
 console.log(`\nAll challenges verified: ${runCount} test runs in ${Math.round((Date.now() - started) / 1000)} s with ${jobs} at once.`);

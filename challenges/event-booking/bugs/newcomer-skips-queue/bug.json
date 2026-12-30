@@ -1,0 +1,8 @@
+{
+  "ticket": "I have been on the waitlist for a week, and someone who booked today got a seat straight away.",
+  "category": "missing state check",
+  "fix": "book() in services/booking_service.py only checks the free seats; when others are already waiting, a new booking must join the waitlist behind them.",
+  "tests": [
+    "tests.test_waitlist.TestJoining test_a_booking_that_fits_still_waits_behind_others"
+  ]
+}

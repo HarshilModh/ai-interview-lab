@@ -1,0 +1,15 @@
+diff --git a/tracker/repositories/comments.py b/tracker/repositories/comments.py
+index 19c524c..78128a4 100644
+--- a/tracker/repositories/comments.py
++++ b/tracker/repositories/comments.py
+@@ -8,8 +8,8 @@ def get(comment_id: int) -> Comment | None:
+ 
+ 
+ def for_issue(issue_id: int) -> QuerySet[Comment]:
+-    """An issue's comments, in the order they were written."""
+-    return Comment.objects.filter(issue_id=issue_id).order_by("id")
++    """An issue's comments."""
++    return Comment.objects.filter(issue_id=issue_id).order_by("-id")
+ 
+ 
+ def add(issue_id: int, author_id: int, body: str) -> Comment:

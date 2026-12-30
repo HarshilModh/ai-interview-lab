@@ -7,7 +7,10 @@ import "./theme/tokens.css";
 import "./theme/components.css";
 import "./theme/motion.css";
 import "./theme/replay.css";
+import "./theme/stages.css";
 import "./theme/narrative.css";
+import "./theme/finish.css";
+import "./theme/stacks.css";
 import { App } from "./App";
 
 createRoot(document.getElementById("root")!).render(

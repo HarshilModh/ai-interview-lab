@@ -1,0 +1,13 @@
+diff --git a/src/main/java/dev/practice/board/service/PasswordResetService.java b/src/main/java/dev/practice/board/service/PasswordResetService.java
+index f63dbd7..1e245e7 100644
+--- a/src/main/java/dev/practice/board/service/PasswordResetService.java
++++ b/src/main/java/dev/practice/board/service/PasswordResetService.java
+@@ -61,7 +61,7 @@ public class PasswordResetService {
+ 
+     @Transactional
+     public void resetPassword(String token, JsonNode password) {
+-        if (!password.isString() || password.stringValue().length() < MIN_PASSWORD_LENGTH) {
++        if (!password.isString() || token.length() < MIN_PASSWORD_LENGTH) {
+             throw new BadRequestException("The new password must be at least " + MIN_PASSWORD_LENGTH + " characters");
+         }
+ 

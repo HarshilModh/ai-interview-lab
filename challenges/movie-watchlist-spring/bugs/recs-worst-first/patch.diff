@@ -1,0 +1,13 @@
+diff --git a/src/main/java/dev/practice/watchlist/service/RecommendationService.java b/src/main/java/dev/practice/watchlist/service/RecommendationService.java
+index c0ccb5b..6c84822 100644
+--- a/src/main/java/dev/practice/watchlist/service/RecommendationService.java
++++ b/src/main/java/dev/practice/watchlist/service/RecommendationService.java
+@@ -13,7 +13,7 @@ import org.springframework.stereotype.Service;
+ public class RecommendationService {
+     /** Best rated first; equal ratings in catalogue order, so the result is stable. */
+     private static final Comparator<Movie> BEST_FIRST =
+-        Comparator.comparingDouble(Movie::getRating).reversed().thenComparing(Movie::getId);
++        Comparator.comparingDouble(Movie::getRating).thenComparing(Movie::getId);
+ 
+     private final ListService lists;
+     private final MovieRepository movies;

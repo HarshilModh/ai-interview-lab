@@ -1,0 +1,5 @@
+{
+  "title": "Ignored words",
+  "approach": "Filter the words once, before counting them or looking for the longest.",
+  "tests": ["tests.test_stage_3 test_ignored_words_are_not_counted", "tests.test_stage_3 test_case_does_not_matter"]
+}

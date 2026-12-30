@@ -1,0 +1,8 @@
+{
+  "ticket": "Marking a movie as watched looks fine at first, but when the watchlist is opened again the movie is unwatched.",
+  "category": "data never saved",
+  "fix": "list_service.mark_watched changes the item without storing it; it must call item.save() before returning it.",
+  "tests": [
+    "tests.test_items test_marking_a_movie_as_watched_is_saved"
+  ]
+}

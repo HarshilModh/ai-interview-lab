@@ -5,13 +5,14 @@ import {
   PROMPT_CHARS,
   type AssistantView,
   type Tier,
+  type ToolActivity,
   type TurnEvent,
   type TurnRequest,
 } from "../api";
 import {
-  endTurn, errorOpensSettings, failTurn, fromServer, joinQueued, layoutTurn, modelChoices, newLiveTurn, providerLabel, startingChoice, turnNote, windowFor, type Shown, type Steer,
+  endTurn, errorOpensSettings, failTurn, fromServer, joinQueued, layoutTurn, modelChoices, newLiveTurn, providerLabel, startingChoice, toolSummary, turnNote, windowFor, type Shown, type Steer,
 } from "./chatModel";
-import { ChatIcon, ChevronIcon, CheckIcon, CloseIcon, InfoIcon, ListIcon, MinusIcon, SearchIcon, SendIcon, SlidersIcon, StopIcon, FileIcon } from "./Icons";
+import { ChatIcon, ChevronIcon, CheckIcon, CloseIcon, FileIcon, InfoIcon, ListIcon, MinusIcon, PlusIcon, SearchIcon, SendIcon, SlidersIcon, StopIcon } from "./Icons";
 import { ReplyText } from "./ReplyText";
 import { mayBeWrongNote } from "./rounds";
 
@@ -152,7 +153,17 @@ export function ChatPanel({ attemptId, active, assistant, openPath, selectionLin
   useLayoutEffect(() => {
     const n = logRef.current;
     if (n && pinned.current) n.scrollTop = n.scrollHeight;
-  }, [turns, notice, collapsed, queued]);
+  }, [turns, notice, collapsed, queued, draft]);
+
+  // ---- the message box grows with the text, up to the limit set in the CSS ----
+  const boxRef = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const n = boxRef.current;
+    if (!n) return;
+    n.style.height = "";
+    // A hidden panel measures 0: leave the CSS height alone then.
+    if (draft && n.scrollHeight > n.clientHeight) n.style.height = `${n.scrollHeight}px`;
+  }, [draft, collapsed]);
 
   // ---- changing one turn ----
   const patch = (key: string, fn: (t: Shown) => Shown) => setTurns((all) => all.map((t) => (t.key === key ? fn(t) : t)));
@@ -224,6 +235,7 @@ export function ChatPanel({ attemptId, active, assistant, openPath, selectionLin
     setStopping(false);
     setAttachTests(false);
     live.current = { key, len: 0 };
+    pinned.current = true; // show the new prompt, also when the candidate had scrolled up to read
     steerTexts.current.clear();
     earlyOutcomes.current.clear();
     setTurns((all) => [...all, newLiveTurn(key, text, openPath)]);
@@ -324,22 +336,31 @@ export function ChatPanel({ attemptId, active, assistant, openPath, selectionLin
           : null;
   const locked = reason !== null;
 
-  // ---- what will be sent ----
-  const sends =
-    assistant.context === "current-file" ? (
-      openPath ? (
-        <>
-          Sends <code>{openPath}</code>
-          {selectionLines > 0 ? ` with ${selectionLines} selected line${selectionLines === 1 ? "" : "s"}` : " (the whole file)"}
-        </>
+  // ---- what the assistant sees with the next prompt, as chips in the message box ----
+  const fileOnly = assistant.context === "current-file";
+  const selected = selectionLines > 0 ? `${selectionLines} line${selectionLines === 1 ? "" : "s"} selected` : null;
+  const contextChips = (
+    <div className="ctx" role="group" aria-label="What the assistant sees">
+      <span className="ctx-chip ctx-mode" title={fileOnly ? "It sees only the open file and your selection. Fixed for this attempt." : "It can read, search and list every file. Fixed for this attempt."}>
+        {fileOnly ? <FileIcon width={12} height={12} /> : <ListIcon width={12} height={12} />}
+        {fileOnly ? "Current file only" : "Full repository"}
+      </span>
+      {openPath ? (
+        <span className="ctx-chip" title={fileOnly ? `Sent with your next prompt: ${openPath}${selected ? `, ${selected}` : " (the whole file)"}` : `Open in the editor: ${openPath}`}>
+          {!fileOnly && <FileIcon width={12} height={12} />}
+          <code>{openPath.split("/").pop()}</code>
+          {fileOnly && selected && <span>{selected}</span>}
+        </span>
       ) : (
-        <>No file is open, so only your question is sent.</>
-      )
-    ) : (
-      <>
-        The assistant can read this repository{openPath ? <>; open file: <code>{openPath}</code></> : ""}.
-      </>
-    );
+        fileOnly && <span className="ctx-chip off">No file open, only your question is sent</span>
+      )}
+      <label className={`ctx-chip ctx-toggle${attachTests ? " on" : ""}${hasTestOutput && !locked ? "" : " off"}`} title={hasTestOutput ? "Send the output of your latest test run with the next prompt" : "Run the tests first"}>
+        <input type="checkbox" className="sr-only" aria-label="Attach test output" checked={attachTests} disabled={!hasTestOutput || locked} onChange={(e) => setAttachTests(e.target.checked)} />
+        {attachTests ? <CheckIcon width={12} height={12} /> : <PlusIcon width={12} height={12} />}
+        Test output
+      </label>
+    </div>
+  );
 
   if (collapsed && !embedded) {
     return (
@@ -354,6 +375,48 @@ export function ChatPanel({ attemptId, active, assistant, openPath, selectionLin
 
   // A round that fixes the tier offers only that tier, on each usable provider.
   const choices = modelChoices(assistant).filter((c) => !assistant.tierLocked || c.tier === assistant.tier);
+  /** Which model answers the next prompt: a menu, or plain text when the round fixes it. */
+  const modelPicker = assistant.tierLocked && Object.keys(assistant.providers).length < 2 ? (
+      <span className="chat-model fixed" title="This round fixes the model tier.">
+        {assistant.tier === "strong" ? "Strong" : "Weak"} · {choices[0]?.model}
+      </span>
+    ) : (
+    <label className="chat-model">
+      <span className="sr-only">{assistant.tierLocked ? "Provider for the next prompt" : "Model for the next prompt"}</span>
+      <select
+        value={`${provider}|${tier}`}
+        disabled={!active}
+        onChange={(e) => {
+          const [p, t] = e.target.value.split("|");
+          setChoice({ provider: p, tier: t as Tier });
+        }}
+      >
+        {/* One group per provider when the attempt can use more than one; a flat list otherwise. */}
+        {Object.keys(assistant.providers).length > 1
+          ? Object.keys(assistant.providers).map((p) => (
+              <optgroup key={p} label={providerLabel(p)}>
+                {choices.filter((c) => c.provider === p).map((c) => (
+                  <option key={c.tier} value={`${p}|${c.tier}`}>
+                    {c.tier === "strong" ? "Strong" : "Weak"} · {c.model}
+                  </option>
+                ))}
+              </optgroup>
+            ))
+          : choices.map((c) => (
+              <option key={c.tier} value={`${c.provider}|${c.tier}`}>
+                {c.tier === "strong" ? "Strong" : "Weak"} · {c.model}
+              </option>
+            ))}
+      </select>
+      <ChevronIcon width={10} height={10} />
+    </label>
+    );
+  const wrongNote = (
+    <p className={`chat-wrong${assistant.mayBeWrong ? " fallible" : ""}`} role="note">
+      <InfoIcon width={12} height={12} /> {mayBeWrongNote(assistant.mayBeWrong)}
+    </p>
+  );
+  const windowSize = windowFor(assistant, contextProvider ?? assistant.provider);
   const last = turns[turns.length - 1];
   const statusText = streaming ? "The assistant is replying." : last && !last.live && last.endReason ? "The reply has finished." : "";
 
@@ -369,64 +432,11 @@ export function ChatPanel({ attemptId, active, assistant, openPath, selectionLin
         </button>
       </div>
       )}
-      {/* The assistant's settings and usage at a glance: what it can see, which model answers
-          the next prompt (switchable), the attempt's tokens against its cap, and how full the
-          model's context window is after the last reply. */}
-      <div className="chat-meta">
-        <span className="chat-mode" title={assistant.context === "current-file" ? "It sees only the open file and your selection. Fixed for this attempt." : "It can read, search and list every file. Fixed for this attempt."}>
-          {assistant.context === "current-file" ? <FileIcon width={12} height={12} /> : <ListIcon width={12} height={12} />}
-          {assistant.context === "current-file" ? "Current file only" : "Full repository"}
-        </span>
-        {assistant.tierLocked && Object.keys(assistant.providers).length < 2 ? (
-          <span className="chat-mode" title="This round fixes the model tier.">
-            {assistant.tier === "strong" ? "Strong" : "Weak"} · {choices[0]?.model}
-          </span>
-        ) : (
-        <label className="chat-model">
-          <span className="sr-only">{assistant.tierLocked ? "Provider for the next prompt" : "Model for the next prompt"}</span>
-          <select
-            value={`${provider}|${tier}`}
-            disabled={!active}
-            onChange={(e) => {
-              const [p, t] = e.target.value.split("|");
-              setChoice({ provider: p, tier: t as Tier });
-            }}
-          >
-            {/* One group per provider when the attempt can use more than one; a flat list otherwise. */}
-            {Object.keys(assistant.providers).length > 1
-              ? Object.keys(assistant.providers).map((p) => (
-                  <optgroup key={p} label={providerLabel(p)}>
-                    {choices.filter((c) => c.provider === p).map((c) => (
-                      <option key={c.tier} value={`${p}|${c.tier}`}>
-                        {c.tier === "strong" ? "Strong" : "Weak"} · {c.model}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))
-              : choices.map((c) => (
-                  <option key={c.tier} value={`${c.provider}|${c.tier}`}>
-                    {c.tier === "strong" ? "Strong" : "Weak"} · {c.model}
-                  </option>
-                ))}
-          </select>
-        </label>
-        )}
-        <Meter label="Tokens" used={assistant.tokensUsed} total={assistant.tokenCap} hint="Tokens this attempt has used, against its cap." />
-        {windowFor(assistant, contextProvider ?? assistant.provider) !== null && (
-          <Meter
-            label="Context"
-            used={contextTokens ?? 0}
-            total={windowFor(assistant, contextProvider ?? assistant.provider)!}
-            hint={contextTokens === null ? "How full the model's context window is. Known after the first reply." : "How full the model's context window was on the last reply's final request."}
-          />
-        )}
-      </div>
-
-      <p className={`chat-wrong${assistant.mayBeWrong ? " fallible" : ""}`} role="note">
-        <InfoIcon width={12} height={12} /> {mayBeWrongNote(assistant.mayBeWrong)}
-      </p>
+      {/* A round where the assistant may be wrong keeps the warning in view. */}
+      {assistant.mayBeWrong && wrongNote}
 
       <div className="chat-log" ref={logRef} onScroll={onScroll} role="log" aria-label="Conversation" aria-live="off" tabIndex={0}>
+        {!assistant.mayBeWrong && wrongNote}
         {turns.length === 0 && !loadError && (
           <div className="chat-empty">
             <span className="chat-empty-mark" aria-hidden="true">
@@ -436,7 +446,7 @@ export function ChatPanel({ attemptId, active, assistant, openPath, selectionLin
               Ask about the code. {assistant.context === "current-file" ? "It sees only the file you have open." : "It can read, search and list the files in this repository."}{" "}
               {assistant.style === "proposes"
                 ? "It explains the code and may propose a change as a short snippet; applying it is up to you."
-                : "It guides you with explanations and hints, and leaves the fixes to you."}
+                : "It guides you with explanations and hints, and leaves the code to you."}
             </p>
           </div>
         )}
@@ -483,13 +493,11 @@ export function ChatPanel({ attemptId, active, assistant, openPath, selectionLin
             </span>
           </div>
         )}
-        <p className="chat-sends">
-          {sends}
-          {attachTests && " The latest test output is attached."}
-        </p>
-        {/* One box holds the input and its buttons, like the composers in Cursor and Linear. */}
+        {/* One box holds what will be sent, the input, the model and the buttons, like the composer in Cursor. */}
         <div className="composer-box">
+        {contextChips}
         <textarea
+          ref={boxRef}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
@@ -501,17 +509,14 @@ export function ChatPanel({ attemptId, active, assistant, openPath, selectionLin
               void stop();
             }
           }}
-          rows={3}
+          rows={2}
           maxLength={PROMPT_CHARS}
           disabled={locked}
           aria-label={streaming ? "Message to steer the reply" : "Ask the assistant"}
           placeholder={locked ? "" : streaming ? "Add a message to steer the reply…" : "Ask about the code…"}
         />
         <div className="chat-toolbar">
-          <label className={`attach ${!hasTestOutput ? "off" : ""}`} title={hasTestOutput ? "Send the output of your latest test run with the next prompt" : "Run the tests first"}>
-            <input type="checkbox" checked={attachTests} disabled={!hasTestOutput || locked} onChange={(e) => setAttachTests(e.target.checked)} />
-            Attach test output
-          </label>
+          {modelPicker}
           <div className="chat-actions">
             {streaming ? (
               <>
@@ -526,30 +531,29 @@ export function ChatPanel({ attemptId, active, assistant, openPath, selectionLin
                 </button>
               </>
             ) : (
-              <button className="primary" onClick={submit} disabled={locked || !draft.trim()}>
+              <button className="primary" onClick={submit} disabled={locked || !draft.trim()} title="Send (Enter). Shift+Enter starts a new line.">
                 <SendIcon width={13} height={13} /> Send
               </button>
             )}
           </div>
         </div>
         </div>
-        {reason ? (
+        {reason && (
           <p className="chat-note" role="note">
             <MinusIcon width={12} height={12} /> {reason}
           </p>
-        ) : (
-          <p className="chat-hint">
-            {streaming ? (
-              <>
-                <kbd>Enter</kbd> steers the reply · <kbd>Esc</kbd> stops it
-              </>
-            ) : (
-              <>
-                <kbd>Enter</kbd> sends · <kbd>Shift</kbd> <kbd>Enter</kbd> new line
-              </>
-            )}
-          </p>
         )}
+        <div className="chat-usage">
+          <Meter label="Tokens" used={assistant.tokensUsed} total={assistant.tokenCap} hint="Tokens this attempt has used, against its cap." />
+          {windowSize !== null && (
+            <Meter
+              label="Context"
+              used={contextTokens ?? 0}
+              total={windowSize}
+              hint={contextTokens === null ? "How full the model's context window is. Known after the first reply." : "How full the model's context window was on the last reply's final request."}
+            />
+          )}
+        </div>
       </div>
     </aside>
   );
@@ -573,29 +577,11 @@ export function TurnView({ turn: t, onOpenSettings, awaiting = false }: {
         <p className="msg-text">{t.text}</p>
       </div>
 
-      {t.tools.length > 0 && (
-        <ul className="tools" aria-label="What the assistant looked at">
-          {t.tools.map((c, i) => {
-            const Icon = TOOL_ICON[c.tool] ?? FileIcon;
-            return (
-              <li key={i} className={c.ok ? "" : "refused"}>
-                <Icon width={13} height={13} />
-                <span className="tool-what">{TOOL_LABEL[c.tool] ?? c.tool}</span>
-                <code title={c.target}>{c.target}</code>
-                {c.ok ? <CheckIcon width={12} height={12} aria-label="done" /> : <span className="badge bad">refused</span>}
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      {awaiting && <Looked tools={t.tools} working={false} />}
 
       {!awaiting && <div className="msg msg-reply">
-        <span className="msg-label">
-          <span className="msg-avatar" aria-hidden="true">
-            <ChatIcon width={11} height={11} />
-          </span>
-          Assistant
-        </span>
+        <span className="msg-label">Assistant</span>
+        <Looked tools={t.tools} working={waiting} />
         {waiting && (
           <span className="typing" role="img" aria-label="The assistant is working">
             <i /><i /><i />
@@ -636,6 +622,41 @@ export function TurnView({ turn: t, onOpenSettings, awaiting = false }: {
   );
 }
 
+/** One thing the assistant looked at: "Read src/app.ts". */
+function Step({ step: c, short = false }: { step: ToolActivity; /** Only the file's name, for the one-line form. */ short?: boolean }) {
+  const Icon = TOOL_ICON[c.tool] ?? FileIcon;
+  const everything = c.tool === "list_files" && /^(\*\*(\/\*)?|\.|\/)?$/.test(c.target);
+  return (
+    <>
+      <Icon width={13} height={13} />
+      <span className="tool-what">{TOOL_LABEL[c.tool] ?? c.tool}{everything && " all files"}</span>
+      {!everything && <code title={c.target}>{short && c.tool === "read_file" ? c.target.split("/").pop() : c.target}</code>}
+      {!c.ok && <span className="badge bad">refused</span>}
+    </>
+  );
+}
+
+/**
+ * What the assistant looked at, in one line above its reply. While it works the line names
+ * the latest step; afterwards it sums them up. Open it to see every step.
+ */
+function Looked({ tools, working }: { tools: ToolActivity[]; working: boolean }) {
+  if (tools.length === 0) return null;
+  const latest = tools[tools.length - 1];
+  if (tools.length === 1) return <p className="looked"><Step step={latest} short /></p>;
+  return (
+    <details className="looked-all">
+      <summary className="looked">
+        {working ? <Step step={latest} short /> : <><ListIcon width={13} height={13} /><span className="tool-what">{toolSummary(tools)}</span></>}
+        <ChevronIcon className="looked-more" width={11} height={11} />
+      </summary>
+      <ul className="tools" aria-label="What the assistant looked at">
+        {tools.map((c, i) => <li key={i} className={c.ok ? "" : "refused"}><Step step={c} /></li>)}
+      </ul>
+    </details>
+  );
+}
+
 /** Tokens as a short number: 950, 12.3k, 1.05M. */
 function compact(n: number): string {
   if (n < 1000) return String(n);
@@ -643,17 +664,17 @@ function compact(n: number): string {
   return `${(n / 1_000_000).toFixed(2).replace(/\.?0+$/, "")}M`;
 }
 
-/** A small "used of total" meter with a thin bar (tokens against the cap, or the context window). */
+/** A small "used of total" line with a short bar (tokens against the cap, or the context window). */
 function Meter({ label, used, total, hint }: { label: string; used: number; total: number; hint: string }) {
   const share = total > 0 ? Math.min(1, used / total) : 0;
   return (
     <span className={`meter${share >= 0.9 ? " high" : ""}`} title={hint}>
       <span className="meter-label">{label}</span>
-      <span className="meter-value" aria-label={`${label}: ${used.toLocaleString("en")} of ${total.toLocaleString("en")} tokens`}>
-        {compact(used)} / {compact(total)}
-      </span>
       <span className="meter-bar" aria-hidden="true">
         <span style={{ width: `${share * 100}%` }} />
+      </span>
+      <span className="meter-value" aria-label={`${label}: ${used.toLocaleString("en")} of ${total.toLocaleString("en")} tokens`}>
+        {compact(used)} / {compact(total)}
       </span>
     </span>
   );

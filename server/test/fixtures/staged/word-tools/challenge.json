@@ -1,0 +1,15 @@
+{
+  "id": "word-tools",
+  "title": "Word Tools",
+  "summary": "A small text summary, used to test staged challenges.",
+  "stack": "Python + pytest",
+  "runtime": "python",
+  "mode": "staged",
+  "timeLimitMin": 45,
+  "testCmd": "/opt/venv/bin/pytest -p no:cacheprovider -p no:django -o junit_family=xunit1 --junitxml=/out/junit.xml",
+  "reportParser": "junit-xml",
+  "reportFile": "junit.xml",
+  "typecheckCmd": "/opt/venv/bin/python -m compileall -q .",
+  "stages": ["word-count", "longest-word", "ignored-words"],
+  "protected": ["tests/**", "tasks/**", "**/conftest.py", "pytest.ini", "requirements.*"]
+}

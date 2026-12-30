@@ -1,0 +1,13 @@
+diff --git a/src/main/java/dev/practice/board/service/PostService.java b/src/main/java/dev/practice/board/service/PostService.java
+index d7e48d9..035f969 100644
+--- a/src/main/java/dev/practice/board/service/PostService.java
++++ b/src/main/java/dev/practice/board/service/PostService.java
+@@ -26,7 +26,7 @@ public class PostService {
+ 
+     /** The board: moderators also see hidden posts. */
+     public List<Post> listBoard(User user) {
+-        return user.isModerator() ? posts.findAll(BOARD_ORDER) : posts.findByHiddenFalse(BOARD_ORDER);
++        return posts.findAll(BOARD_ORDER);
+     }
+ 
+     @Transactional

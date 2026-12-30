@@ -1,0 +1,22 @@
+diff --git a/src/main/java/dev/practice/board/service/ModerationService.java b/src/main/java/dev/practice/board/service/ModerationService.java
+index 8778f83..77492d8 100644
+--- a/src/main/java/dev/practice/board/service/ModerationService.java
++++ b/src/main/java/dev/practice/board/service/ModerationService.java
+@@ -1,7 +1,6 @@
+ package dev.practice.board.service;
+ 
+ import dev.practice.board.error.BadRequestException;
+-import dev.practice.board.error.ForbiddenException;
+ import dev.practice.board.error.NotFoundException;
+ import dev.practice.board.model.Post;
+ import dev.practice.board.model.Report;
+@@ -49,9 +48,6 @@ public class ModerationService {
+     /** Moderators can put a hidden post back; its reports are cleared. */
+     @Transactional
+     public Post unhide(User user, long postId) {
+-        if (!user.isModerator()) {
+-            throw new ForbiddenException("Only moderators can unhide posts");
+-        }
+         Post post = requirePost(postId);
+         post.setHidden(false);
+         reports.clear(postId);

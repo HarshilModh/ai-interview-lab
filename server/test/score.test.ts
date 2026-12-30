@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseJestJson } from "../src/reportParsers.js";
-import { computeScore } from "../src/score.js";
+import { computeScore, computeStageScore } from "../src/score.js";
+import type { StageProgress } from "../src/store/Store.js";
 
 const targets = ["a t1", "a t2", "b t3", "b t4", "c t5", "c t6"];
 const others = ["a o1", "b o2", "c o3"];
@@ -62,5 +63,38 @@ describe("jest report parser", () => {
     expect(parseJestJson("{not json")).toBeNull();
     expect(parseJestJson("{}")).toBeNull();
     expect(parseJestJson("null")).toBeNull();
+  });
+});
+
+describe("score of a staged round", () => {
+  const tests = { one: ["s1 a", "s1 b"], two: ["s2 a"], three: ["s3 a"], four: ["s4 a"], five: ["s5 a"] };
+  const at = (unlocked: number): StageProgress => ({ ids: Object.keys(tests), tests, unlocked, passed: [] });
+  /** The results of a run: the base test and the unlocked stages' tests, of which some fail. */
+  const run = (unlocked: number, failing: string[] = []) =>
+    ["base x", ...Object.values(tests).slice(0, unlocked).flat()].map((name) => ({ name, status: failing.includes(name) ? ("failed" as const) : ("passed" as const) }));
+
+  it("new attempt: 0 of 5, no regressions", () => {
+    expect(computeStageScore(at(1), run(1, ["s1 a", "s1 b"]))).toEqual({ score: { passed: 0, total: 5, regressions: [] }, passed: [], clean: false });
+  });
+  it("a stage partly done does not count", () => {
+    expect(computeStageScore(at(1), run(1, ["s1 b"]))).toEqual({ score: { passed: 0, total: 5, regressions: [] }, passed: [], clean: false });
+  });
+  it("a passed stage counts, and is clean", () => {
+    expect(computeStageScore(at(1), run(1))).toEqual({ score: { passed: 1, total: 5, regressions: [] }, passed: ["one"], clean: true });
+  });
+  it("breaking stage 1 at stage 3 costs one stage and is a regression", () => {
+    expect(computeStageScore(at(3), run(3, ["s1 a", "s3 a"]))).toEqual({ score: { passed: 1, total: 5, regressions: ["s1 a"] }, passed: ["two"], clean: false });
+  });
+  it("the current stage passing is not clean while an earlier stage or a base test fails", () => {
+    expect(computeStageScore(at(3), run(3, ["s2 a"]))).toMatchObject({ score: { passed: 2, regressions: ["s2 a"] }, passed: ["one", "three"], clean: false });
+    expect(computeStageScore(at(2), run(2, ["base x"]))).toMatchObject({ score: { passed: 2, regressions: ["base x"] }, clean: false });
+  });
+  it("a declared test that is missing or also failed has not passed", () => {
+    const missing = run(2).filter((t) => t.name !== "s1 b");
+    expect(computeStageScore(at(2), missing)).toMatchObject({ score: { passed: 1, regressions: [] }, clean: false });
+    expect(computeStageScore(at(1), [...run(1), { name: "s1 b", status: "failed" }])).toMatchObject({ score: { passed: 0 }, clean: false });
+  });
+  it("all stages passed", () => {
+    expect(computeStageScore(at(5), run(5))).toMatchObject({ score: { passed: 5, total: 5, regressions: [] }, clean: true });
   });
 });

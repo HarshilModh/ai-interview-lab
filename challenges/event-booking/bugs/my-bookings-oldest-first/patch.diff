@@ -1,0 +1,13 @@
+diff --git a/bookings/repositories/bookings.py b/bookings/repositories/bookings.py
+index 39de2be..3d26189 100644
+--- a/bookings/repositories/bookings.py
++++ b/bookings/repositories/bookings.py
+@@ -45,7 +45,7 @@ def for_event(event: Event) -> QuerySet[Booking]:
+ 
+ def for_user(user: User) -> QuerySet[Booking]:
+     """Everything a user has booked, cancelled bookings included, the newest first."""
+-    return user.bookings.select_related("event", "user").order_by("-created_at", "-id")
++    return user.bookings.select_related("event", "user").order_by("created_at", "id")
+ 
+ 
+ def cancel_all(event: Event) -> None:

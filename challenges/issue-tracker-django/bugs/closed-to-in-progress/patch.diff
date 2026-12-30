@@ -1,0 +1,13 @@
+diff --git a/tracker/services/workflow.py b/tracker/services/workflow.py
+index e100598..dbf00c4 100644
+--- a/tracker/services/workflow.py
++++ b/tracker/services/workflow.py
+@@ -5,7 +5,7 @@ from tracker.models import Status
+ TRANSITIONS = {
+     Status.OPEN: {Status.IN_PROGRESS, Status.CLOSED},
+     Status.IN_PROGRESS: {Status.OPEN, Status.CLOSED},
+-    Status.CLOSED: {Status.OPEN},
++    Status.CLOSED: {Status.OPEN, Status.IN_PROGRESS},
+ }
+ 
+ 

@@ -7,8 +7,8 @@ interface Area {
   label: string;
   /** What earns the top score, worded as the report words it. */
   top: string;
-  /** What lowers it. */
-  lowers: string;
+  /** What lowers it. Absent for an area this round does not score. */
+  lowers?: string;
 }
 
 /**
@@ -17,20 +17,25 @@ interface Area {
  * live: the scores are worked out once, at Finish.
  */
 function areas(attempt: Attempt): Area[] {
-  const n = attempt.bugCount;
+  const staged = attempt.stages !== null;
+  const n = attempt.stages?.total ?? attempt.bugCount;
   const limit = attempt.timeLimitMin;
   const third = Math.ceil(n / 3);
   const twoThirds = Math.ceil((2 * n) / 3);
   return [
     { label: "Reproduce before fixing", top: "Run the tests before you change any file.", lowers: "Each file changed before the first run." },
-    { label: "Task breakdown", top: "No single run fixes more than one bug.", lowers: "Fixing several bugs between two runs." },
+    staged
+      ? { label: "Task breakdown", top: "Not scored: the round itself sets the order of work, one stage at a time." }
+      : { label: "Task breakdown", top: "No single run fixes more than one bug.", lowers: "Fixing several bugs between two runs." },
     { label: "Testing discipline", top: "A median of at most 2 saves between runs.", lowers: "Long stretches of saves without a run; a regression left at the end caps it at 2." },
-    { label: "Code quality", top: "Changed lines at most 2 times the minimal fix.", lowers: "Large diffs, files no fix needed, changes to protected files." },
+    staged
+      ? { label: "Code quality", top: "Changed lines at most 2 times the reference change for the stages you passed.", lowers: "Large diffs, changing files no stage needed, changes to protected files." }
+      : { label: "Code quality", top: "Changed lines at most 2 times the minimal fix.", lowers: "Large diffs, files no fix needed, changes to protected files." },
     limit === null
-      ? { label: "Time management", top: "Not scored: this round has no time limit.", lowers: "Nothing." }
+      ? { label: "Time management", top: "Not scored: this round has no time limit." }
       : {
           label: "Time management",
-          top: `${third} of ${n} fixed by ${minutes(limit / 3)} min and ${twoThirds} by ${minutes((2 * limit) / 3)} min.`,
+          top: `${third} of ${n} ${staged ? "stages passed" : "fixed"} by ${minutes(limit / 3)} min and ${twoThirds} by ${minutes((2 * limit) / 3)} min.`,
           lowers: "Falling behind those marks, or a gap longer than a quarter of the time limit.",
         },
   ];
@@ -52,10 +57,10 @@ export function Rubric({ attempt }: { attempt: Attempt }) {
               <span className="rubric-label">{a.label}</span>
             </div>
             <p className="rubric-top">
-              <span className="rubric-four">4</span>
+              {a.lowers && <span className="rubric-four">4</span>}
               {a.top}
             </p>
-            <p className="rubric-lowers">Lower: {a.lowers}</p>
+            {a.lowers && <p className="rubric-lowers">Lower: {a.lowers}</p>}
           </li>
         ))}
       </ol>

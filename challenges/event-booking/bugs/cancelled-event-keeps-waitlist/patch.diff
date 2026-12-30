@@ -1,0 +1,10 @@
+diff --git a/bookings/repositories/bookings.py b/bookings/repositories/bookings.py
+index 39de2be..82cc3ec 100644
+--- a/bookings/repositories/bookings.py
++++ b/bookings/repositories/bookings.py
+@@ -49,4 +49,4 @@ def for_user(user: User) -> QuerySet[Booking]:
+ 
+ 
+ def cancel_all(event: Event) -> None:
+-    event.bookings.filter(status__in=ACTIVE).update(status=Booking.Status.CANCELLED)
++    event.bookings.filter(status=Booking.Status.CONFIRMED).update(status=Booking.Status.CANCELLED)

@@ -1,0 +1,13 @@
+diff --git a/src/main/java/dev/practice/booking/service/Pricing.java b/src/main/java/dev/practice/booking/service/Pricing.java
+index 3659baf..d7530e7 100644
+--- a/src/main/java/dev/practice/booking/service/Pricing.java
++++ b/src/main/java/dev/practice/booking/service/Pricing.java
+@@ -9,7 +9,7 @@ final class Pricing {
+     /** Price of a booking. A group discount is taken off the whole booking and rounded half up to a cent. */
+     static long totalCents(long priceCents, int seats) {
+         long subtotal = priceCents * seats;
+-        if (seats < GROUP_SIZE) {
++        if (seats <= GROUP_SIZE) {
+             return subtotal;
+         }
+         long discount = (subtotal * GROUP_DISCOUNT_PERCENT + 50) / 100;

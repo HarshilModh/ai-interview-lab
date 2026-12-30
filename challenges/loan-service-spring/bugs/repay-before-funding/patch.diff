@@ -1,0 +1,13 @@
+diff --git a/src/main/java/dev/practice/loans/service/PaymentService.java b/src/main/java/dev/practice/loans/service/PaymentService.java
+index ab8c8f8..497ffc1 100644
+--- a/src/main/java/dev/practice/loans/service/PaymentService.java
++++ b/src/main/java/dev/practice/loans/service/PaymentService.java
+@@ -44,7 +44,7 @@ public class PaymentService {
+ 
+         long amountCents = WholeNumbers.require(amount, 1, NO_LIMIT,
+             "amountCents must be a positive whole number of cents");
+-        if (loan.getStatus() != LoanStatus.FUNDED) {
++        if (loan.getStatus() == LoanStatus.REPAID) {
+             throw new ConflictException("A " + loan.getStatus().text() + " loan cannot be paid");
+         }
+         if (amountCents > loan.getBalanceCents()) {

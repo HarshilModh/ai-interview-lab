@@ -1,0 +1,8 @@
+{
+  "ticket": "The event was called off, but my booking still says I am on its waitlist.",
+  "category": "wrong state transition",
+  "fix": "BookingRepository.cancelAll only updates confirmed bookings; waitlisted ones must be cancelled with the event too.",
+  "tests": [
+    "cancelling an event cancels its bookings"
+  ]
+}

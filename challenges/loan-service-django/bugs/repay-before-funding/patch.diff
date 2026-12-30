@@ -1,0 +1,13 @@
+diff --git a/loans/services/payment_service.py b/loans/services/payment_service.py
+index 05db2ee..d990743 100644
+--- a/loans/services/payment_service.py
++++ b/loans/services/payment_service.py
+@@ -24,7 +24,7 @@ def pay(user: User, loan_id: int, amount_cents: object) -> Loan:
+     amount = whole_number(amount_cents)
+     if amount is None or amount < 1:
+         raise BadRequest("amountCents must be a positive whole number of cents")
+-    if loan.status != LoanStatus.FUNDED:
++    if loan.status == LoanStatus.REPAID:
+         raise Conflict(f"A {loan.status} loan cannot be paid")
+     if amount > loan.balance_cents:
+         raise BadRequest(f"The payment is more than the {loan.balance_cents} cents still owed")

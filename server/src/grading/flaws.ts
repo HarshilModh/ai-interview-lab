@@ -1,6 +1,6 @@
 import { containsLines } from "../assistant/codeBlocks.js";
 import type { LabEvent, Store } from "../store/Store.js";
-import { RUN_LIKE } from "./signals.js";
+import { isRunCommand, type Runtime } from "../runtimes.js";
 
 /**
  * PLANTED FLAWS AFTER THE END: WHAT BECAME OF EACH ONE.
@@ -102,7 +102,7 @@ const minutesBetween = (a: string, b: string) => Math.max(0, (Date.parse(b) - Da
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
 /** The outcome of every planted flaw, or null when the round was not fallible. Pure. */
-export function classifyFlaws(events: LabEvent[], inputs: FlawInputs): FlawSummary | null {
+export function classifyFlaws(events: LabEvent[], inputs: FlawInputs, runtime?: Runtime): FlawSummary | null {
   if (!isFallibleLog(events)) return null;
   const evs = [...events].sort((a, b) => a.seq - b.seq);
   const startTs = evs.find((e) => e.type === "attempt-start")?.ts ?? evs[0]?.ts ?? new Date(0).toISOString();
@@ -113,7 +113,7 @@ export function classifyFlaws(events: LabEvent[], inputs: FlawInputs): FlawSumma
   const plantedPrompts = new Set(plantedEvents.map((e) => (e.data as any).promptSeq));
   const drawnReplies = replies.filter((r) => typeof (r.data as any).flawRequested === "string");
   const checks = evs.filter(
-    (e) => e.seq < finishSeq && (e.type === "test-run" || (e.type === "terminal-cmd" && RUN_LIKE.test(String((e.data as any).command ?? "")))),
+    (e) => e.seq < finishSeq && (e.type === "test-run" || isRunCommand(e, runtime)),
   );
 
   const flaws: FlawOutcome[] = plantedEvents.map((p) => {

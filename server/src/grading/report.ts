@@ -2,6 +2,7 @@ import type { AssistantContext, AssistantSettings, LabEvent, Score } from "../st
 import { mayBeWrongText } from "../templates.js";
 import type { ChallengeFacts, DiffStats } from "./facts.js";
 import type { FlawOutcomeKind, FlawSummary } from "./flaws.js";
+import { stageKey, type UnitRecord } from "./outcome.js";
 import { buildScorecard, type Area, type Band, type Suggestion } from "./scorecard.js";
 import { computeSignals, type Signals } from "./signals.js";
 
@@ -17,6 +18,21 @@ export interface ReportTicket {
   /** The candidate's own explanation, if they gave one. */
   explanation: string | null;
 }
+
+/** One stage of a staged round. Of a stage the candidate did not reach, only the number is given. */
+export type ReportStage =
+  | { number: number; status: "not reached" }
+  | {
+      number: number;
+      /** From the last scored run. unknown: the log has no test results, so it cannot be told. */
+      status: "passed" | "not passed" | "unknown";
+      title: string;
+      task: string;
+      /** How the stage was meant to be solved. Revealed here because the attempt has ended. */
+      approach: string;
+      /** The candidate's own explanation, if they gave one. */
+      explanation: string | null;
+    };
 
 /**
  * The assistant as it was in this round. Settings come from the attempt record (fixed at
@@ -42,7 +58,8 @@ export interface Report {
   rulesVersion: number;
   generatedAt: string;
   attemptId: string;
-  challenge: { id: string; title: string };
+  /** `stack` is absent on reports saved before a problem could be played in several stacks. */
+  challenge: { id: string; title: string; stack?: string };
   outcome: "finished" | "abandoned";
   finalScore: Score | null;
   /** How the run at Finish went; null when the attempt was abandoned or had no such run. */
@@ -51,7 +68,10 @@ export interface Report {
   bandRule: string;
   areas: Area[];
   signals: Signals;
+  /** Empty for a staged round, which has `stages`. */
   tickets: ReportTicket[];
+  /** Every stage in order. Only for a staged round, so absent on reports saved before those existed. */
+  stages?: ReportStage[];
   suggestions: Suggestion[];
   explanations: { status: "submitted" | "skipped" | "none"; answered: number };
   assistant: ReportAssistant;
@@ -107,10 +127,8 @@ function flawSection(f: FlawSummary): ReportFlaws {
 
 export interface ReportInput {
   attemptId: string;
-  challenge: { id: string; title: string };
-  record: {
-    bugIds: string[];
-    bugTests: Record<string, string[]> | null;
+  challenge: { id: string; title: string; stack?: string };
+  record: UnitRecord & {
     createdAt: string;
     lastScore: Score | null;
     /** Absent on attempts made before the assistant existed: treated as no assistant. */
@@ -169,6 +187,7 @@ export function buildReport(input: ReportInput): Report {
     {
       bugIds: record.bugIds,
       bugTests: record.bugTests,
+      stages: record.stages,
       createdAt: record.createdAt,
       messageBudget: record.assistant?.enabled ? record.assistant.messageBudget : undefined,
     },
@@ -196,6 +215,21 @@ export function buildReport(input: ReportInput): Report {
     };
   });
 
+  const GONE = "(this stage's definition is no longer available)";
+  const stages = record.stages?.ids.map((id, i): ReportStage => {
+    const number = i + 1;
+    if (number > record.stages!.unlocked) return { number, status: "not reached" };
+    const f = facts.stages?.find((s) => s.id === id);
+    return {
+      number,
+      status: !signals.fixedKnown ? "unknown" : signals.fixedBugs.includes(id) ? "passed" : "not passed",
+      title: f?.title ?? GONE,
+      task: f?.task ?? GONE,
+      approach: f?.approach ?? "unknown",
+      explanation: answers[stageKey(number)]?.trim() || null,
+    };
+  });
+
   const finishIdx = events.findIndex((e) => e.type === "finish");
   const finalRunEv = finishIdx === -1 ? undefined : events.slice(finishIdx).find((e) => e.type === "test-run");
   const finalStatus = (finalRunEv?.data as any)?.status as "scored" | "errored" | "timeout" | undefined;
@@ -208,10 +242,13 @@ export function buildReport(input: ReportInput): Report {
 
   const notes: string[] = [];
   if (timeRanOut) notes.push("The round ended when its time ran out; the server finished it.");
+  if (events.some((e) => e.type === "files-left")) {
+    notes.push("The last files could not be taken from the sandbox, because the workspace was over a limit or held a name that cannot be used. The final score and this report use the files as they were before that.");
+  }
   if (input.outcome === "abandoned") notes.push("This attempt was abandoned. The report is built from what was logged, with no final run and no explanations.");
   if (finalRun?.note) notes.push(finalRun.note);
   if (!signals.logComplete) notes.push("The session log starts partway through this attempt, so areas that need the early history are not scored.");
-  if (!signals.fixedKnown) notes.push("The log holds no test results, so which tickets were fixed is not known. The final score is shown as recorded.");
+  if (!signals.fixedKnown) notes.push(`The log holds no test results, so which ${stages ? "stages were passed" : "tickets were fixed"} is not known. The final score is shown as recorded.`);
   if (input.outcome === "finished" && !explain) notes.push("No explanations were given.");
   else if (explainSkipped) notes.push("The explain step was skipped, so no explanations were given.");
 
@@ -228,6 +265,7 @@ export function buildReport(input: ReportInput): Report {
     areas: card.areas,
     signals,
     tickets,
+    ...(stages ? { stages } : {}),
     suggestions: card.suggestions,
     explanations: { status: !explain ? "none" : explainSkipped ? "skipped" : "submitted", answered },
     assistant,
@@ -251,13 +289,14 @@ export function renderMarkdown(r: Report): string {
   const out: string[] = [];
   const score = r.finalScore ? `${r.finalScore.passed} of ${r.finalScore.total}` : "no scored run";
   out.push(`# ${r.challenge.title}: report`, "");
+  if (r.challenge.stack) out.push(`- Stack: ${r.challenge.stack}`);
   out.push(`- Outcome: ${r.outcome === "abandoned" ? "abandoned" : r.timeRanOut ? "finished when time ran out" : "finished"}`);
   // Reports saved before templates have no `template` field; null means started without one.
   if (r.template !== undefined) {
     out.push(`- Round: ${r.template ? `${r.template.name}${r.template.timeLimitMin === null ? " (no time limit)" : ` (${r.template.timeLimitMin} min)`}` : "an earlier attempt or one started without a template"}`);
     if (r.template?.mayBeWrong !== undefined && r.assistant?.enabled) out.push(`- ${mayBeWrongText(r.template.mayBeWrong)}`);
   }
-  out.push(`- Final score: ${score} bugs fixed`);
+  out.push(`- Final score: ${score} ${r.stages ? "stages passed" : "bugs fixed"}`);
   out.push(`- Readiness: **${r.band}** (${r.bandRule})`);
   out.push(`- Rules version: ${r.rulesVersion}`, "");
   if (r.notes.length) out.push(...r.notes.map((n) => `> ${n}`), "");
@@ -283,7 +322,8 @@ export function renderMarkdown(r: Report): string {
   for (const a of r.areas) {
     out.push(`| ${a.label} | ${a.score ?? "not scored"} | ${esc(a.score === null ? (a.reason ?? "") : a.rule)} | ${esc(a.evidence)} |`);
   }
-  out.push("", "## Tickets", "");
+  if (r.stages) out.push("", ...stagesMarkdown(r.stages));
+  else out.push("", "## Tickets", "");
   for (const t of r.tickets) {
     out.push(`### ${t.id}: ${t.status === "fixed" ? "fixed" : t.status === "missed" ? "missed" : "not known"}`, "", t.ticket, "", `- Where: ${t.file}`, `- Kind: ${t.category}`, `- Fix: ${t.fix}`);
     if (t.explanation) out.push(`- Your explanation: ${t.explanation}`);
@@ -294,6 +334,22 @@ export function renderMarkdown(r: Report): string {
   else r.suggestions.forEach((s, i) => out.push(`${i + 1}. ${s.text}`));
   out.push("", "This report describes how the session went against fixed rules. It is not a hiring decision.", "");
   return out.join("\n");
+}
+
+/** The stages in Markdown. A task text opens with its own title, which the heading here replaces. */
+function stagesMarkdown(stages: ReportStage[]): string[] {
+  const out = ["## Stages", ""];
+  for (const s of stages) {
+    if (s.status === "not reached") {
+      out.push(`### Stage ${s.number}: not reached`, "");
+      continue;
+    }
+    const task = s.task.replace(/^# .*\n+/, "").replace(/^#+ /gm, "#### ").trim();
+    out.push(`### Stage ${s.number}: ${s.title} (${s.status === "unknown" ? "not known" : s.status})`, "", task, "", `**Intended approach:** ${s.approach}`);
+    if (s.explanation) out.push("", `**Your explanation:** ${s.explanation}`);
+    out.push("");
+  }
+  return out;
 }
 
 const OUTCOME_TEXT: Record<FlawOutcomeKind, string> = {

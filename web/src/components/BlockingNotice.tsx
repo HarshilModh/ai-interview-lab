@@ -1,7 +1,7 @@
 import type { Health } from "../api";
 
 export function BlockingNotice({ health, error }: { health: Health | null; error: string | null }) {
-  const title = error ? "Cannot reach the server" : !health?.engine ? "Start Docker" : "Finish setup";
+  const title = error ? "Cannot reach the server" : (health?.title ?? "Finish setup");
   const body = error ?? health?.action ?? "";
   return (
     <div className="blocking" role="alertdialog" aria-label={title}>

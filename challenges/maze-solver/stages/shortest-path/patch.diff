@@ -1,0 +1,46 @@
+diff --git a/maze/solver.py b/maze/solver.py
+index d1cfd6c..867c005 100644
+--- a/maze/solver.py
++++ b/maze/solver.py
+@@ -1,4 +1,3 @@
+-from collections import deque
+ from typing import Optional
+ 
+ from maze.grid import Grid, Position
+@@ -7,23 +6,19 @@ from maze.moves import neighbours
+ 
+ def solve(grid: Grid) -> Optional[list[Position]]:
+     """The path from the start to the exit, both included, or None when there is none."""
+-    came_from: dict[Position, Optional[Position]] = {grid.start: None}
+-    queue = deque([grid.start])
+-    while queue:
+-        position = queue.popleft()
+-        if position == grid.exit:
+-            return _path_to(position, came_from)
+-        for following in neighbours(grid, position):
+-            if following not in came_from:
+-                came_from[following] = position
+-                queue.append(following)
++    path: list[Position] = []
++    if _walk(grid, grid.start, None, path):
++        return path
+     return None
+ 
+ 
+-def _path_to(position: Position, came_from: dict[Position, Optional[Position]]) -> list[Position]:
+-    path = []
+-    current: Optional[Position] = position
+-    while current is not None:
+-        path.append(current)
+-        current = came_from[current]
+-    return path[::-1]
++def _walk(grid: Grid, position: Position, came_from: Optional[Position], path: list[Position]) -> bool:
++    """Look for the exit from this cell on. True when it was found."""
++    path.append(position)
++    if position == grid.exit:
++        return True
++    for following in neighbours(grid, position):
++        if following != came_from and _walk(grid, following, position, path):
++            return True
++    path.pop()
++    return False

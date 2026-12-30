@@ -298,8 +298,32 @@ describe("paste signals", () => {
   it("checks only the last of two pastes followed by one run", () => {
     reset();
     const [p, r] = rep(1);
-    const s = sig([start(), p, r, paste(2, r.seq), paste(3, r.seq), run(4, ["ta"])]);
+    const s = sig([start(), p, r, paste(2, r.seq), paste(3, r.seq, { chars: 45 }), run(4, ["ta"])]);
     expect(s.aiPastes.map((x) => x.checked)).toEqual([false, true]);
+  });
+
+  it("counts the same code pasted again before a run once", () => {
+    reset();
+    const [p, r] = rep(1);
+    const first = paste(2, r.seq);
+    const again = paste(2.2, r.seq);
+    const s = sig([start(), p, r, first, again, run(4, ["ta"])]);
+    expect(s.aiPastes).toEqual([{ seq: again.seq, replySeq: r.seq, checked: true, minutesFromReply: 0.7 }]);
+    expect(s.pastes).toBe(2); // the plain count still has both
+    // Never run: still one paste, and not checked.
+    expect(sig([start(), p, r, first, again]).aiPastes.map((x) => x.checked)).toEqual([false]);
+  });
+
+  it("counts a repeat separately after a run, in another file or from another block", () => {
+    const checked = (second: (replySeq: number) => LabEvent, between = false) => {
+      reset();
+      const [p, r] = rep(1);
+      const events = [start(), p, r, paste(2, r.seq), ...(between ? [run(2.5, ["ta"])] : []), second(r.seq), run(4, ["ta"])];
+      return sig(events).aiPastes.map((x) => x.checked);
+    };
+    expect(checked((seq) => paste(3, seq), true)).toEqual([true, true]);
+    expect(checked((seq) => paste(3, seq, { path: "src/b.ts" }))).toEqual([false, true]);
+    expect(checked((seq) => paste(3, seq, { match: { replySeq: seq, block: 1, kind: "exact" } }))).toEqual([false, true]);
   });
 
   it("counts a terminal test command as a check", () => {
@@ -323,5 +347,74 @@ describe("paste signals", () => {
     expect(s.aiPastes).toEqual([]);
     expect(s.pastes).toBe(2);
     expect(s.medianMinutesReplyToPaste).toBeNull();
+  });
+});
+
+describe("which terminal commands count as a run", () => {
+  const firstRun = (command: string, runtime?: "node" | "python" | "java") => {
+    reset();
+    const events = [start(), ev(1, "terminal-cmd", { command }), save(3), run(5, ["ta"])];
+    return computeSignals(record, events, { ...facts, runtime }, noDiff);
+  };
+
+  it.each([
+    "pytest", "pytest tests/test_waitlist.py -k first", "/opt/venv/bin/pytest -x", "python -m pytest", "python3 -u -m pytest -q",
+    "cd /workspace && pytest", "DEBUG=1 time pytest", "timeout 20 pytest", "python manage.py serve", "python manage.py runserver 8080 &",
+    "./manage.py test", "python manage.py shell -c 'print(1)'", "python -c 'import bookings'", "python scratch/repro.py", "python - <<EOF",
+    "curl -s localhost:8080/events", "python manage.py serve & sleep 2; curl localhost:8080/events", "for i in 1 2; do curl localhost:8080/events; done",
+  ])("on a Python challenge, counts: %s", (command) => {
+    const s = firstRun(command, "python");
+    expect(s.firstRun).toEqual({ kind: "terminal", minutes: 1 });
+    expect(s.firstRunBeforeFirstChange).toBe(true);
+  });
+
+  it.each([
+    "ls", "cat pytest.ini", "vim tests/test_events.py", "grep -rn pytest .", "pip show pytest", "which pytest", "python --version",
+    "python manage.py check", "python manage.py makemigrations --check", "python -m compileall .", "python -m py_compile bookings/clock.py", "npm test",
+  ])("on a Python challenge, does not count: %s", (command) => {
+    const s = firstRun(command, "python");
+    expect(s.firstRun).toEqual({ kind: "test", minutes: 5 });
+    expect(s.firstRunBeforeFirstChange).toBe(false);
+  });
+
+  it.each([
+    "mvn test", "mvn -q test", "mvn clean test", "mvn -Dtest=ItemsTest test", "mvn test -Dtest=ItemsTest#addsAMovie", "mvn verify", "mvn package",
+    "mvn install", "mvn spring-boot:run", "mvn -q spring-boot:run &", "mvn -DskipTests spring-boot:run", "mvn -DskipTests=false test",
+    "cd /workspace && mvn test", "MAVEN_OPTS=-Xmx512m time mvn test", "mvn compile && mvn test", "mvn compile; curl localhost:8080/movies",
+    "java -jar target/service-1.0.0.jar", "java -Dserver.port=9000 -jar target/service-1.0.0.jar", "curl -s localhost:8080/movies",
+  ])("on a Java challenge, counts: %s", (command) => {
+    const s = firstRun(command, "java");
+    expect(s.firstRun).toEqual({ kind: "terminal", minutes: 1 });
+    expect(s.firstRunBeforeFirstChange).toBe(true);
+  });
+
+  it.each([
+    "ls", "mvn compile", "mvn test-compile", "mvn -v", "mvn --version", "mvn dependency:tree", "mvn clean", "mvn package -DskipTests", "mvn -DskipTests install",
+    "mvn package -Dmaven.test.skip=true", "mvn help:describe -Dcmd=test", "java -version", "java --version", "cat pom.xml", "grep -rn 'mvn test' README.md",
+    "which mvn", "pytest", "npm test",
+  ])("on a Java challenge, does not count: %s", (command) => {
+    const s = firstRun(command, "java");
+    expect(s.firstRun).toEqual({ kind: "test", minutes: 5 });
+    expect(s.firstRunBeforeFirstChange).toBe(false);
+  });
+
+  it("on a Node challenge the commands are the same as before, and Python's and Java's do not count", () => {
+    for (const runtime of ["node", undefined] as const) {
+      for (const c of ["npm test", "npx jest tests/a.test.ts", "npm run dev", "curl localhost:3000", "node x.js"]) {
+        expect(firstRun(c, runtime).firstRun?.kind, c).toBe("terminal");
+      }
+      for (const c of ["pytest", "python manage.py serve", "mvn test", "ls node_modules"]) expect(firstRun(c, runtime).firstRun?.kind, c).toBe("test");
+    }
+  });
+
+  it("a Python command after a paste of assistant code counts as checking it", () => {
+    const pasted = (runtime: "node" | "python") => {
+      reset();
+      const reply = ev(1, "reply", { promptSeq: 1, text: "ok", charged: true });
+      const events = [start(), reply, ev(2, "paste", { path: "a.py", chars: 9, match: { replySeq: reply.seq, block: 0, kind: "exact" } }), ev(3, "terminal-cmd", { command: "pytest -q" })];
+      return computeSignals(record, events, { ...facts, runtime }, noDiff).checkedPastes;
+    };
+    expect(pasted("python")).toBe(1);
+    expect(pasted("node")).toBe(0);
   });
 });

@@ -1,0 +1,8 @@
+{
+  "ticket": "When browsing the movie catalogue, page 2 starts by repeating the last movie of page 1.",
+  "category": "off-by-one",
+  "fix": "PageRequest.offset must skip (page - 1) * page_size rows.",
+  "tests": [
+    "tests.test_movies test_the_second_page_continues_where_the_first_page_ended"
+  ]
+}

@@ -1,0 +1,1 @@
+org.springframework.test.context.ApplicationContextFailureProcessor=dev.practice.tracker.StopWhenAppCannotStart

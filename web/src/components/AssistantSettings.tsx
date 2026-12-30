@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, type AssistantSettings as Settings, type ProviderSettings } from "../api";
 import { Disclosure } from "./Disclosure";
+import { ProviderIcon } from "./Icons";
 
 interface Props {
   onClose: () => void;
@@ -152,7 +153,7 @@ function ProviderSection({ provider, busy, onSave, onRemove }: SectionProps) {
     <section className="settings-provider" aria-labelledby={`${provider.id}-h`}>
       <h3 id={`${provider.id}-h`} className="settings-status">
         <span className={`dot ${provider.usable ? "ok" : "bad"}`} aria-hidden />
-        <span>{provider.name}</span>
+        <span className="provider-name"><span className={`provider-mark pm-${provider.id}`} aria-hidden="true"><ProviderIcon id={provider.id} width={16} height={16} /></span>{provider.name}</span>
         <strong className="settings-state">{provider.usable ? "Ready to use" : "Not available"}</strong>
       </h3>
       {!provider.usable && provider.reason && <p className="muted">{provider.reason}</p>}

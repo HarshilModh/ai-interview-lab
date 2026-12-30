@@ -1,0 +1,16 @@
+diff --git a/src/main/java/dev/practice/tracker/service/CommentService.java b/src/main/java/dev/practice/tracker/service/CommentService.java
+index 2eacce5..bf74300 100644
+--- a/src/main/java/dev/practice/tracker/service/CommentService.java
++++ b/src/main/java/dev/practice/tracker/service/CommentService.java
+@@ -41,10 +41,7 @@ public class CommentService {
+         if (!body.isString() || body.stringValue().isBlank()) {
+             throw new BadRequestException("body is required");
+         }
+-        Comment comment =
+-            comments.save(new Comment(issue.getId(), user.getId(), body.stringValue().strip(), Instant.now()));
+-        issueRepository.incrementCommentCount(issue.getId());
+-        return comment;
++        return comments.save(new Comment(issue.getId(), user.getId(), body.stringValue().strip(), Instant.now()));
+     }
+ 
+     /** Only the comment's author or the project's owner may delete a comment. */

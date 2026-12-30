@@ -1,0 +1,13 @@
+diff --git a/src/main/java/dev/practice/watchlist/repository/ListItemRepository.java b/src/main/java/dev/practice/watchlist/repository/ListItemRepository.java
+index eb20379..6bba923 100644
+--- a/src/main/java/dev/practice/watchlist/repository/ListItemRepository.java
++++ b/src/main/java/dev/practice/watchlist/repository/ListItemRepository.java
+@@ -9,7 +9,7 @@ import org.springframework.data.jpa.repository.Query;
+ 
+ public interface ListItemRepository extends JpaRepository<ListItem, Long> {
+     /** The movies on a list, in the order they were added. */
+-    @Query("select i from ListItem i where i.listId = :listId order by i.id")
++    @Query("select i from ListItem i where i.listId = :listId order by i.movieId")
+     List<ListItem> findByList(long listId);
+ 
+     Optional<ListItem> findByListIdAndMovieId(long listId, long movieId);

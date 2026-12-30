@@ -1,0 +1,17 @@
+diff --git a/bookings/repositories/events.py b/bookings/repositories/events.py
+index 5e95435..a6b7378 100644
+--- a/bookings/repositories/events.py
++++ b/bookings/repositories/events.py
+@@ -8,10 +8,10 @@ from bookings.models import Booking, Event, User
+ 
+ def _with_counts() -> QuerySet[Event]:
+     """Events with `seats_left` and `waiting` (the number of bookings on the waitlist)."""
+-    confirmed = Q(bookings__status=Booking.Status.CONFIRMED)
++    active = ~Q(bookings__status=Booking.Status.CANCELLED)
+     waitlisted = Q(bookings__status=Booking.Status.WAITLISTED)
+     return Event.objects.select_related("organizer").annotate(
+-        seats_left=F("capacity") - Coalesce(Sum("bookings__seats", filter=confirmed), 0),
++        seats_left=F("capacity") - Coalesce(Sum("bookings__seats", filter=active), 0),
+         waiting=Count("bookings", filter=waitlisted),
+     )
+ 

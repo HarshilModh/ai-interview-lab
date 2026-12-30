@@ -5,6 +5,8 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { loadBug, type Challenge } from "../challenges.js";
 import { diffTrees, protectedMatcher } from "../protected.js";
+import type { Runtime } from "../runtimes.js";
+import { loadStage, stageDir, stageTask, type StagedSource } from "../stages.js";
 
 const execFileP = promisify(execFile);
 
@@ -21,10 +23,28 @@ export interface BugFact {
   patchLines: number;
 }
 
+/** What the grader knows about one unlocked stage. The approach stays hidden until the attempt has ended. */
+export interface StageFact {
+  id: string;
+  number: number;
+  title: string;
+  task: string;
+  approach: string;
+  tests: string[];
+  /** Files the stage's patch touches: the ones the stage needs changed. */
+  files: string[];
+  /** Lines the patch adds or removes: the size of the reference change. */
+  patchLines: number;
+}
+
 export interface ChallengeFacts {
   /** The round's time limit; null for a round with none (free practice). */
   timeLimitMin: number | null;
+  /** Decides which terminal commands count as a run. */
+  runtime?: Runtime;
   bugs: BugFact[];
+  /** Only for a staged round, which has no bugs: its unlocked stages. Nothing about a locked stage is ever here. */
+  stages?: StageFact[];
 }
 
 /** Files and changed-line count of a unified diff. */
@@ -51,7 +71,22 @@ export function challengeFacts(c: Challenge, bugIds: string[], timeLimitMin: num
       /* the bug was removed from the challenge: its per-bug signals are unavailable */
     }
   }
-  return { timeLimitMin, bugs };
+  return { timeLimitMin, runtime: c.runtime, bugs };
+}
+
+/** Facts for stages 1 to `unlocked`. A stage that no longer exists is left out. */
+export function stageFacts(c: StagedSource, unlocked: number): StageFact[] {
+  const out: StageFact[] = [];
+  for (let n = 1; n <= unlocked; n++) {
+    try {
+      const { id, title, approach, tests } = loadStage(c, n);
+      const patch = parsePatch(fs.readFileSync(path.join(stageDir(c, id), "patch.diff"), "utf8"));
+      out.push({ id, number: n, title, task: stageTask(c, n), approach, tests, files: patch.files, patchLines: patch.lines });
+    } catch {
+      /* the stage was removed from the challenge */
+    }
+  }
+  return out;
 }
 
 export interface DiffFile {
@@ -67,6 +102,8 @@ export interface DiffStats {
   changedLines: number;
   /** Protected files whose content differs from the baseline. */
   protectedTouched: string[];
+  /** Those of them the baseline does not have, such as a test the candidate added. */
+  protectedAdded?: string[];
 }
 
 async function numstat(a: string, b: string): Promise<number> {
@@ -99,8 +136,12 @@ export async function gatherDiffStats(baseline: string, workspace: string, prote
       const to = c.change === "deleted" ? empty : path.join(workspace, c.path);
       files.push({ path: c.path, change: c.change, lines: await numstat(from, to) });
     }
-    const protectedTouched = diffTrees(baseline, workspace, isProtected).map((c) => c.path);
-    return { files, changedLines: files.reduce((n, f) => n + f.lines, 0), protectedTouched };
+    const touched = diffTrees(baseline, workspace, isProtected);
+    const added = touched.filter((c) => c.change === "added").map((c) => c.path);
+    return {
+      files, changedLines: files.reduce((n, f) => n + f.lines, 0), protectedTouched: touched.map((c) => c.path),
+      ...(added.length ? { protectedAdded: added } : {}),
+    };
   } finally {
     fs.rmSync(empty, { force: true });
   }

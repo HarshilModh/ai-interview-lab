@@ -1,0 +1,13 @@
+diff --git a/watchlists/pagination.py b/watchlists/pagination.py
+index dc07d48..46d5268 100644
+--- a/watchlists/pagination.py
++++ b/watchlists/pagination.py
+@@ -26,7 +26,7 @@ def positive_int(raw: str | None, name: str, default: int) -> int:
+         value = int(raw)
+     except ValueError:
+         value = -1
+-    if value < 1:
++    if value < 0:
+         raise BadRequest(f"{name} must be a positive integer")
+     return value
+ 

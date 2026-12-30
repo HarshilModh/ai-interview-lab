@@ -14,7 +14,7 @@ import { parseRoute, reportHash } from "./components/replayModel";
 import { Report } from "./components/Report";
 import { TaskPanel } from "./components/TaskPanel";
 import { TopBar } from "./components/TopBar";
-import { secondsLeftAt } from "./components/rounds";
+import { secondsLeftAt, stageNews } from "./components/rounds";
 import { monaco } from "./monaco";
 import { useTheme } from "./theme/theme";
 
@@ -48,6 +48,8 @@ export function App() {
   // The URL names the attempt and, on the replay screen, the step (components/replayModel.ts).
   const [route, setRoute] = useState(() => parseRoute(window.location.hash));
   const attemptId = route.attemptId;
+  const attemptIdRef = useRef(attemptId);
+  attemptIdRef.current = attemptId;
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const [tree, setTree] = useState<TreeNode[]>([]);
   const [tabs, setTabs] = useState<string[]>([]);
@@ -58,6 +60,11 @@ export function App() {
   const [output, setOutput] = useState("");
   const [result, setResult] = useState<RunResult | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
+  /** The final run is in the results panel already (streamed by Finish, or fetched). */
+  const finalRunShown = useRef(false);
+  /** Staged rounds: what the last run unlocked, said in a banner until it is dismissed or the tests run again. */
+  const [news, setNews] = useState<ReturnType<typeof stageNews>>(null);
+  const [showStage, setShowStage] = useState(0);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [report, setReport] = useState<ReportData | null>(null);
   const [reportError, setReportError] = useState<string | null>(null);
@@ -143,8 +150,10 @@ export function App() {
     setBuffers({});
     setOutput("");
     setResult(null);
+    finalRunShown.current = false;
     setRunError(null);
     setNotice(null);
+    setNews(null);
     setConflict(null);
     setReport(null);
     setReportError(null);
@@ -231,6 +240,29 @@ export function App() {
     return () => clearInterval(t);
   }, [attemptId, pendingFinal]);
 
+  // A final run this page did not stream (the server finished the round itself, or the page was
+  // reloaded) is fetched once it is recorded, so the results panel never keeps an older run.
+  const finalRunReady = !running && (status === "ended" || (status === "finishing" && !attempt?.finalRunPending));
+  useEffect(() => {
+    if (!attemptId || attempt?.id !== attemptId || !finalRunReady || finalRunShown.current) return;
+    let stale = false;
+    api.finalRun(attemptId).then(
+      (run) => {
+        if (stale) return;
+        finalRunShown.current = true;
+        if (!run) return;
+        setRunError(null);
+        setOutput(run.output);
+        setResult(run.result);
+        setShowTestsSignal((n) => n + 1);
+      },
+      () => {}, // the score and the report do not depend on it
+    );
+    return () => {
+      stale = true;
+    };
+  }, [attemptId, attempt?.id, finalRunReady]);
+
   // The report exists once the attempt has ended.
   useEffect(() => {
     if (!attemptId || status !== "ended") return;
@@ -311,19 +343,22 @@ export function App() {
    * and every open file: a tab without unsaved edits takes the new content, a tab
    * with unsaved edits is only marked, and the choice is made when it is saved.
    */
-  const refreshFromDisk = useCallback(async () => {
+  const refreshFromDisk = useCallback(async (auto = false) => {
     if (!attemptId) return;
     try {
-      setTree(await api.tree(attemptId));
-    } catch {
-      return; // server unreachable: the health notice covers it
+      setTree(await api.tree(attemptId, auto));
+    } catch (e) {
+      // 503: the sandbox's files could not be read, so what is shown may be old. Any other
+      // failure is an unreachable server, which the health notice covers.
+      if (e instanceof ApiError && e.status === 503) setNotice(e.message);
+      return;
     }
     for (const path of tabsRef.current) {
       const b = buffersRef.current[path];
       if (!b) continue;
       const isDirty = b.current !== b.saved;
       try {
-        const disk = await api.readFile(attemptId, path);
+        const disk = await api.readFile(attemptId, path, auto);
         if (disk.version === b.version) continue;
         if (isDirty) {
           patchBuffer(path, { changedOnDisk: true });
@@ -344,7 +379,7 @@ export function App() {
   const refreshTimer = useRef<number | null>(null);
   const scheduleRefresh = useCallback(() => {
     if (refreshTimer.current) window.clearTimeout(refreshTimer.current);
-    refreshTimer.current = window.setTimeout(() => void refreshFromDisk(), 250);
+    refreshTimer.current = window.setTimeout(() => void refreshFromDisk(true), 250);
   }, [refreshFromDisk]);
   useEffect(() => {
     window.addEventListener("focus", scheduleRefresh);
@@ -438,10 +473,12 @@ export function App() {
     }
     setRunning(true);
     setOutput("");
+    setNews(null);
     try {
       const r = await api.runTests(attemptId, (chunk) => setOutput((o) => o + chunk));
       setResult(r);
       setAttempt((a) => (a ? { ...a, score: r.score, sandbox: "running" } : a));
+      if (attempt?.stages) await showStages(stageNews(r, attempt));
     } catch (e: any) {
       setRunError(e.message);
     } finally {
@@ -449,10 +486,29 @@ export function App() {
     }
   };
 
+  /**
+   * After a run of a staged round: which stages pass now and, when one unlocked, its text and
+   * files. Open tabs stay as they are, unsaved edits included (see refreshFromDisk).
+   */
+  const showStages = async (unlocked: typeof news) => {
+    const here = () => attemptIdRef.current === attemptId;
+    if (!attemptId || !here()) return;
+    try {
+      const view = await api.attempt(attemptId);
+      if (!here()) return;
+      setAttempt(view);
+      setNews(unlocked);
+      if (unlocked?.stage) await refreshFromDisk();
+    } catch (e: any) {
+      if (here()) setNotice(`Could not load the stages: ${e.message}`);
+    }
+  };
+
   /** Finish: save what is open, then freeze, run the tests one last time and move to the explain step or the report. */
   const finishAttempt = async () => {
     if (!attemptId || running) return;
     setConfirmEnd(false);
+    setNews(null);
     setRunError(null);
     setShowTestsSignal((n) => n + 1);
     if (!(await save([...dirty]))) {
@@ -463,13 +519,14 @@ export function App() {
     setOutput("");
     try {
       const r = await api.finish(attemptId, (chunk) => setOutput((o) => o + chunk));
+      finalRunShown.current = true;
       setResult(r);
     } catch (e: any) {
       setRunError(e.message);
     } finally {
       setRunning(false);
     }
-    // The server decides what comes next: the explain step, or the report when nothing was fixed.
+    // The server decides what comes next: the explain step, or the report when there is nothing to explain.
     try {
       setAttempt(await api.attempt(attemptId));
       setTree(await api.tree(attemptId));
@@ -507,6 +564,9 @@ export function App() {
     const a = await api.startAttempt(challengeId, templateId, assistant);
     window.location.hash = `#/attempt/${a.id}`;
   };
+
+  /** How many were passed at the end, with what is counted in a staged round. */
+  const finalScore = attempt?.score ? `${attempt.score.passed} of ${attempt.score.total}${attempt.stages ? " stages" : ""}` : "no scored run";
 
   const blocked = !engineUp && (health !== null || healthError !== null);
 
@@ -567,8 +627,7 @@ export function App() {
       />
       {ended && browsingFiles && (
         <div className="ended-banner">
-          This attempt has ended. Final score: {attempt.score ? `${attempt.score.passed} of ${attempt.score.total}` : "no scored run"}. Files are
-          read-only.{" "}
+          This attempt has ended. Final score: {finalScore}. Files are read-only.{" "}
           <button className="small" onClick={() => setBrowsingFiles(false)}>
             Back to the report
           </button>
@@ -577,7 +636,25 @@ export function App() {
       {attempt.status === "finishing" && !attempt.finalRunPending && !running && (
         <div className="ended-banner">
           {attempt.timeRanOut ? "Time ran out, so the server finished the attempt. " : "The attempt is finished. "}
-          The files are read-only. Explain your fixes in the panel on the right.
+          The files are read-only. Explain {attempt.stages ? "how you solved each stage" : "your fixes"} in the panel on the right.
+        </div>
+      )}
+      {attempt.stages && attempt.status === "active" && (
+        // The status element is always there, so screen readers hear the text that is put in it.
+        <div className={news ? "info-banner stage-news" : undefined}>
+          <span role="status">{news?.text}</span>
+          {news && (
+            <span className="row">
+              {news.stage !== null && (
+                <button className="small" onClick={() => setShowStage((n) => n + 1)}>
+                  Read stage {news.stage}
+                </button>
+              )}
+              <button className="small" onClick={() => setNews(null)}>
+                Dismiss
+              </button>
+            </span>
+          )}
         </div>
       )}
       {healthError && !ended && (
@@ -663,6 +740,7 @@ export function App() {
         ) : (
           <TaskPanel
             attempt={attempt}
+            showStage={showStage}
             assistantBusy={chatStreaming}
             assistant={attempt.assistant.enabled && (
           // key: a different attempt starts a fresh chat. It stays mounted on other tabs, so a streaming reply keeps going.
@@ -711,7 +789,7 @@ export function App() {
             <h2>Finish this attempt?</h2>
             <p>
               <strong>Finish</strong> saves your open files, removes the sandbox and terminals, runs the tests one last time (unscored changes
-              count), then asks you to explain your fixes and shows your report.
+              count), then asks you to explain {attempt.stages ? "the stages you passed" : "your fixes"} and shows your report.
             </p>
             <p>
               <strong>Abandon</strong> ends the attempt now, with no final run and no explanation. The report will say it was abandoned.
@@ -728,7 +806,7 @@ export function App() {
           </div>
         </div>
       )}
-      {/* Docker down or setup missing blocks everything. An unreachable server does not:
+      {/* A sandbox that is not ready blocks everything. An unreachable server does not:
           the candidate can keep typing, and saving resumes when it is back. */}
       {blocked && !frozen && !healthError && <BlockingNotice health={health} error={null} />}
     </div>

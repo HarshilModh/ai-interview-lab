@@ -1,0 +1,13 @@
+diff --git a/src/main/java/dev/practice/watchlist/service/PageRequest.java b/src/main/java/dev/practice/watchlist/service/PageRequest.java
+index f1d17fe..2e7b935 100644
+--- a/src/main/java/dev/practice/watchlist/service/PageRequest.java
++++ b/src/main/java/dev/practice/watchlist/service/PageRequest.java
+@@ -27,7 +27,7 @@ public record PageRequest(long page, long pageSize) {
+         } catch (NumberFormatException e) {
+             value = -1;
+         }
+-        if (value < 1) {
++        if (value < 0) {
+             throw new BadRequestException(name + " must be a positive integer");
+         }
+         return value;

@@ -1,16 +1,19 @@
-import { baselineDir, logEvent, workspaceDir, changedManifest, type Deps } from "./attempts.js";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { baselineDir, logEvent, requireAttempt, stagesOf, workspaceDir, changedManifest, type Deps } from "./attempts.js";
 import { turnInProgress } from "./assistant/attemptSettings.js";
 import { textFiles } from "./assistant/fallible.js";
 import { stopTurnForTimeUp } from "./assistant/turn.js";
-import { loadChallenge, type Challenge } from "./challenges.js";
+import type { Challenge } from "./challenges.js";
 import { clock, pastDeadline } from "./clock.js";
 import { HttpError } from "./errors.js";
-import { challengeFacts, gatherDiffStats } from "./grading/facts.js";
+import { challengeFacts, gatherDiffStats, stageFacts } from "./grading/facts.js";
 import { classifyFlaws, gatherFlawInputs, isFallibleLog } from "./grading/flaws.js";
-import { finalRunMissing, fixedBugIds, resolveBugTests } from "./grading/outcome.js";
+import { explainKeys, finalRunMissing, resolveBugTests } from "./grading/outcome.js";
 import { buildReport, renderMarkdown, type Report } from "./grading/report.js";
 import { feedbackLinks, type FeedbackLinks } from "./replay/links.js";
-import { isRunning, requireSandboxReady, runTests, type RunEvent } from "./runner.js";
+import { isRunning, OUTPUT_FILE, requireSandboxReady, RESULT_FILE, runDirOf, runTests, type RunEvent, type RunResult } from "./runner.js";
+import { pullLastFiles, stopSandbox, takeLastFiles } from "./sandbox/sync.js";
 import type { AttemptRecord } from "./store/Store.js";
 
 export const EXPLANATION_LIMIT = 600;
@@ -34,17 +37,20 @@ export async function writeReport(
   // Planted flaws (a fallible round only): read the snapshots and the final files once here,
   // so the scoring itself stays pure.
   const flaws = isFallibleLog(events)
-    ? classifyFlaws(events, await gatherFlawInputs(store, rec.id, events, textFiles(workspaceDir(store, rec.id))))
+    ? classifyFlaws(events, await gatherFlawInputs(store, rec.id, events, textFiles(workspaceDir(store, rec.id))), c.runtime)
     : null;
   const report = buildReport({
     attemptId: rec.id,
-    challenge: { id: c.id, title: c.title },
+    challenge: { id: c.id, title: c.title, stack: c.stackName ?? c.stack },
     record: {
       bugIds: rec.bugIds, bugTests: resolveBugTests(rec, c), createdAt: rec.createdAt, lastScore: rec.lastScore, assistant: rec.assistant,
-      template: rec.template ?? null,
+      template: rec.template ?? null, stages: rec.stages,
     },
     // A round started with a template uses its limit (null: none); otherwise the challenge's.
-    facts: challengeFacts(c, rec.bugIds, rec.template ? rec.template.timeLimitMin : c.timeLimitMin),
+    facts: {
+      ...challengeFacts(c, rec.bugIds, rec.template ? rec.template.timeLimitMin : c.timeLimitMin),
+      ...(rec.stages ? { stages: stageFacts(stagesOf(rec, rec.stages, c), rec.stages.unlocked) } : {}),
+    },
     events,
     diff,
     outcome,
@@ -59,7 +65,7 @@ export async function writeReport(
 async function closeAttempt(deps: Deps, rec: AttemptRecord, c: Challenge, outcome: "finished" | "abandoned"): Promise<AttemptRecord> {
   const { sandbox, store } = deps;
   await deps.onAttemptEnd?.(rec.id);
-  await sandbox.stop(rec.id);
+  await stopSandbox(sandbox, rec.id);
   const report = await writeReport(deps, rec, c, outcome);
   await logEvent(store, rec.id, "report", { outcome, band: report.band, rulesVersion: report.rulesVersion });
   const ended = await store.update(rec.id, { status: "ended", endedAt: new Date().toISOString(), outcome });
@@ -74,10 +80,19 @@ async function afterFinalRun(deps: Deps, rec: AttemptRecord, c: Challenge): Prom
   const cur = (await deps.store.get(rec.id)) ?? rec;
   if (cur.status !== "finishing") return cur;
   const events = await deps.store.readEvents(rec.id);
-  // Nothing fixed: there is nothing to explain, so go straight to the report.
-  if (fixedBugIds(cur, c, events).length === 0) return closeAttempt(deps, cur, c, "finished");
+  // Nothing fixed or passed: there is nothing to explain, so go straight to the report.
+  if (explainKeys(cur, c, events).length === 0) return closeAttempt(deps, cur, c, "finished");
   return cur;
 }
+
+/**
+ * Bring the last files here, then remove the sandbox. Throws, and leaves the sandbox alone, when
+ * the sandbox cannot be reached: the round is never scored without the candidate's last work. Only
+ * files that can never be taken (over a limit, for example) are left, because the candidate can no
+ * longer correct them and the round would never finish. The report says so.
+ */
+const collectAndStop = ({ sandbox, store }: Deps, id: string): Promise<void> =>
+  takeLastFiles(sandbox, id, (reason) => logEvent(store, id, "files-left", { reason }));
 
 /**
  * Finish: freeze the attempt, remove its sandbox and terminals, run the tests
@@ -95,21 +110,23 @@ export async function finishAttempt(
   if (rec.status === "finishing") throw new HttpError(409, "this attempt has already been finished");
   if (rec.status !== "active") throw new HttpError(409, "this attempt has ended");
   if (busy(rec.id)) throw new HttpError(409, "A test run is in progress. Wait for it to finish, then finish the attempt.");
-  // The candidate's Finish needs the sandbox engine. Time running out does not wait for it:
-  // the attempt is frozen anyway, and the final run is made later by resumeFinalRun.
-  if (trigger === "candidate") await requireSandboxReady(deps);
-
+  // Claimed before anything is waited for, so a second request cannot slip in.
   finalRunsInFlight.add(rec.id);
-  disarmDeadline(rec.id);
   try {
+    // The candidate's Finish needs the sandbox engine and the latest files. Time running out does
+    // not wait for them: the attempt is frozen anyway, and resumeFinalRun does the rest later.
+    if (trigger === "candidate") {
+      await requireSandboxReady(deps);
+      await pullLastFiles(sandbox, rec.id);
+    }
+    disarmDeadline(rec.id);
     const frozen = await store.update(rec.id, { status: "finishing" });
     await deps.onAttemptEnd?.(rec.id);
-    await sandbox.stop(rec.id).catch((e) => {
-      if (trigger === "candidate") throw e;
-    });
+    if (trigger === "candidate") await stopSandbox(sandbox, rec.id);
     await logEvent(store, rec.id, "finish", { score: frozen.lastScore, trigger });
     if (trigger === "time-up") {
       try {
+        await collectAndStop(deps, rec.id);
         await runTests(deps, frozen, c, emit);
       } catch (e) {
         console.error(`[finish] final run for ${rec.id} did not complete; it is retried on the next status request:`, e instanceof Error ? e.message : e);
@@ -192,10 +209,10 @@ export function finishForTimeUp(deps: Deps, id: string): Promise<void> {
     while ((isRunning(id) || turnInProgress(id)) && Date.now() - waitStart < WAIT_LIMIT_MS) await sleep(WAIT_STEP_MS);
     const fresh = await deps.store.get(id);
     if (!fresh || fresh.status !== "active") return; // finished by the candidate meanwhile
-    const c = loadChallenge(fresh.challengeId);
-    if (!c) return;
     try {
-      await finishAttempt(deps, fresh, c, () => {}, "time-up");
+      // Through requireAttempt like any request: after a restart this may be the first to touch the attempt.
+      const { rec: ready, challenge } = await requireAttempt(deps, id);
+      await finishAttempt(deps, ready, challenge, () => {}, "time-up");
     } catch (e) {
       // Already finishing (the candidate pressed Finish at the same moment): nothing to do.
       if (!(e instanceof HttpError)) console.error(`[finish] could not finish ${id} when its time ran out:`, e instanceof Error ? e.message : e);
@@ -218,15 +235,35 @@ export function resumeFinalRun(deps: Deps, rec: AttemptRecord, c: Challenge, eve
   finalRunsInFlight.add(rec.id);
   void (async () => {
     try {
+      await collectAndStop(deps, rec.id); // still there if it could not be reached when the round was finished
       await runTests(deps, rec, c, () => {});
       await afterFinalRun(deps, rec, c);
     } catch (e) {
-      // Docker down or similar: the attempt stays finishing and is tried again on the next status request.
+      // Sandbox engine down or similar: the attempt stays finishing and is tried again on the next status request.
       console.error(`[finish] final run for ${rec.id} did not complete:`, e instanceof Error ? e.message : e);
     } finally {
       finalRunsInFlight.delete(rec.id);
     }
   })();
+}
+
+/**
+ * The final run's result and output, for a page that did not stream it: the server made the
+ * run itself, or the page was reloaded. Null when there is none: the attempt is not finished,
+ * was abandoned, its final run is still to come, or it is from before results were kept.
+ */
+export async function finalRunOf(deps: Deps, rec: AttemptRecord): Promise<{ result: RunResult; output: string } | null> {
+  const events = await deps.store.readEvents(rec.id);
+  const finishAt = events.findIndex((e) => e.type === "finish");
+  const run = finishAt === -1 ? undefined : events.slice(finishAt).find((e) => e.type === "test-run")?.data.run;
+  if (typeof run !== "number") return null;
+  const dir = runDirOf(deps, rec.id, run);
+  try {
+    const result = JSON.parse(await fs.readFile(path.join(dir, RESULT_FILE), "utf8")) as RunResult;
+    return { result, output: await fs.readFile(path.join(dir, OUTPUT_FILE), "utf8").catch(() => "") };
+  } catch {
+    return null;
+  }
 }
 
 /** Submit or skip the explanations, then produce the report and end the attempt. */
@@ -242,14 +279,14 @@ export async function submitExplanations(deps: Deps, rec: AttemptRecord, c: Chal
     return closeAttempt(deps, rec, c, "finished");
   }
   const raw = body?.answers;
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new HttpError(400, "send answers as an object keyed by ticket, or skip");
-  const fixed = new Set(rec.bugIds.flatMap((b, i) => (fixedBugIds(rec, c, events).includes(b) ? [`T${i + 1}`] : [])));
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new HttpError(400, `send answers as an object keyed by ${rec.stages ? "stage" : "ticket"}, or skip`);
+  const asked = new Set(explainKeys(rec, c, events));
   const answers: Record<string, string> = {};
-  for (const [ticket, text] of Object.entries(raw)) {
-    if (!fixed.has(ticket)) throw new HttpError(400, `${ticket} is not a ticket that was fixed`);
-    if (typeof text !== "string") throw new HttpError(400, `the explanation for ${ticket} must be text`);
-    if (text.length > EXPLANATION_LIMIT) throw new HttpError(400, `the explanation for ${ticket} is longer than ${EXPLANATION_LIMIT} characters`);
-    if (text.trim()) answers[ticket] = text.trim();
+  for (const [key, text] of Object.entries(raw)) {
+    if (!asked.has(key)) throw new HttpError(400, `${key} is not a ${rec.stages ? "stage that was passed" : "ticket that was fixed"}`);
+    if (typeof text !== "string") throw new HttpError(400, `the explanation for ${key} must be text`);
+    if (text.length > EXPLANATION_LIMIT) throw new HttpError(400, `the explanation for ${key} is longer than ${EXPLANATION_LIMIT} characters`);
+    if (text.trim()) answers[key] = text.trim();
   }
   await logEvent(deps.store, rec.id, "explain-submit", { answers });
   return closeAttempt(deps, rec, c, "finished");
@@ -259,6 +296,7 @@ export async function submitExplanations(deps: Deps, rec: AttemptRecord, c: Chal
 export async function abandonAttempt(deps: Deps, rec: AttemptRecord, c: Challenge): Promise<AttemptRecord> {
   if (rec.status === "ended") throw new HttpError(409, "this attempt has ended");
   if (busy(rec.id)) throw new HttpError(409, "A test run is in progress. Wait for it to finish, then end the attempt.");
+  await pullLastFiles(deps.sandbox, rec.id); // the report shows the final files
   await logEvent(deps.store, rec.id, "abandon", { score: rec.lastScore });
   return closeAttempt(deps, rec, c, "abandoned");
 }
@@ -272,7 +310,7 @@ export type ShownReport = Report & { links: FeedbackLinks };
 
 /** Links are worked out from the log on every read and never written into the report files. */
 async function withLinks(deps: Deps, rec: AttemptRecord, c: Challenge, report: Report): Promise<ShownReport> {
-  const record = { bugIds: rec.bugIds, bugTests: resolveBugTests(rec, c), createdAt: rec.createdAt };
+  const record = { bugIds: rec.bugIds, bugTests: resolveBugTests(rec, c), createdAt: rec.createdAt, runtime: c.runtime, stages: rec.stages };
   return { ...report, links: feedbackLinks(await deps.store.readEvents(rec.id), report, record) };
 }
 

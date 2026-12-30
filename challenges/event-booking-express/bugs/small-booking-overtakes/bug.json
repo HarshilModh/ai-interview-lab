@@ -1,0 +1,8 @@
+{
+  "ticket": "We were first on the waitlist with a group of three. Two seats came free, and someone behind us was given one of them.",
+  "category": "wrong loop control",
+  "fix": "Waitlist.promote skips a booking that does not fit and goes on; the queue is strict, so it must stop there.",
+  "tests": [
+    "filling free seats a small booking does not overtake a large one"
+  ]
+}

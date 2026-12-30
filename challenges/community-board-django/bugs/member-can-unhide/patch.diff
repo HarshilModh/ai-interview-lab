@@ -1,0 +1,24 @@
+diff --git a/board/services/moderation_service.py b/board/services/moderation_service.py
+index 2139103..508754f 100644
+--- a/board/services/moderation_service.py
++++ b/board/services/moderation_service.py
+@@ -1,8 +1,8 @@
+ from django.db import transaction
+ 
+ from board import clock
+-from board.errors import BadRequest, Forbidden, NotFound
+-from board.models import Post, Report, Role, User
++from board.errors import BadRequest, NotFound
++from board.models import Post, Report, User
+ from board.repositories import posts, reports
+ 
+ # A post is hidden once this many different people have reported it.
+@@ -25,8 +25,6 @@ def report(user: User, post_id: int, reason: object) -> Report:
+ @transaction.atomic
+ def unhide(user: User, post_id: int) -> Post:
+     """Moderators can put a hidden post back; its reports are cleared."""
+-    if user.role != Role.MODERATOR:
+-        raise Forbidden("Only moderators can unhide posts")
+     _require_post(post_id)
+     posts.set_hidden(post_id, False)
+     reports.clear(post_id)

@@ -92,7 +92,7 @@ export function TestsPanel({ running, output, result, error }: Props) {
               <button className="test-row" onClick={() => toggle(t.name)} aria-expanded={open.has(t.name)}>
                 <span className="mark">Fail</span> {t.name}
                 {result?.status === "scored" && regressions.has(t.name) && (
-                  <span className="badge bad" title="This test passed at the start of the attempt">
+                  <span className="badge bad" title="This test passed earlier in the attempt">
                     regression
                   </span>
                 )}

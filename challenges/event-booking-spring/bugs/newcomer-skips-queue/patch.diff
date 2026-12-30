@@ -1,0 +1,14 @@
+diff --git a/src/main/java/dev/practice/booking/service/BookingService.java b/src/main/java/dev/practice/booking/service/BookingService.java
+index dc4ebe5..acd9a86 100644
+--- a/src/main/java/dev/practice/booking/service/BookingService.java
++++ b/src/main/java/dev/practice/booking/service/BookingService.java
+@@ -42,8 +42,7 @@ public class BookingService {
+             throw new ConflictException("a person can have at most " + MAX_SEATS_PER_PERSON + " seats at an event");
+         }
+ 
+-        // New bookings go behind anyone already waiting, even when they would fit.
+-        boolean fits = seats <= waitlist.freeSeats(event) && waitlist.isEmpty(event);
++        boolean fits = seats <= waitlist.freeSeats(event);
+         return bookings.save(new Booking(
+             event,
+             user,

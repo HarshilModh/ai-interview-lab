@@ -1,0 +1,8 @@
+{
+  "ticket": "A payment of a negative amount is accepted, and the loan's balance goes up instead of down.",
+  "category": "missing validation: wrong bound",
+  "fix": "PaymentService.pay accepts every whole number except 0; it must refuse anything below 1 cent.",
+  "tests": [
+    "dev.practice.loans.PaymentsTest aNegativePaymentIsRejectedWith400"
+  ]
+}

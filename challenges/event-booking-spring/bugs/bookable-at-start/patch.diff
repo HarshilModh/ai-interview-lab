@@ -1,0 +1,13 @@
+diff --git a/src/main/java/dev/practice/booking/service/EventService.java b/src/main/java/dev/practice/booking/service/EventService.java
+index f77660b..dc86f2e 100644
+--- a/src/main/java/dev/practice/booking/service/EventService.java
++++ b/src/main/java/dev/practice/booking/service/EventService.java
+@@ -88,7 +88,7 @@ public class EventService {
+         if (event.getStatus() == EventStatus.CANCELLED) {
+             throw new ConflictException("the event is cancelled");
+         }
+-        if (!event.getStartsAt().isAfter(clock.instant())) {
++        if (event.getStartsAt().isBefore(clock.instant())) {
+             throw new ConflictException("the event has already started");
+         }
+     }

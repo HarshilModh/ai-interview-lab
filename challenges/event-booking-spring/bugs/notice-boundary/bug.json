@@ -1,0 +1,8 @@
+{
+  "ticket": "I cancelled exactly 24 hours before the start and was told it was too late, though the rules say that is still in time.",
+  "category": "off-by-one",
+  "fix": "BookingService.cancel refuses when the time left is <= 24 hours; exactly 24 hours is in time, so compareTo must be < 0.",
+  "tests": [
+    "dev.practice.booking.CancellationsTest$Notice inTimeExactlyADayBefore"
+  ]
+}

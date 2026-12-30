@@ -1,0 +1,8 @@
+{
+  "ticket": "As an organizer I see people in my attendee list who cancelled their booking.",
+  "category": "missing filter",
+  "fix": "for_event() in repositories/bookings.py returns every booking of the event; it must filter on the active statuses.",
+  "tests": [
+    "tests.test_events.TestAttendees test_organizer_sees_active_bookings_in_order"
+  ]
+}

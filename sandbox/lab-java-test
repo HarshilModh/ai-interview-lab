@@ -1,0 +1,35 @@
+#!/bin/sh
+# Compile a Java challenge in the current folder, then run its tests with JUnit's console
+# runner. The report is /out/TEST-junit-jupiter.xml.
+#
+#   lab-java-test                  compile and test
+#   lab-java-test --compile-only   compile the application and the tests
+#
+# Not Maven: this is faster, writes one report, and runs no build plugins. Nothing is
+# written to the project folder.
+set -eu
+
+libs=$(cat /opt/m2/classpath)
+build=$(mktemp -d "$HOME/java-build.XXXXXX")
+trap 'rm -rf "$build"' EXIT
+
+# compile <source folder> <output folder> <classpath>
+compile() {
+  mkdir -p "$2"
+  find "$1/java" -name '*.java' | sort | sed 's/.*/"&"/' > "$build/sources"
+  javac -encoding UTF-8 -parameters -proc:none -nowarn -d "$2" -cp "$3" "@$build/sources"
+  if [ -d "$1/resources" ]; then cp -R "$1/resources/." "$2"; fi
+}
+
+compile src/main "$build/main" "$libs"
+compile src/test "$build/test" "$build/main:$libs"
+if [ "${1:-}" = "--compile-only" ]; then exit 0; fi
+
+# Libraries first, then the tests, then the application: JUnit and Spring read settings
+# from the classpath and take the first they find, so the application cannot replace theirs.
+java -XX:TieredStopAtLevel=1 -XX:+UseSerialGC \
+  -Dstop-when-app-cannot-start=true \
+  -cp "$libs:$build/test:$build/main" \
+  org.junit.platform.console.ConsoleLauncher execute \
+  --scan-classpath="$build/test" --reports-dir=/out \
+  --disable-banner --disable-ansi-colors --details=summary

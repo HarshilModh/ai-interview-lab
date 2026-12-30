@@ -1,0 +1,13 @@
+diff --git a/src/main/java/dev/practice/booking/service/Pricing.java b/src/main/java/dev/practice/booking/service/Pricing.java
+index 3659baf..5f09e89 100644
+--- a/src/main/java/dev/practice/booking/service/Pricing.java
++++ b/src/main/java/dev/practice/booking/service/Pricing.java
+@@ -12,7 +12,7 @@ final class Pricing {
+         if (seats < GROUP_SIZE) {
+             return subtotal;
+         }
+-        long discount = (subtotal * GROUP_DISCOUNT_PERCENT + 50) / 100;
++        long discount = subtotal * GROUP_DISCOUNT_PERCENT / 100;
+         return subtotal - discount;
+     }
+ }

@@ -1,0 +1,32 @@
+diff --git a/maze/cells.py b/maze/cells.py
+index a5a4eb0..d3199dd 100644
+--- a/maze/cells.py
++++ b/maze/cells.py
+@@ -5,7 +5,4 @@ OPEN = "."
+ START = "S"
+ EXIT = "X"
+ 
+-# Where each arrow lets you go, as (rows, columns).
+-ARROWS = {"^": (-1, 0), "v": (1, 0), "<": (0, -1), ">": (0, 1)}
+-
+-SYMBOLS = frozenset({WALL, OPEN, START, EXIT, *ARROWS})
++SYMBOLS = frozenset({WALL, OPEN, START, EXIT})
+diff --git a/maze/moves.py b/maze/moves.py
+index 99e60a2..9615933 100644
+--- a/maze/moves.py
++++ b/maze/moves.py
+@@ -1,4 +1,4 @@
+-from maze.cells import ARROWS, WALL
++from maze.cells import WALL
+ from maze.grid import Grid, Position
+ 
+ DIRECTIONS = [(-1, 0), (0, 1), (1, 0), (0, -1)]
+@@ -6,7 +6,5 @@ DIRECTIONS = [(-1, 0), (0, 1), (1, 0), (0, -1)]
+ 
+ def neighbours(grid: Grid, position: Position) -> list[Position]:
+     """The cells you can step to from this one."""
+-    arrow = ARROWS.get(grid.cell(position))
+-    directions = [arrow] if arrow else DIRECTIONS
+-    cells = [Position(position.row + rows, position.column + columns) for rows, columns in directions]
++    cells = [Position(position.row + rows, position.column + columns) for rows, columns in DIRECTIONS]
+     return [cell for cell in cells if grid.contains(cell) and grid.cell(cell) != WALL]

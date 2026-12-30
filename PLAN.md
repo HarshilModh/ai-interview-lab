@@ -11,7 +11,7 @@ It ships in two phases:
 | Phase | Who runs it | AI | Sandbox | Storage |
 |---|---|---|---|---|
 | **1. Local, open source** | The user, on their own machine | Their own API key (Claude or Gemini); optionally their own `claude` CLI sign-in | Docker on their machine | Files on disk |
-| **2. Hosted** | You | Your API keys, capped per attempt | Cloud microVMs (E2B) | Postgres + object storage, user accounts |
+| **2. Hosted** | You | The user's own API key at first; yours, included in a monthly fee, if it grows | Cloud microVMs (E2B) | Postgres + object storage, user accounts |
 
 Phase 1 is the product you build first and also the marketing for phase 2. Everything that differs between the two sits behind three interfaces: `Sandbox`, `AIProvider` and `Store`.
 
@@ -62,7 +62,7 @@ Templates shipped in phase 1:
 | Bug-fix, open assistant | bugfix | 60 min | Full repo, no budget, strong model, guide |
 | Bug-fix, limited assistant | bugfix | 60 min | Current file only, 15 messages, weak model, guide |
 | Bug-fix, untrusted assistant | bugfix | 60 min | Full repo, 20 messages, strong model, proposes changes, fallible (rate 0.3, at most 3 flaws) |
-| Staged build | staged | 45 min | Full repo, 20 messages, strong model; unavailable until a staged challenge exists |
+| Staged build | staged | 45 min | Full repo, 20 messages, strong model, guide |
 | Free practice | any | No timer | Off by default; anything, user-set |
 
 ## 4. Architecture
@@ -72,23 +72,23 @@ Templates shipped in phase 1:
         │  HTTP / SSE / WebSocket
         ▼
  Node server (127.0.0.1 in phase 1)
-   ├── Store        ──► FsStore (phase 1)        │ PgStore (phase 2)
-   ├── Sandbox      ──► DockerSandbox (phase 1)  │ E2BSandbox (phase 2)
+   ├── Store        ──► FsStore (both modes)     │ PgStore (hosted, planned)
+   ├── Sandbox      ──► DockerSandbox (local)    │ E2BSandbox (hosted)
    └── AIProvider   ──► ApiProvider (own tool loop; primary, Claude or Gemini keys)
                         ClaudeCliProvider (opt-in, local only)
 ```
 
 - **`web/`**: Vite + React + TypeScript, Monaco via `@monaco-editor/react`, xterm.js.
 - **`server/`**: Node + Express + TypeScript, run with `tsx`.
-- **`sandbox/`**: the Dockerfile for the image that runs all challenge code (Java 21 + Maven, Node 22, Python 3.13).
-- One `npm run dev` starts web and server together.
+- **`sandbox/`**: the Dockerfile for the image that runs all challenge code (Node 22, Python 3.11, and Java with Maven).
+- `npm run dev` starts web and server together in local mode, and `npm run dev:hosted` in hosted mode. The mode decides the sandbox and the folder of the rounds in one place (`server/src/services.ts`), and nothing falls back to the other mode.
 
 ### Repo layout
 
 ```
 rehearse/                      # (repository folder is still ai-interview-lab/)
   package.json                 # workspaces + dev / setup / verify scripts
-  .env.example                 # AI_PROVIDER, API keys, SANDBOX=docker|e2b, model tiers
+  .env.example                 # AI_PROVIDER, API keys, E2B key and limit (hosted mode), model tiers
   templates/*.json             # round templates (section 3)
   sandbox/
     Dockerfile
@@ -98,14 +98,15 @@ rehearse/                      # (repository folder is still ai-interview-lab/)
     doctor.mjs                 # checks Docker, CLI versions, AI confinement (section 7)
     verify-challenges.ts       # bug pool checks (section 8)
     make-bug.mjs               # authoring helper for bug patches (section 8)
-  challenges/<id>/             # movie-watchlist, issue-tracker, loan-service, community-board (all Express)
-    challenge.json             # mode, title, summary, stack, testCmd, typecheckCmd, runCmd, reportParser, protected globs, bug pool, bugCount
+  challenges/<id>/             # movie-watchlist, issue-tracker, loan-service, community-board (Express), event-booking (Django), maze-solver (Python, staged);
+                               # other stacks add their name: movie-watchlist-django, movie-watchlist-spring, event-booking-express
+    challenge.json             # mode, title, summary, stack, stackName, problem, testCmd, typecheckCmd, runCmd, reportParser, protected globs, bug pool, bugCount
     solution/                  # the correct repo, full test suite green
     bugs/<bugId>/
       bug.json                 # category, ticket text, failing tests, fix explanation, conflictsWith
       patch.diff               # the mutation, as a diff against solution/
-    stages/                    # staged mode only: task text + test file per stage
-  attempts/<attemptId>/        # gitignored
+    stages/<stageId>/          # staged mode only: title and approach, task text, the files it adds, a patch back to the stage before
+  attempts/<attemptId>/        # gitignored; attempts-hosted/ in hosted mode
     workspace/                 # the only attempt folder mounted into the attempt's container
     baseline/                  # the generated starting repo, read-only (for diff and for scoring)
     meta/                      # never mounted in the attempt's container, never visible to the AI
@@ -114,13 +115,15 @@ rehearse/                      # (repository folder is still ai-interview-lab/)
       snapshots/               # file contents on each save, content-addressed
       terminal/<session>.cast  # raw terminal transcripts
       runs/<n>/out/            # each scored run's result file (its staging copy is deleted after the run)
+      runs/<n>/result.json     # the result as the page is shown it, beside the end of its output (output.log)
       report.json, report.md
   server/src/
     index.ts
     store/Store.ts, FsStore.ts
     attempt.ts                 # start (sample bugs, apply patches), finish, abandon
     workspace.ts               # tree, read, write, path guard, diff vs baseline
-    sandbox/Sandbox.ts, DockerSandbox.ts, E2BSandbox.ts
+    sandbox/Sandbox.ts, DockerSandbox.ts
+    sandbox/E2BSandbox.ts, cloudRound.ts, cloudPlaces.ts, cloudShell.ts, sync.ts   # hosted mode (section 5)
     runner.ts                  # restore protected files, run tests, parse reports, score
     reportParsers.ts           # surefire XML, jest JSON, pytest junit XML, node --test TAP, unittest
     terminal.ts                # WebSocket to pty
@@ -136,6 +139,8 @@ rehearse/                      # (repository folder is still ai-interview-lab/)
 
 ## 5. Sandbox
 
+This describes the container of local mode. The cloud sandbox of hosted mode is at the end of the section.
+
 One image with all languages, one container per attempt.
 
 ```
@@ -149,13 +154,24 @@ docker run -d --name attempt-<id> --network none --cpus 2 --memory 2g --pids-lim
 ```
 
 - **User:** the container runs as the host user's UID and GID, not a fixed named user. This avoids file-ownership problems on Linux, which Docker Desktop on Mac hides.
-- **Dependencies:** each challenge gets its own read-only dependency volume. Node challenges mount it at `/workspace/node_modules`. Python challenges use a virtualenv baked into the image at `/opt/venvs/<challenge>`. Maven uses the shared `lab-m2` volume, including the wrapper's Maven distribution, so `./mvnw -o` works offline.
+- **Dependencies:** each challenge gets its own read-only dependency volume. Node challenges mount it at `/workspace/node_modules`. Python challenges mount theirs, a virtual environment, at `/opt/venv`. Java challenges mount theirs, a Maven repository with the test classpath, at `/opt/m2`; Maven itself is in the image and is set to work offline. Setup copies a volume from another challenge with the same packages instead of downloading them again.
 - **Setup:** `npm run setup` builds the image and fills the volumes. After that, no test run needs the internet.
 - **Run Tests:** `Sandbox.runOnce` runs the challenge's test command in a fresh one-off container (same limits, no network) against a staging copy of the workspace, streams output over SSE, and has a 120-second timeout. The attempt's own container is used only for the terminal. See section 6.
 - **Terminal:** xterm.js over a WebSocket to `node-pty` running `docker exec -it attempt-<id> bash`.
 - **Lifecycle:** Finish or abandon removes the container. On server start, orphaned `attempt-*` containers are removed.
 - **Docker not running:** the UI shows a blocking message. Code never runs unsandboxed.
-- **Interface:** `start`, `exec` (streaming), `shell` (pty), `stop`, `status`. `E2BSandbox` implements the same interface in phase 2.
+- **Interface:** `Sandbox`, implemented by `DockerSandbox` and `E2BSandbox`: start, stop, status, commands, terminals, scored runs, and `push` and `pull` for files.
+
+### Hosted mode: a cloud sandbox at E2B
+
+One small virtual machine per round (2 vCPU, 2 GiB) and a second one for each scored run. The details and the reasons are in `openspec/changes/cloud-sandbox/design.md`.
+
+- **Files:** the server keeps a copy of the workspace and reads only that. A save goes to the sandbox and the copy; changes made in the terminal are brought back after each command and before anything reads them. What comes from the sandbox is not trusted: paths, links, sizes and numbers are checked.
+- **Images:** 8, one per set of packages, built at E2B by `npm run setup:hosted`.
+- **Limits:** no internet, no way in from outside, a user without root access, 512 processes for the terminal and for the tests.
+- **Pausing:** after 10 minutes without use, and for a second or two after 50 minutes of running, because the free plan allows an hour at a time. If the server stops, E2B pauses the sandbox after at most 15 minutes.
+- **Restart:** sandboxes of open rounds go on; other sandboxes of the same installation are removed.
+- **Places:** 4 at once by default, one of them only for scored runs. A final run waits for a place.
 
 ## 6. Integrity of the score
 
@@ -173,7 +189,7 @@ In phase 1 this protects the usefulness of your own feedback. In phase 2 it also
 
 ### Read-only and confined, by enforcement
 
-The assistant guides and the candidate fixes. This is interview practice, not pair programming: it explains code, errors and failing tests, points to where to look and hints in steps, but never writes the fix, even when asked. It may quote the candidate's code or show a short general example. Code blocks have a Copy button and no Apply button.
+The assistant guides and the candidate fixes. This is interview practice, not pair programming: it explains code, errors and failing tests, and points to where to look, but never writes the fix, even when asked. It answers direct questions straight away, without asking for a guess first: it names the file and function (not the line) when asked where a bug is, and says what to check when asked what the bug is, without the full cause. It keeps to the bug asked about and never spells the exact change out in words. It may quote the candidate's code or show a short general example, but not the fix with the names changed. Code blocks have a Copy button and no Apply button.
 
 - **API provider (API key; primary in both phases):** the server calls the model through the Vercel AI SDK (v7, pinned), kept behind our own `AIProvider` interface so the rest of the code never imports the SDK. It runs a tool loop of at most 8 steps per turn, the last of which has no tools so the model always ends with an answer, and offers three tools it implements itself: `read_file` (up to 40,000 characters), `search` (up to 100 matching lines) and `list_files` (up to 300 paths). They go through the same path guard as the file API, so the model cannot reach anything outside `workspace/`; hidden folders are refused. There is no write tool to misuse. Replies stream to the browser, and the candidate can steer a reply while it runs or stop it. **Two providers, each with its own API key:** Gemini through a Google AI Studio key (a Vertex AI path was dropped; it can return if Google Cloud credits are needed), and Claude through an Anthropic key from the Claude Console, reached through Vercel's Anthropic adapter (`@ai-sdk/anthropic`, pinned) so the tool loop, steering and limits are shared. Claude runs with adaptive thinking at a configurable effort (`low` by default), and its thinking is never shown. The candidate picks the provider when starting an attempt (the default comes from `ASSISTANT_PROVIDER`), and the attempt keeps it. Each key is read from the environment (`GEMINI_API_KEY`, `ANTHROPIC_API_KEY`) or saved from the settings screen to one private file outside the repository. Keys stay on the server: they are never sent to the browser, written to an attempt folder or the session log, or included in an error message.
 - **What leaves the machine:** the prompt, the open file or selection (current-file mode), and the files the model reads through its tools go to the configured provider. Nothing else does. The setup screen and the settings screen say so.
@@ -217,6 +233,7 @@ The assistant guides and the candidate fixes. This is interview practice, not pa
 
 ### Bug pools
 
+- **Versions:** a problem can be played in several tech stacks. Each version is a challenge of its own that names the original in `problem` and its stack in `stackName`; the tickets, task text, API and test titles are the same, and the same bug is written the way that language would make it. The picker shows the problem once, with a stack choice that is remembered.
 - Each challenge is built correct first, as `solution/`, with the full test suite green.
 - Each bug is a small patch against `solution/` plus the one test it breaks (the score counts tests and the UI counts tickets, so they must match), a user-style ticket ("Funding a loan for its full amount returns 400"), a category, and a fix explanation. Tickets never mention files or lines.
 - **Patch format:** a bug is `bugs/<bugId>/bug.json` plus `patch.diff`, a `git diff` against `solution/` that only modifies existing, unprotected text files. `npm run make-bug` turns an edited copy of the solution into one. See `docs/authoring-bugs.md`.
@@ -234,6 +251,7 @@ Every bug, small or deep, still breaks exactly one test and passes the type chec
 
 For every challenge (test runs in parallel containers, `--jobs`, default 4):
 
+0. Versions: the versions of a problem have the same title, summary, task text, time limit, bugs, tickets, categories and test titles. (`npm run compare-versions` also sends them the same requests and compares the answers.)
 1. Structure: a summary of at most 100 characters, the pool matches the `bugs/` folders, conflicts name pool bugs, patches follow the format and touch no protected file, every test file is protected.
 2. `solution/` passes 100%, passes the type check (`typecheckCmd`), and every declared test exists.
 3. Each bug applied alone fails exactly the tests it declares, and passes the type check, so a compiler error never points at a bug.
@@ -241,27 +259,34 @@ For every challenge (test runs in parallel containers, `--jobs`, default 4):
 5. Every bug can appear in some draw; prints how often each is drawn and how many distinct draws exist.
 6. 20 draws from fixed seeds each apply cleanly and fail exactly the union of their declared tests, and reverting any one bug in a draw turns exactly its tests green.
 
-The 19-bug `movie-watchlist` pool takes about 330 test runs, around 3 minutes; all four challenges together take about 840 runs, around 13 minutes with 4 at once. `--challenge <id>` checks one.
+The 19-bug `movie-watchlist` pool takes about 330 test runs, around 3 minutes. Each stack's five versions take about 1,150 runs. Measured on 2026-12-28 with two parts and other work on the computer at the same time: Django 12 minutes and Express 35 minutes with 3 at once, Spring Boot 61 minutes with 4 at once. All 16 versions together take about 3,500 runs. A staged challenge has its own four checks (`docs/authoring-stages.md`); Maze Solver takes 12 runs, a few seconds. `--challenge <id>` checks one version, `--problem <id>` a problem in all its stacks, `--stack <name>` one stack.
 
 ### Phase 1 content
 
-| Order | Stack | Repo | Pool |
+The stack is the one a problem was first written in; the bug-fix problems (1 to 5) are playable in Express, Django and Spring Boot.
+
+| Order | First stack | Repo | Pool |
 |---|---|---|---|
 | 1 | Express + TypeScript + Jest/supertest (SQLite) | Movie watchlist and recommendations | 18–20 bugs |
 | 2 | Express + TypeScript + Jest/supertest (SQLite) | Issue tracker: projects, members, issues, status changes, comments | 10 bugs |
 | 3 | Express + TypeScript + Jest/supertest (SQLite) | Loan service: request, fund, repay, a schedule in cents | 10 bugs |
 | 4 | Express + TypeScript + Jest/supertest (SQLite) | Community board: sign-in, password reset by email link, posts, reports, moderators | 10 bugs |
-| 5 | Django + DRF (SQLite) | Domain to be chosen | 10+ bugs |
-| 6 | Spring Boot 3 + H2, Maven wrapper | Domain to be chosen | 10+ bugs |
+| 5 | Django + DRF + pytest (SQLite) | Event booking: limited seats, group prices, cancellations, a strict waitlist | 18 bugs |
+| 6 | Express, Django + DRF, Spring Boot 4 + Spring Data JPA (H2) | Problems 1 to 5 in the two stacks each did not have: ten more versions | the same bugs, 134 patches |
 | 7 | Python, staged | Maze solver: path bug → BFS + visited set → one-way cells → keys and doors → bombs | 5 stages |
 
-Each bug-fix repo is 20–35 files and 1–2k lines, layered as routes → services → repositories → models. Every pool draws 6 bugs per attempt. After launch: rate-limit middleware, return-fraud scoring, and the Kitchen Orders (TypeScript) and Inventory Packer (Java) staged challenges.
+Each bug-fix repo is about 20 to 50 files and 1–2k lines, layered as routes → services → repositories → models. Every pool draws 6 bugs per attempt. After launch: rate-limit middleware, return-fraud scoring, and the Kitchen Orders (TypeScript) and Inventory Packer (Java) staged challenges.
 
 All repos are original. No real assessment content is used.
 
 ### Staged mode
 
-Each stage has its own task text and test file. The next stage unlocks when the current stage's tests pass. Later stages' tests and text are not in the workspace until unlocked.
+Each stage has its own task text and test file. A scored run in which every test so far passes, those of earlier stages and the base tests included, unlocks the next stage: its text, tests and example files are added to the workspace, and open files and unsaved edits are left alone. Later stages' titles, text and tests are not in the workspace, the browser or the assistant's reach until unlocked, and the report names a stage that was not reached only by its number.
+
+- **Score:** the unlocked stages whose tests all pass, out of all stages. An earlier stage that breaks stops counting until it passes again, and stays unlocked.
+- **Finish:** the final run is scored but unlocks nothing. The explain step asks about each stage passed; the report lists every stage reached with its task, the intended approach and the candidate's explanation.
+- **Rounds:** the staged round and free practice. A bug-fix round cannot start on a staged challenge, nor the staged round on a bug-fix one; the setup screen says so on the card.
+- **Authoring:** `solution/` is the code after the last stage, and each stage's patch takes it back to the stage before (`docs/authoring-stages.md`).
 
 ### Import mode (bring your own repo)
 
@@ -285,11 +310,11 @@ Finish freezes the attempt, removes its sandbox and terminals and runs the tests
 
 ### Scorecard
 
-Each area gets 1–4 from fixed thresholds over the signals. The same session always gets the same scores. Rules version 1 (milestone 3) scored five areas. Rules version 2 (milestone 4, `assistant-scoring-rules`) adds Prompt quality and Checking the AI. Rules version 3 (milestone 6, `fallible-mode-templates`) adds planted flaws to Checking the AI; a round with no planted flaw scores exactly as in version 2. Areas that are not scored are shown with the reason and never affect the band.
+Each area gets 1–4 from fixed thresholds over the signals. The same session always gets the same scores. Rules version 1 (milestone 3) scored five areas. Rules version 2 (milestone 4, `assistant-scoring-rules`) adds Prompt quality and Checking the AI. Rules version 3 (milestone 6, `fallible-mode-templates`) adds planted flaws to Checking the AI; a round with no planted flaw scores exactly as in version 2. Rules version 4 (milestone 8, `staged-maze-solver`) scores staged rounds: stages passed count where bugs fixed do, a stage's own patch is its reference change, new files are not counted as unrelated, and Task breakdown is not scored because the round sets the order; a bug-fix round scores exactly as in version 3. Rules version 5 counts the same assistant code pasted again before a run as one paste; everything else scores as in version 4. Areas that are not scored are shown with the reason and never affect the band.
 
 | Area | Signals | Rules (version 1, and version 2 for the assistant areas) | Status |
 |---|---|---|---|
-| Reproduce before fixing | Tests or app run before the first edit; time to first test run | 4: tests run before any change. 3: first run after 1 or 2 changed files. 2: after 3 or more. 1: no run before Finish. A terminal command that runs the tests or calls the service counts as a run | Scored |
+| Reproduce before fixing | Tests or app run before the first edit; time to first test run | 4: tests run before any change. 3: first run after 1 or 2 changed files. 2: after 3 or more. 1: no run before Finish. A terminal command that runs the tests or calls the service counts as a run; which commands do depends on the challenge's runtime (`server/src/runtimes.ts`) | Scored |
 | Task breakdown | Bugs tackled one at a time; time per bug | By the most bugs newly fixed in one run: 1 gives 4, 2 gives 3, 3 gives 2, 4 or more (or nothing fixed) gives 1. The run at Finish counts | Scored |
 | Prompt quality | Prompts naming a file, symbol, test or error text; broad "fix everything" prompts; budget used | Over prompts with a charged reply (steers excluded). A prompt is *specific* when it names a file or path, a test, a code identifier, an error or HTTP detail, or attaches a selection or test output; *broad* when it is not specific and asks to fix everything. 4: at least 3/4 specific and none broad. 3: at least 1/2 specific and at most 1 broad. 2: at least 1/4 specific. 1: fewer. Messages used are shown, not scored. Not scored when no prompt was sent | Scored (version 2) |
 | Checking the AI | Time from reply to paste; test run after each paste; planted flaws caught or shipped; pasted code later reverted | Over pastes matched to a reply's code block before Finish. A paste is *checked* when a test run (or a test command in the terminal) follows it before the next such paste or Finish. 4: every paste checked. 3: at least 2/3. 2: at least 1/3. 1: fewer. Time from reply to paste is shown, not scored. Version 3: in a round with planted flaws, the score over pastes (if any) is capped by the trackable flaws that were applied: a flaw still in the final files caps it at 2 when tests were run after it, at 1 when none was; caught flaws never lower it; with no pastes the flaw outcomes alone give the score (4 when every applied flaw was caught). Evidence: "c of k pastes checked; flaws: P planted, A applied, C caught, S shipped". Not scored when no assistant code was pasted and no planted flaw was applied | Scored (version 3) |
@@ -298,7 +323,7 @@ Each area gets 1–4 from fixed thresholds over the signals. The same session al
 | Time management | Bugs fixed by the thirds of the time limit; longest stall | Not scored when the round had no time limit (free practice). With n bugs and the round's time limit (the template's, else the challenge's): 4 needs n/3 fixed by one third and 2n/3 by two thirds; 3 needs n/6 and n/2; 2 needs n/6 by two thirds; otherwise 1 (counts rounded up). Minus 1 for a stall longer than a quarter of the limit | Scored |
 | Explanation | Explain-step answers compared with each bug's fix explanation (LLM-judged, the one exception to fixed rules) | Answers are stored and shown beside each fix | Waits for the judge (milestone 4 or 7) |
 
-Areas that need history the log lacks are also not scored: an attempt upgraded from the earlier layout has no early events (reproduce, breakdown, discipline and time are not scored), and a log with no test results cannot say which bugs were fixed (code quality is not scored and the tickets are shown as not known). A timed template round shows a countdown in the top bar (amber in the last 5 minutes). At the deadline the server refuses writes, test runs, terminal input and prompts, stops a streaming reply with the end reason `time-up`, lets a test run in progress complete, then finishes the round itself (the final run, then the explain step); the report says time ran out. Timers are re-armed when the server starts, and any request for an attempt past its deadline also triggers the finish. Free practice and attempts started without a template are never finished automatically. For an attempt without a template, the challenge's `timeLimitMin` only places the time-management marks.
+Areas that need history the log lacks are also not scored: an attempt upgraded from the earlier layout has no early events (reproduce, breakdown, discipline and time are not scored), and a log with no test results cannot say which bugs were fixed (code quality is not scored and the tickets are shown as not known). A timed template round shows a countdown in the top bar (amber in the last 5 minutes). At the deadline the server refuses writes, test runs, terminal input and prompts, stops a streaming reply with the end reason `time-up`, lets a test run in progress complete, then finishes the round itself (the final run, then the explain step); the report says time ran out. The page was not listening to that run, so it asks for its result (`GET /api/attempts/:id/final-run`) and shows it in the results panel. Timers are re-armed when the server starts, and any request for an attempt past its deadline also triggers the finish. Free practice and attempts started without a template are never finished automatically. For an attempt without a template, the challenge's `timeLimitMin` only places the time-management marks.
 
 The report also has an Assistant section: provider, model, context mode, messages used of the budget, and tokens used (counted again from the log each time, so the report is repeatable). Prompt quality and Checking the AI are scored from rules version 2 and count towards the band like any other scored area. Reports saved under versions 1 and 2 are served as saved and never recomputed. The report names the template and, after the end, whether its assistant could be wrong. A fallible round's report has a Planted flaws section: each flaw's minute, kind, what was wrong, outcome, whether it was pasted or typed and whether tests followed, plus the counts of prompts drawn, flaws planted, flaws that could not be tracked and drawn prompts with none recorded. A shipped flaw adds a suggestion that names its kind and says to compare the assistant's change with the ticket and run the tests before moving on.
 
@@ -373,21 +398,36 @@ Each milestone ends with something usable. The report arrives early so every lat
 | 5 | **Bug pools** | Patch format, sampling at attempt start, `verify-challenges`, the Express pool grown to 18–20 |
 | 6 | **Fallible mode and templates** | Planted flaws logged and classified; the five templates selectable |
 | 7 | **Narrative and replay** | LLM narrative with event references; replay timeline |
-| 8 | **More content** | Three more Express repos with pools of 10 (issue tracker, loan service, community board: done early, after milestone 5); Django and Spring Boot repos with pools, domains to be chosen; staged mode with Maze Solver |
+| 8 | **More content** | Three more Express repos with pools of 10 (issue tracker, loan service, community board: done early, after milestone 5); a Django repo (event booking, pool of 18: done); every bug-fix problem in Express, Django and Spring Boot, chosen at the start (done); staged mode with Maze Solver (Python, five stages: done) |
 | 9 | **Import mode** | Folder and Git import, dependency install, injector with its checks |
 | 10 | **Open-source release** | README, `doctor` script (including the pinned `claude` version and the confinement canary probe), Linux tested, licence chosen |
-| 11 | **Hosted** | Section 12 |
+| 11 | **Hosted** | Section 12, in four pieces; started on 2026-12-28 with the cloud sandbox, before milestones 9 and 10 |
 
 ## 12. Hosted phase
 
+Decided on 2026-12-28:
+
+- **Free for everyone at first, with the user's own AI key.** If enough people use it, it changes to a monthly fee with the AI included.
+- **E2B runs the code.** Vercel Sandbox, Daytona, Modal, Cloudflare and a rented server were compared. E2B has the best documented terminal and enough free credit to build and play full rounds. It stays behind the `Sandbox` interface so it can be replaced.
+- **Two whole modes, never mixed.** Started locally, everything is local: Docker, files on disk, the user's own key. Hosted, everything is hosted: E2B, Postgres, accounts. One switch decides all of it, and the modes share no rounds.
+- **Nothing is paid for until the owner says so.** Every piece is built on free plans, without a payment card at E2B.
+
+It is built in four pieces, each its own change:
+
+| # | Piece | Done when |
+|---|---|---|
+| 1 | **Cloud sandbox** (`cloud-sandbox`) | Hosted mode exists and a full round runs in it on E2B, started by the owner as a test before it is online; its cost is measured |
+| 2 | **Accounts and database** | Sign-in, attempts tied to users, each user's AI key stored encrypted, `PgStore` and object storage |
+| 3 | **Online, free** | The app is on a public address with limits per user, abuse protection, monitoring, terms and a privacy policy; a few testers first, then everyone |
+| 4 | **Monthly fee, AI included** | Only if piece 3 shows enough use |
+
+- **What E2B's free credit can carry:** building pieces 1 and 2, not a free service. The account showed $97.85 on 2026-12-28, and it expires on 2027-02-01. From then on sandboxes need a payment card and cost about $0.13 an hour (2 vCPU, 2 GiB), so about $0.14 for a one-hour round with ten test runs (a run takes 7 to 17 seconds). Each round records the seconds it used in `cloudUsage`: on 2026-12-30 two short rounds of under 3 minutes, with two runs each, used 169 and 194 seconds, less than a cent each, and one that ran for 27 minutes cost 6 cents. A full hour is not measured yet; paused time is free. The plan without a monthly fee runs 10 sandboxes at once, and a round needs a second one while its tests are scored; more than that, or more than an hour without a pause, needs the $150 a month plan. So piece 3 needs a limit of rounds per user and per day, a monthly spending limit, and a clear message when the service is full.
+- **To settle before piece 3:** who pays for the sandboxes after 2027-02-01, or which service gives a lasting free allowance; where the server runs and what that costs; whether E2B's terms allow offering its sandboxes to the public this way (they restrict giving others access to the service).
 - **Accounts:** a hosted auth provider (Clerk fits the stack), with attempts tied to users.
-- **`PgStore`:** Postgres for attempts, events and reports; object storage for snapshots.
-- **`E2BSandbox`:** a template built from the same Dockerfile with dependencies baked in.
-- **AI:** `ApiProvider` only, with a token cap per attempt and the message budget as the user-facing limit. The hosted service never runs Claude Code or `agy` for users: Anthropic's terms require the Commercial Terms and per-user sign-in for that, and Google's terms do not permit it.
-- **Cost:** phase 1 logs tokens per attempt, so pricing is set from measured numbers. The CLI's `result` event already carries `usage` and `total_cost_usd`.
-- **Pricing shape:** a few free attempts, then a subscription. Decide the numbers after the cost data and after looking at competitors' candidate pricing. NeetCode's and MockIF's pages do not state a price; Chai Prep charges ₹99 per round or 5 for ₹399 with no subscription, which anchors pricing for candidates in India.
+- **AI:** `ApiProvider` only. With the user's own key, the limits per attempt protect the user's money. With the AI included, a token cap per attempt and the message budget protect the owner's. The hosted service never runs Claude Code or `agy` for users: Anthropic's terms require the Commercial Terms and per-user sign-in for that, and Google's terms do not permit it.
+- **Price:** decided in piece 4 from the measured cost of a round (sandbox time from piece 1, tokens logged since phase 1) and competitors' candidate pricing. NeetCode's and MockIF's pages do not state a price; Chai Prep charges ₹99 per round or 5 for ₹399 with no subscription, which anchors pricing for candidates in India.
 - **Hosted-only features:** percentiles against other users on the same challenge and template, progress across devices, new challenges without reinstalling.
-- **Import mode on hosted:** needs extra review, because it clones and runs arbitrary repos on your infrastructure. It may stay local-only.
+- **Import mode on hosted:** needs extra review, because it clones and runs arbitrary repos on the owner's infrastructure. It may stay local-only.
 
 ## 13. To confirm before building (milestone 0)
 
@@ -409,14 +449,15 @@ Resolved on 2026-11-11 (`docs/findings/DECISIONS.md`):
 **Integrity**
 - Edit a test to always pass, delete a test file, add one, or change the test config, then Run Tests: the score does not change, the result names the files that were not used, and the workspace files are left as the candidate made them.
 - A process left running in the terminal that keeps writing a fake result file cannot change the score.
-- From the terminal, `meta/`, `solution/` and `bugs/` are not reachable.
+- From the terminal, `meta/`, `solution/`, `bugs/` and `stages/` are not reachable.
 - `../../etc/passwd` on the file API is rejected.
 
 **Content**
 - `npm run verify-challenges` passes all four checks for every challenge.
 - Two attempts on the same challenge with different seeds give different tickets.
 - Fix one bug by hand; the score goes to 1/6.
-- In Maze Solver, passing stage 1 unlocks stage 2.
+- In Maze Solver, passing stage 1 unlocks stage 2: its text appears in the task panel and its test file in the tree, with open tabs and unsaved edits kept. Before that, nothing in the workspace, the terminal, the assistant's tools or an API response names stage 2 or shows its text.
+- Breaking stage 1 again lowers the score and marks it as failing; stage 2 stays unlocked.
 
 **Assistant**
 - "What does the watchlist service do?" streams an answer that cites real files.

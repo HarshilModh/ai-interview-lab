@@ -1,0 +1,5 @@
+{
+  "title": "Longest word",
+  "approach": "Keep the longest word seen while walking the words; a strict comparison keeps the first of equal ones.",
+  "tests": ["tests.test_stage_2 test_longest_word", "tests.test_stage_2 test_first_of_equal_words"]
+}

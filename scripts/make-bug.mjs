@@ -13,7 +13,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import picomatch from "picomatch";
-import { CHALLENGES_DIR, ROOT } from "./lib.mjs";
+import { CHALLENGES_DIR, HIDDEN, ROOT, notHidden } from "./lib.mjs";
 
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,60}$/;
 const [cmd, challengeId, bugId] = process.argv.slice(2);
@@ -53,8 +53,11 @@ function git(args, opts = {}) {
 if (cmd === "start") {
   if (fs.existsSync(draft)) fail(`a draft already exists at ${path.relative(ROOT, draft)}; save it or drop it first`);
   fs.mkdirSync(path.dirname(draft), { recursive: true });
-  fs.cpSync(solution, draft, { recursive: true, filter: (s) => path.basename(s) !== "node_modules" });
+  fs.cpSync(solution, draft, { recursive: true, filter: notHidden });
   git(["init", "-q"]);
+  // Caches written while trying the draft (e.g. running Python on it) are never part of a bug.
+  fs.mkdirSync(path.join(draft, ".git", "info"), { recursive: true });
+  fs.appendFileSync(path.join(draft, ".git", "info", "exclude"), [...HIDDEN].filter((h) => h !== ".git").map((h) => `${h}/\n`).join(""));
   git(["add", "-A"]);
   git(["-c", "user.name=make-bug", "-c", "user.email=make-bug@localhost", "commit", "-q", "-m", "solution"]);
   if (fs.existsSync(patchFile)) {

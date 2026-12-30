@@ -1,0 +1,28 @@
+diff --git a/src/main/java/dev/practice/watchlist/repository/ListItemRepository.java b/src/main/java/dev/practice/watchlist/repository/ListItemRepository.java
+index eb20379..a640a05 100644
+--- a/src/main/java/dev/practice/watchlist/repository/ListItemRepository.java
++++ b/src/main/java/dev/practice/watchlist/repository/ListItemRepository.java
+@@ -14,8 +14,8 @@ public interface ListItemRepository extends JpaRepository<ListItem, Long> {
+ 
+     Optional<ListItem> findByListIdAndMovieId(long listId, long movieId);
+ 
+-    @Query("select count(i) > 0 from ListItem i where i.listId = :listId and i.movieId = :movieId")
+-    boolean isOnList(long listId, long movieId);
++    @Query("select count(i) > 0 from ListItem i where i.movieId = :movieId")
++    boolean isOnList(long movieId);
+ 
+     @Modifying
+     @Query("delete from ListItem i where i.listId = :listId and i.movieId = :movieId")
+diff --git a/src/main/java/dev/practice/watchlist/service/ListService.java b/src/main/java/dev/practice/watchlist/service/ListService.java
+index 8c890e9..117e588 100644
+--- a/src/main/java/dev/practice/watchlist/service/ListService.java
++++ b/src/main/java/dev/practice/watchlist/service/ListService.java
+@@ -50,7 +50,7 @@ public class ListService {
+             throw new NotFoundException("Movie not found");
+         }
+ 
+-        if (items.isOnList(listId, movieId)) {
++        if (items.isOnList(movieId)) {
+             throw new ConflictException("Movie is already on this list");
+         }
+ 

@@ -1,0 +1,8 @@
+{
+  "ticket": "Creating a watchlist works, but the response reports plain success instead of saying that something was created, which breaks a client that checks for it.",
+  "category": "wrong status code",
+  "fix": "POST /lists must respond with 201 Created (@ResponseStatus), not the default 200.",
+  "tests": [
+    "dev.practice.watchlist.ListsTest creatingAListRespondsWith201Created"
+  ]
+}

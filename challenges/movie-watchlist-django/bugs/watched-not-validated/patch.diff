@@ -1,0 +1,13 @@
+diff --git a/watchlists/views/lists.py b/watchlists/views/lists.py
+index 1ea931b..62f8ee6 100644
+--- a/watchlists/views/lists.py
++++ b/watchlists/views/lists.py
+@@ -32,7 +32,7 @@ class ItemCollectionView(APIView):
+ class ItemDetailView(APIView):
+     def patch(self, request, list_id: str, movie_id: str):
+         item = list_service.mark_watched(
+-            parse_id(list_id, "id"), parse_id(movie_id, "movieId"), field(request, "watched")
++            parse_id(list_id, "id"), parse_id(movie_id, "movieId"), bool(field(request, "watched"))
+         )
+         return Response(ListItemSerializer(item).data)
+ 

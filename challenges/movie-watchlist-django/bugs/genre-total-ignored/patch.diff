@@ -1,0 +1,16 @@
+diff --git a/watchlists/repositories/movies.py b/watchlists/repositories/movies.py
+index 787419e..39623e4 100644
+--- a/watchlists/repositories/movies.py
++++ b/watchlists/repositories/movies.py
+@@ -18,10 +18,7 @@ def find(genre: str | None, limit: int, offset: int) -> list[Movie]:
+ 
+ 
+ def count(genre: str | None) -> int:
+-    movies = Movie.objects.all()
+-    if genre:
+-        movies = movies.filter(genre=genre)
+-    return movies.count()
++    return Movie.objects.count()
+ 
+ 
+ def in_genres(genres: Iterable[str]) -> QuerySet[Movie]:

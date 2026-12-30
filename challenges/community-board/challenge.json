@@ -3,6 +3,7 @@
   "title": "Community Board",
   "summary": "Members sign in, reset passwords by email, post and report posts; moderators review hidden ones.",
   "stack": "Express + TypeScript + Jest (SQLite)",
+  "stackName": "Express",
   "mode": "bugfix",
   "timeLimitMin": 60,
   "bugCount": 6,

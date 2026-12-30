@@ -9,74 +9,17 @@ import WebSocket from "ws";
 import type { Deps } from "../src/attempts.js";
 import { ROOT } from "../src/config.js";
 import { MarkerParser, type Marker } from "../src/markers.js";
-import { CloudShell, GONE, readMarkerFile, ShellGone, UNREACHABLE, type Connection, type RemoteShell } from "../src/sandbox/cloudShell.js";
+import { CloudShell, GONE, readMarkerFile, ShellGone, UNREACHABLE } from "../src/sandbox/cloudShell.js";
 import { SandboxError } from "../src/sandbox/Sandbox.js";
 import { FsStore } from "../src/store/FsStore.js";
 import { attachTerminals } from "../src/terminal.js";
 import { noAssistant, stubSandbox } from "./helpers.js";
+import { Remote } from "./remoteShell.js";
 
 /** Long enough for the shell to connect again, or for what was begun to end. */
 const settle = () => new Promise((r) => setTimeout(r, 25));
 /** Only what was begun: no timer has passed. */
 const tick = () => new Promise((r) => setImmediate(r));
-const b64 = (s: string) => Buffer.from(s).toString("base64");
-
-/** A shell in the cloud whose connection the test can break. */
-class Remote implements RemoteShell {
-  n = 0;
-  file = "";
-  received = "";
-  sizes: string[] = [];
-  killed = 0;
-  open = 0;
-  tries = 0;
-  /** What the next tries to connect do. */
-  refuse: Error | null = null;
-  fileFails: Error | null = null;
-  writeFails = false;
-  /** Holds the marker file back until the test lets go. */
-  gate: Promise<void> = Promise.resolve();
-  private current: { onData: (d: Buffer) => void; end: () => void; drop: () => void } | null = null;
-
-  connect = async (onData: (d: Buffer) => void): Promise<Connection> => {
-    this.tries++;
-    if (this.refuse) throw this.refuse;
-    let end!: () => void;
-    let drop!: () => void;
-    const ended = new Promise<void>((resolve, reject) => { end = resolve; drop = () => reject(new Error("dropped")); });
-    ended.catch(() => {});
-    const own = (this.current = { onData, end, drop });
-    this.open++;
-    let closed = false;
-    return {
-      write: async (d) => {
-        if (this.writeFails || this.current !== own) throw new Error("cannot send");
-        this.received += d.toString();
-      },
-      resize: async (s) => void this.sizes.push(`${s.cols}x${s.rows}`),
-      ended,
-      close: () => { if (!closed) this.open--; closed = true; },
-    };
-  };
-  markers = async () => {
-    await this.gate;
-    if (this.fileFails) throw this.fileFails;
-    return this.file;
-  };
-  kill = async () => void this.killed++;
-
-  /** Printed, if somebody is connected. */
-  print(text: string) { this.current?.onData(Buffer.from(text)); }
-  mark(kind: string, value: string) {
-    this.n++;
-    this.file += `${kind};${value};${this.n}\n`;
-    this.print(`\x1b]697;${kind};${value};${this.n}\x07`);
-  }
-  command(text: string) { this.mark("C", b64(text)); }
-  done(status = 0) { this.mark("D", String(status)); }
-  drop() { const c = this.current; this.current = null; c?.drop(); }
-  exit() { this.current?.end(); }
-}
 
 const FAST = { delaysMs: [0], giveUpMs: 200 };
 async function opened(remote = new Remote()) {

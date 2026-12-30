@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import type { Shell } from "../src/sandbox/Sandbox.js";
-import { inCloud, liveKey, machinesOf, serve } from "./e2bLive.js";
+import { inCloud, liveKey, machinesOf, serve, terminalOf } from "./e2bLive.js";
 
 // Uses E2B and its credit. Skipped unless E2B_LIVE_TEST=1: see e2bLive.ts.
 
@@ -34,30 +34,7 @@ live("a terminal at E2B", () => {
     expect(await machinesOf(id)).toEqual([]);
   }, 60_000);
 
-  async function connect(cols = 80, rows = 24) {
-    const ws = new WebSocket(`ws://${s.host}/api/attempts/${id}/terminal?cols=${cols}&rows=${rows}`, { origin: `http://${s.host}` });
-    open.push(ws);
-    let screen = "";
-    const messages: any[] = [];
-    ws.on("message", (data, binary) => void (binary ? (screen += data.toString()) : messages.push(JSON.parse(data.toString()))));
-    await new Promise((resolve, reject) => ws.once("open", resolve).once("error", reject));
-    const t = {
-      ws, messages,
-      screen: () => screen,
-      type: (data: string) => ws.send(JSON.stringify({ type: "input", data })),
-      /** Wait for something new on the screen. Returns how long it took. */
-      async see(pattern: RegExp, from = 0, ms = 15_000): Promise<number> {
-        const started = performance.now();
-        while (!pattern.test(screen.slice(from))) {
-          if (performance.now() - started > ms) throw new Error(`no ${pattern} in ${JSON.stringify(screen.slice(from).slice(-600))}`);
-          await new Promise((r) => setTimeout(r, 5));
-        }
-        return performance.now() - started;
-      },
-    };
-    await t.see(/\$ $/);
-    return t;
-  }
+  const connect = (cols?: number, rows?: number) => terminalOf(s.host, id, open, cols, rows);
   const commands = async () =>
     (await s.store.readEvents(id)).filter((e: any) => e.type === "terminal-cmd").map((e: any) => `${e.data.command} = ${e.data.exitStatus}`);
   const until = async (check: () => Promise<boolean>, ms = 10_000) => {

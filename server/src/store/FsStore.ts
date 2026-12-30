@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import type { AttemptRecord, LabEvent, Store } from "./Store.js";
+import { addUse, type AttemptRecord, type LabEvent, type Store } from "./Store.js";
 
 const ID_RE = /^[a-z0-9]{6,40}$/;
 const HASH_RE = /^[a-f0-9]{64}$/;
@@ -50,6 +50,10 @@ export class FsStore implements Store {
   }
 
   async get(id: string): Promise<AttemptRecord | null> {
+    return this.read(id);
+  }
+
+  private read(id: string): AttemptRecord | null {
     if (!ID_RE.test(id)) return null;
     try {
       this.migrateLayout(id);
@@ -60,13 +64,19 @@ export class FsStore implements Store {
   }
 
   async update(id: string, patch: Partial<AttemptRecord>): Promise<AttemptRecord> {
-    const current = await this.get(id);
+    // Nothing may be waited for between reading and writing, or another change in between is lost.
+    const current = this.read(id);
     if (!current) throw new Error(`attempt not found: ${id}`);
     const next = { ...current, ...patch, id: current.id };
     const tmp = this.file(id) + ".tmp";
     fs.writeFileSync(tmp, JSON.stringify(next, null, 2));
     fs.renameSync(tmp, this.file(id));
     return next;
+  }
+
+  async addCloudUse(id: string, kind: "round" | "runs", ran: Parameters<typeof addUse>[1]): Promise<void> {
+    const rec = this.read(id);
+    if (rec) await this.update(id, { cloudUsage: { ...rec.cloudUsage, [kind]: addUse(rec.cloudUsage?.[kind], ran) } });
   }
 
   async list(): Promise<AttemptRecord[]> {

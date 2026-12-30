@@ -62,6 +62,31 @@ export interface AttemptRecord {
    * template that has a time limit; the server finishes the attempt at this moment.
    */
   deadline?: string;
+  /** Hosted mode: what the attempt's cloud sandboxes used. Not shown to the candidate. */
+  cloudUsage?: { round?: CloudUse; runs?: CloudUse };
+}
+
+/** How long cloud sandboxes ran, without the time they were paused. */
+export interface CloudUse {
+  seconds: number;
+  /** Seconds times the size of the machine: what the service charges for. */
+  vcpuSeconds: number;
+  gibSeconds: number;
+  /** Everything up to here is counted (ISO 8601). */
+  until: string;
+}
+
+/** Count a stretch of running. What is counted already is left out, so it may be told again with a later end. */
+export function addUse(use: CloudUse | undefined, ran: { from: number; to: number; vcpu: number; gib: number }): CloudUse {
+  const from = Math.max(ran.from, use ? Date.parse(use.until) : 0);
+  const seconds = Math.max(0, ran.to - from) / 1000;
+  const sum = (before: number | undefined, more: number) => Math.round(((before ?? 0) + more) * 1000) / 1000;
+  return {
+    seconds: sum(use?.seconds, seconds),
+    vcpuSeconds: sum(use?.vcpuSeconds, seconds * ran.vcpu),
+    gibSeconds: sum(use?.gibSeconds, seconds * ran.gib),
+    until: new Date(Math.max(from, ran.to)).toISOString(),
+  };
 }
 
 /** guide: hints, never the fix. proposes: may show a proposed change as a short code block. */
@@ -137,6 +162,8 @@ export interface Store {
   create(record: AttemptRecord): Promise<void>;
   get(id: string): Promise<AttemptRecord | null>;
   update(id: string, patch: Partial<AttemptRecord>): Promise<AttemptRecord>;
+  /** Add to the attempt's `cloudUsage`. Does nothing for an attempt that does not exist. */
+  addCloudUse(id: string, kind: "round" | "runs", ran: Parameters<typeof addUse>[1]): Promise<void>;
   list(): Promise<AttemptRecord[]>;
   /** Host folder holding this attempt's workspace/, baseline/ and meta/. */
   attemptDir(id: string): string;

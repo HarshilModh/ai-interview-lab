@@ -100,7 +100,7 @@ export async function runTests(
     const keep = ASSISTANT_LIMITS.testOutputChars;
     let output = "";
     const res = await deps.sandbox.runOnce(
-      { attemptId: rec.id, runId: String(n), workDir: work, outDir: out, deps: [packagesOf(challenge)] },
+      { attemptId: rec.id, runId: String(n), workDir: work, outDir: out, deps: [packagesOf(challenge)], waits: rec.status !== "active" },
       ["sh", "-lc", challenge.testCmd],
       {
         timeoutMs,

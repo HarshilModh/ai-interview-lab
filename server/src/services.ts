@@ -1,6 +1,7 @@
 import { workspaceDir, type Deps } from "./attempts.js";
 import { configuredAssistant } from "./assistant/select.js";
-import { config, type Env } from "./config.js";
+import { config, maxCloudSandboxes, type Env } from "./config.js";
+import { installationId } from "./installation.js";
 import { DockerSandbox } from "./sandbox/DockerSandbox.js";
 import { FsStore } from "./store/FsStore.js";
 
@@ -32,9 +33,16 @@ export async function createServices(mode: Mode, env: Env = process.env): Promis
   if (mode === "hosted") {
     const { E2BSandbox } = await import("./sandbox/E2BSandbox.js");
     // Files for now, in a folder of their own. A database comes with accounts.
-    const store = new FsStore(config.hostedAttemptsDir);
+    const roundsDir = config.hostedAttemptsDir;
+    const store = new FsStore(roundsDir);
     return {
-      sandbox: new E2BSandbox({ apiKey: env.E2B_API_KEY?.trim() || undefined, workspaceDir: (id) => workspaceDir(store, id) }),
+      sandbox: new E2BSandbox({
+        apiKey: env.E2B_API_KEY?.trim() || undefined,
+        workspaceDir: (id) => workspaceDir(store, id),
+        installation: () => installationId(roundsDir),
+        maxSandboxes: maxCloudSandboxes(env),
+        onUse: ({ attemptId, kind, ...ran }) => store.addCloudUse(attemptId, kind, ran),
+      }),
       store,
       // API keys only. A provider that signs in through a program on this computer belongs to local mode.
       assistant: configuredAssistant(),

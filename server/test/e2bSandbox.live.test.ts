@@ -1,10 +1,10 @@
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { Sandbox as Machine } from "e2b";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { workspaceDir } from "../src/attempts.js";
 import { loadChallenge } from "../src/challenges.js";
-import { E2BSandbox } from "../src/sandbox/E2BSandbox.js";
 import { inCloud, liveKey, machinesOf, serve } from "./e2bLive.js";
 
 // Uses E2B and its credit. Skipped unless E2B_LIVE_TEST=1: see e2bLive.ts.
@@ -14,8 +14,10 @@ const live = describe.runIf(liveKey !== undefined);
 live("one sandbox", () => {
   let s: Awaited<ReturnType<typeof serve>>;
   let id: string;
+  const name = `test-${randomUUID()}`;
+  const installation = () => name;
   beforeAll(async () => {
-    s = await serve(inCloud, []);
+    s = await serve((store) => inCloud(store, { installation }), []);
     id = await s.start("movie-watchlist");
   }, 60_000);
   afterAll(async () => {
@@ -64,7 +66,7 @@ live("one sandbox", () => {
 
   it("is found again by a new server, which brings its files here", async () => {
     await sh("echo later > after-restart.txt");
-    const again = new E2BSandbox({ apiKey: liveKey, workspaceDir: (x) => workspaceDir(s.store, x) });
+    const again = inCloud(s.store, { installation });
     expect(await again.status(id)).toBe("running");
     await again.pull(id);
     expect(fs.readFileSync(path.join(workspaceDir(s.store, id), "after-restart.txt"), "utf8")).toBe("later\n");

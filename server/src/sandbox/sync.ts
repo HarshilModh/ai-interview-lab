@@ -57,6 +57,10 @@ export function pullFiles(sandbox: Sandbox, attemptId: string): Promise<void> {
   return result;
 }
 
+/** The same for a round that is being finished: it waits when too many sandboxes are in use. */
+export const pullLastFiles = (sandbox: Sandbox, attemptId: string): Promise<void> =>
+  inLine(sandbox, attemptId, () => orRefuse(sandbox.pull(attemptId, { last: true }))).result;
+
 export interface FilesInStep {
   pull(): Promise<void>;
   push(changes: WorkspaceChange[]): Promise<void>;
@@ -95,7 +99,7 @@ export const stopSandbox = (sandbox: Sandbox, attemptId: string): Promise<void> 
 export function takeLastFiles(sandbox: Sandbox, attemptId: string, leftBehind: (reason: string) => Promise<void>): Promise<void> {
   return inLine(sandbox, attemptId, async () => {
     try {
-      await sandbox.pull(attemptId);
+      await sandbox.pull(attemptId, { last: true });
     } catch (e) {
       if (!(e instanceof UnusableFiles)) throw outOfStep(e);
       await leftBehind(e.message);

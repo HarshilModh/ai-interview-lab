@@ -6,11 +6,12 @@ import path from "node:path";
 import * as e2b from "e2b";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
-import { workspaceDir } from "../src/attempts.js";
+import { requireAttempt, workspaceDir } from "../src/attempts.js";
 import { listChallenges, loadChallenge, packagesOf } from "../src/challenges.js";
 import { clock } from "../src/clock.js";
+import { finishAttempt, writeReport } from "../src/finish.js";
 import { imageName } from "../src/sandbox/cloudImage.js";
-import { E2BSandbox } from "../src/sandbox/E2BSandbox.js";
+import { E2BSandbox, type E2BSandboxOptions } from "../src/sandbox/E2BSandbox.js";
 import type { SandboxSpec } from "../src/sandbox/Sandbox.js";
 import { ensureSandbox, withFiles } from "../src/sandbox/sync.js";
 import { FsStore } from "../src/store/FsStore.js";
@@ -25,7 +26,7 @@ let cloud: ReturnType<typeof fakeE2B>;
 let sandbox: E2BSandbox;
 let spec: SandboxSpec;
 let log: ReturnType<typeof vi.spyOn>;
-const make = () => new E2BSandbox({ apiKey: KEY, workspaceDir: () => spec.workspaceDir, library: cloud.library });
+const make = (more: Partial<E2BSandboxOptions> = {}) => new E2BSandbox({ apiKey: KEY, workspaceDir: () => spec.workspaceDir, installation: () => "home", library: cloud.library, ...more });
 const here = (...p: string[]) => path.join(spec.workspaceDir, ...p);
 const offline = () => new e2b.SandboxUnreachableError("fetch failed");
 
@@ -50,8 +51,8 @@ describe("starting", () => {
     const [m] = cloud.machines;
     expect(m.image).toBe(imageName(packages));
     expect(m.options).toMatchObject({
-      apiKey: KEY, timeoutMs: 3_600_000, lifecycle: { onTimeout: "kill" }, allowInternetAccess: false,
-      network: { allowPublicTraffic: false }, metadata: { app: "rehearse", kind: "round", attempt: ID },
+      apiKey: KEY, timeoutMs: 900_000, lifecycle: { onTimeout: "pause", pausedRetentionMs: 604_800_000 }, allowInternetAccess: false,
+      network: { allowPublicTraffic: false }, metadata: { app: "rehearse", installation: "home", kind: "round", attempt: ID },
     });
     expect(JSON.stringify(m.options.envs), "the key stays outside").not.toContain(KEY);
     expect(await sandbox.status(ID)).toBe("running");
@@ -104,7 +105,7 @@ describe("starting", () => {
 
   it("a refused start reaches the page as a reason, and leaves no attempt and no machine", async () => {
     const store = new FsStore(path.join(tmp, "attempts"));
-    const deps = { sandbox: new E2BSandbox({ apiKey: KEY, workspaceDir: (id) => workspaceDir(store, id), library: cloud.library }), store, assistant: noAssistant() };
+    const deps = { sandbox: new E2BSandbox({ apiKey: KEY, workspaceDir: (id) => workspaceDir(store, id), installation: () => "home", library: cloud.library }), store, assistant: noAssistant() };
     const server = createApp(deps).listen(0, "127.0.0.1");
     await new Promise((r) => server.once("listening", r));
     const start = () => fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/attempts`, {
@@ -324,7 +325,7 @@ describe("a scored run", () => {
 describe("what the page is told", () => {
   it("without a key: which setting, and nothing is asked of the service", async () => {
     for (const apiKey of [undefined, ""]) {
-      const none = new E2BSandbox({ apiKey, workspaceDir: () => "", library: cloud.library });
+      const none = new E2BSandbox({ apiKey, workspaceDir: () => "", installation: () => "home", library: cloud.library });
       const { engine, todo } = await none.available();
       expect(engine).toBe(false);
       expect(todo?.message).toMatch(/set E2B_API_KEY in \.env/);
@@ -368,5 +369,245 @@ describe("what the page is told", () => {
     now += 3_600_000;
     expect(await sandbox.depsReady(packages)).toBe(true);
     expect(cloud.calls).toEqual(["image", "image"]);
+  });
+});
+
+describe("over time", () => {
+  let now: number;
+  const MIN = 60_000;
+  beforeEach(async () => {
+    now = Date.parse("2026-01-01T10:00:00Z");
+    vi.spyOn(clock, "now").mockImplementation(() => now);
+    await sandbox.start(spec);
+  });
+  const pass = async (minutes: number, of = sandbox) => {
+    for (const end = now + minutes * MIN; now < end; ) {
+      now += MIN / 4;
+      await of.tend();
+    }
+  };
+
+  it("a paused round is there, is not woken by the page asking, and goes on with its files", async () => {
+    const [m] = cloud.machines;
+    fs.writeFileSync(m.at("typed.txt"), "typed\n");
+    await pass(10);
+    expect(m.paused).toBe(true);
+    expect(await sandbox.status(ID)).toBe("running");
+    expect(m.paused).toBe(true);
+    await sandbox.pull(ID);
+    expect(fs.readFileSync(here("typed.txt"), "utf8")).toBe("typed\n");
+    await pass(10);
+    await sandbox.push(ID, [{ path: "saved.txt", content: Buffer.from("saved") }]);
+    expect(fs.readFileSync(m.at("saved.txt"), "utf8")).toBe("saved");
+    expect(cloud.machines).toHaveLength(1);
+  });
+
+  it("one that was paused by its limit, unknown to the server, goes on too", async () => {
+    now += 16 * MIN;
+    fs.writeFileSync(cloud.machines[0].at("typed.txt"), "typed\n");
+    await sandbox.pull(ID);
+    expect(fs.existsSync(here("typed.txt"))).toBe(true);
+    cloud.machines[0].pause(); // by hand, on the service's page
+    await sandbox.pull(ID);
+    expect(cloud.machines).toHaveLength(1);
+    expect(cloud.machines[0].paused).toBe(false);
+  });
+
+  it("a paused one that was deleted is replaced from the copy", async () => {
+    await pass(10);
+    await cloud.machines[0].kill();
+    expect(await sandbox.status(ID)).toBe("missing");
+    await sandbox.ensure(spec);
+    expect(cloud.alive()).toHaveLength(1);
+  });
+
+  it("a paused one is not replaced while the service does not answer", async () => {
+    await pass(10);
+    cloud.fail.connect = offline();
+    await expect(sandbox.ensure(spec)).rejects.toThrow(/could not be reached/);
+    expect(cloud.machines).toHaveLength(1);
+    cloud.fail.connect = undefined;
+    await sandbox.ensure(spec);
+    expect(cloud.machines).toHaveLength(1);
+  });
+
+  it("a paused one is removed with its round", async () => {
+    await pass(10);
+    await sandbox.stop(ID);
+    expect(cloud.alive()).toEqual([]);
+  });
+
+  describe("the server starts again", () => {
+    it("open rounds go on with what was typed last; ended and unknown ones, and runs, are removed", async () => {
+      const add = (id: string, kind: "round" | "run") => (sandbox as any).create([packages], kind, id, 15 * MIN);
+      await add("ended1", "round");
+      await add(ID, "run");
+      fs.writeFileSync(cloud.machines[0].at("typed.txt"), "typed as it stopped\n");
+      const again = make();
+      expect(await again.cleanupOrphans([ID])).toBe(2);
+      expect(cloud.alive()).toEqual([cloud.machines[0]]);
+      await again.pull(ID);
+      expect(fs.readFileSync(here("typed.txt"), "utf8")).toBe("typed as it stopped\n");
+    });
+
+    it("a round that nobody comes back to is paused", async () => {
+      const again = make();
+      await again.cleanupOrphans([ID]);
+      await pass(10, again);
+      expect(cloud.machines[0].paused).toBe(true);
+      expect(await again.status(ID)).toBe("running");
+    });
+
+    it("a paused round is left asleep", async () => {
+      await pass(10);
+      const again = make();
+      expect(await again.cleanupOrphans([ID])).toBe(0);
+      expect(cloud.machines[0].paused).toBe(true);
+      await again.ensure(spec);
+      expect(cloud.machines).toHaveLength(1);
+    });
+
+    it("what this server started meanwhile stays", async () => {
+      const again = make();
+      await again.start({ ...spec, attemptId: "new1" });
+      expect(await again.cleanupOrphans([])).toBe(1);
+      expect(cloud.alive()).toEqual([cloud.machines[1]]);
+    });
+
+    it("another installation's machines are neither found nor removed", async () => {
+      const other = make({ installation: () => "office" });
+      expect(await other.cleanupOrphans([])).toBe(0);
+      expect(await other.status(ID)).toBe("missing");
+      expect(cloud.alive()).toHaveLength(1);
+      expect(await sandbox.status(ID)).toBe("running");
+    });
+
+    it("without a key, or without an answer, nothing happens", async () => {
+      expect(await make({ apiKey: undefined }).cleanupOrphans([])).toBe(0);
+      cloud.fail.kill = offline();
+      expect(await make().cleanupOrphans([])).toBe(0);
+    });
+  });
+
+  it("the time it ran is told, without the time it was paused, also across a restart", async () => {
+    const store = new FsStore(path.join(tmp, "attempts"));
+    await store.create({ id: ID, challengeId: "movie-watchlist", bugIds: [], targetTests: [], status: "active", createdAt: "", endedAt: null, lastScore: null });
+    const onUse: E2BSandboxOptions["onUse"] = ({ attemptId, kind, ...ran }) => store.addCloudUse(attemptId, kind, ran);
+    const usage = async () => (await store.get(ID))!.cloudUsage;
+    await sandbox.stop(ID);
+    const first = make({ onUse });
+    await first.start(spec);
+    await pass(10, first); // paused after 10
+    now += 60 * MIN;
+    await first.pull(ID);
+    now += 5 * MIN;
+    await first.tend();
+    const counted = (await usage())!.round!;
+    expect(counted).toMatchObject({ seconds: 900, vcpuSeconds: 1800, gibSeconds: 1800 });
+    // The server stops here. Its machine is paused by its limit 15 minutes later.
+    now += 60 * MIN;
+    const second = make({ onUse });
+    await second.cleanupOrphans([ID]);
+    expect((await usage())!.round!.seconds).toBe(1800);
+    const outDir = path.join(tmp, "out");
+    fs.mkdirSync(outDir);
+    await second.runOnce({ attemptId: ID, runId: "1", workDir: spec.workspaceDir, outDir, deps: [packages] }, ["true"], { onOutput: () => {} });
+    await second.stop(ID);
+    expect((await usage())!.round!.seconds, "paused when it was removed").toBe(1800);
+    expect((await usage())!.runs).toMatchObject({ seconds: 0 });
+  });
+});
+
+describe("limits", () => {
+  const blocked = () => Object.assign(new e2b.SandboxError("403: team is blocked: credits exhausted"), { statusCode: 403 });
+
+  it("over HTTP: a round too many is refused with the reason and leaves nothing; a final run waits", async () => {
+    const store = new FsStore(path.join(tmp, "attempts"));
+    const own = make({ maxSandboxes: 2, workspaceDir: (id) => workspaceDir(store, id), onUse: ({ attemptId, kind, ...ran }) => store.addCloudUse(attemptId, kind, ran) });
+    for (const c of listChallenges()) cloud.images.add(imageName(packagesOf(c)));
+    const deps = { sandbox: own, store, assistant: noAssistant() };
+    const server = createApp(deps).listen(0, "127.0.0.1");
+    await new Promise((r) => server.once("listening", r));
+    const call = async (method: string, url: string, body?: unknown) => {
+      const r = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api${url}`, { method, headers: { "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+      return { status: r.status, text: await r.text() };
+    };
+    try {
+      const first = await call("POST", "/attempts", { challengeId: "movie-watchlist" });
+      expect(first.status).toBe(201);
+      const { id } = JSON.parse(first.text);
+      const refused = await call("POST", "/attempts", { challengeId: "movie-watchlist" });
+      expect(refused.status).toBe(503);
+      expect(JSON.parse(refused.text).error).toMatch(/cloud sandboxes for rounds are in use[^]*Try again later/);
+      expect((await store.list()).map((r) => r.id)).toEqual([id]);
+      expect(fs.readdirSync(store.attemptDir(id) + "/..")).toEqual([id]);
+      expect(cloud.alive()).toHaveLength(1);
+
+      // Both places are taken: an ordinary run is refused, the final one waits.
+      const places = (own as any).places;
+      const other = await places.run();
+      const run = await call("POST", `/attempts/${id}/test-runs`);
+      expect(run.status).toBe(503);
+      expect(run.text).toMatch(/All cloud sandboxes are in use/);
+      const more = await places.run().catch(() => null);
+      expect(more).toBeNull();
+      const { rec, challenge } = await requireAttempt(deps, id);
+      let done = false;
+      const takenByRound = () => places.round(true); // as if another round had its place at once
+      const stop = own.stop.bind(own);
+      let hold: (() => void) | undefined;
+      own.stop = async (x) => { await stop(x); hold ??= takenByRound(); };
+      const finishing = finishAttempt(deps, rec, challenge, () => {}).then(() => (done = true));
+      await new Promise((r) => setTimeout(r, 200));
+      expect(done).toBe(false);
+      other();
+      await finishing;
+      expect((await store.readEvents(id)).some((e) => e.type === "test-run")).toBe(true);
+      expect(cloud.alive()).toEqual([]);
+
+      const recorded = (await store.get(id))!.cloudUsage!;
+      expect(recorded.round!.seconds).toBeGreaterThan(0);
+      expect(recorded.runs!.seconds).toBeGreaterThan(0);
+      for (const url of [`/attempts/${id}`, `/attempts/${id}/final-run`]) {
+        const shown = await call("GET", url);
+        expect(shown.status).toBe(200);
+        expect(shown.text).not.toMatch(/cloudUsage|vcpu|gibSeconds/i);
+      }
+      expect(first.text).not.toMatch(/cloudUsage|vcpu/i);
+
+      // The report does not change with it, and does not show it.
+      const after = (await store.get(id))!;
+      const withUse = await writeReport(deps, after, challenge, "finished");
+      const without = await writeReport(deps, { ...after, cloudUsage: undefined }, challenge, "finished");
+      expect({ ...withUse, generatedAt: "" }).toEqual({ ...without, generatedAt: "" });
+      expect(JSON.stringify(withUse)).not.toMatch(/cloudUsage|vcpu|gibSeconds/i);
+    } finally {
+      server.closeAllConnections();
+      await new Promise((r) => server.close(r));
+    }
+  }, 30_000);
+
+  it("used-up credit is named, and the files of the round are kept", async () => {
+    await sandbox.start(spec);
+    cloud.fail.create = cloud.fail.connect = cloud.fail.pause = cloud.fail.extend = blocked();
+    await expect(sandbox.start({ ...spec, attemptId: "new1" })).rejects.toThrow(/its credit is used up/);
+    const now = Date.now() + 11 * 60_000;
+    vi.spyOn(clock, "now").mockImplementation(() => now);
+    await sandbox.tend();
+    cloud.machines[0].pause();
+    await expect(sandbox.pull(ID)).rejects.toThrow(/its credit is used up[^]*files of your rounds are kept/);
+    expect(await sandbox.status(ID)).toBe("running");
+    expect(fs.readFileSync(here("src/a.js"), "utf8")).toBe("one\n");
+    expect(cloud.machines).toHaveLength(1);
+  });
+
+  it("a place is given back when the start fails", async () => {
+    const own = make({ maxSandboxes: 2 });
+    for (const error of [offline(), blocked(), new e2b.RateLimitError("too many")]) {
+      cloud.fail.create = error;
+      await expect(own.start(spec)).rejects.toThrow();
+    }
+    cloud.fail.create = undefined;
+    await own.start(spec);
   });
 });

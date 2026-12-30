@@ -72,7 +72,7 @@ Alternative: send every file operation to the sandbox. That makes some 20 files 
 `Sandbox` gains:
 
 - `push(attemptId, changes)`: put these files into the sandbox, or delete them there. Called when a file is saved and when a stage unlocks. A save goes to the sandbox before it is written to the copy, so a save that fails has changed nothing here and can be repeated.
-- `pull(attemptId)`: bring the sandbox's changes into the copy. Called when a terminal command ends (before the browser is told to refresh), before the tree or a file is read, before the stale-save check, before a scored run, before the assistant reads, and before pause, finish and end.
+- `pull(attemptId)`: bring the sandbox's changes into the copy. Called when a terminal command ends (before the browser is told to refresh), before the tree or a file is read, before the stale-save check, before a scored run, before the assistant reads, and before finish and end. Not before a pause: a paused sandbox keeps its files, and the next read continues it.
 
 A failure refuses the action with the reason. Two moments have nobody to refuse:
 
@@ -136,19 +136,29 @@ The 16 versions use 8 sets of packages: one for the five Django versions, one fo
 `sandbox/Dockerfile` copies Java from a second base image, which E2B refuses. The cloud image is described separately, from the same Node base, with Java and Maven from their official downloads at exact versions and checksums. A test checks that both descriptions name the same versions, and both use the same `bashrc` and `lab-java-test`.
 
 ### 9. Pausing
-The sandbox has a 15-minute lifetime that the server extends while the round is used, and it pauses when the lifetime ends. The server pauses it itself after 10 minutes without use. So a crashed server costs at most 15 minutes.
+The sandbox has a 15-minute lifetime that the server extends every 5 minutes while the round is used, and it pauses when the lifetime ends. The server pauses it itself after 10 minutes without use. So a crashed server costs at most 15 minutes. E2B deletes a paused sandbox after 7 days, and the round then goes on from the copy.
 
-After 50 minutes of running, the server pauses and continues the sandbox at the first moment with no command or test run in progress, and at 57 minutes in any case. In the trial this took about 1 second. The page shows "Refreshing the sandbox". The round's clock does not stop, which is a small unfairness of the free plan.
+Use is anything that needs the sandbox: a file that is opened or saved, a key, output, a test run, a message to the assistant. The page's status checks are not use and never wake it, and neither does closing a terminal: its programs are ended with the next use.
+
+After 50 minutes of running, the server pauses and continues the sandbox at the first moment with no command in progress and nobody typing, and at 57 minutes in any case. This took about 1 second. The terminal shows "Refreshing the sandbox". The round's clock does not stop, which is a small unfairness of the free plan.
+
+E2B accepts keys for a paused sandbox and loses them. So the server keeps what is typed before it pauses, and sends it once after the sandbox goes on. When it cannot go on, for example because all places are taken, the terminal says why and that the typed text was not sent. It is not sent later, when nobody remembers it.
+
+E2B gives the same error for a paused and for a deleted sandbox, so the server asks for the state before it believes that one is gone.
 
 ### 10. After a restart
-Each sandbox carries labels: the app, the installation (a random ID kept beside the saved keys), the attempt and its kind. At start the server lists those of its own installation, keeps those of attempts that have not ended, brings their files in step, and removes the others. `cleanupOrphans` gets the IDs to keep; Docker ignores them.
+Each sandbox carries labels: the app, the installation, the server process, the attempt and its kind. The installation is a random ID in the folder of the hosted rounds. It is not kept beside the saved keys, because two copies of the project on one computer share those, and would remove each other's sandboxes.
+
+At start the server lists the sandboxes of its own installation, keeps those of attempts that have not ended, and removes the others, except what it started itself meanwhile. `cleanupOrphans` gets the IDs to keep; Docker ignores them. Files are not brought here at that moment, because every read does it. The terminals of the earlier server cannot be opened again, so the programs left in them are ended with the first use.
 
 If a sandbox is gone, a new one starts from the copy. At most the changes of a command that had not ended are lost.
 
 ### 11. Limits and recorded use
-`CLOUD_MAX_SANDBOXES` (default 4, at most 10) counts rounds and runs together. One place is kept for scored runs, so a full house cannot stop a round from being scored. A final run waits for a place instead of failing.
+`CLOUD_MAX_SANDBOXES` (default 4, from 2 to 10) counts rounds and runs together. One place is never given to a round, so a full house cannot stop a round from being scored. A final run waits for a place instead of failing, before any other run. So does a paused round that is being finished. A paused sandbox needs no place.
 
-The attempt record gains `cloudUsage`: seconds and vCPU and GiB of the round's sandbox and of its runs. It is not shown to the candidate. It answers what a round costs, which later pieces need.
+E2B refuses a blocked account with "team is blocked". This comes from its public code; it was not seen, because that would need an account without credit. The candidate is told that the credit is used up.
+
+The attempt record gains `cloudUsage`: seconds and vCPU and GiB of the round's sandbox and of its runs, without paused time. It is recorded while the sandbox runs, each time up to a moment that is kept, so nothing is counted twice, also after a crash. It is not shown to the candidate. It answers what a round costs, which later pieces need.
 
 ### 12. Messages
 `available()` also returns what the user should do, written by the implementation, so "Docker is not running" no longer appears in shared code. A cloud answer is remembered for 30 seconds, so the page's status checks do not call E2B each time.

@@ -41,12 +41,12 @@ live("the images", () => {
 live("the key", () => {
   it("a wrong one is refused with the setting's name, and is not shown", async () => {
     const wrong = `e2b_${"0".repeat(40)}`;
-    const { todo } = await new E2BSandbox({ apiKey: wrong, workspaceDir: () => "" }).available();
+    const { todo } = await new E2BSandbox({ apiKey: wrong, workspaceDir: () => "", installation: () => "test" }).available();
     expect(todo?.message).toMatch(/E2B refused the key. Correct E2B_API_KEY/);
     expect(JSON.stringify(todo)).not.toContain(wrong);
   });
   it("a right one is accepted, and the images are found", async () => {
-    const sandbox = new E2BSandbox({ apiKey: liveKey, workspaceDir: () => "" });
+    const sandbox = new E2BSandbox({ apiKey: liveKey, workspaceDir: () => "", installation: () => "test" });
     expect(await sandbox.available()).toEqual({ engine: true, image: "current", todo: null });
     expect(await sandbox.depsReady(packagesOf(loadChallenge("movie-watchlist")!))).toBe(true);
     expect(await sandbox.depsReady({ ...packagesOf(loadChallenge("movie-watchlist")!), hash: "0000000000000000" })).toBe(false);

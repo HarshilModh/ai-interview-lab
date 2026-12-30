@@ -95,6 +95,7 @@ export function stubSandbox(): Sandbox {
     openShell: async () => ({ onData: () => {}, onExit: () => {}, write: () => {}, resize: () => {}, kill: () => {} }),
     push: async () => {},
     pull: async () => {},
+    tidy: async () => {},
     stop: async () => {},
     status: async () => "running",
     cleanupOrphans: async () => 0,

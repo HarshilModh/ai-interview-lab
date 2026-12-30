@@ -1,5 +1,5 @@
 import { MarkerParser, type Marker } from "../markers.js";
-import type { Shell, ShellSize } from "./Sandbox.js";
+import { SandboxError, type Shell, type ShellSize } from "./Sandbox.js";
 
 // ======================================================================
 // A SHELL THAT SURVIVES A DROPPED CONNECTION
@@ -10,6 +10,9 @@ import type { Shell, ShellSize } from "./Sandbox.js";
 // which commands started and ended: the shell numbers them and also writes them to a file
 // (sandbox/bashrc), and the missed ones are read there. The person at the terminal sees two
 // notices. What they type meanwhile is kept and sent once, in order.
+//
+// The same happens when the sandbox is paused on purpose (cloudRound.ts), only that nothing is
+// tried until it goes on. What is typed then asks for that.
 
 /** The shell, or the whole sandbox, is no longer there. */
 export class ShellGone extends Error {}
@@ -32,6 +35,10 @@ export interface RemoteShell {
   markers(): Promise<string>;
   /** End the shell. */
   kill(): Promise<void>;
+  /** Something was typed or printed. */
+  used?(): void;
+  /** Continue the paused sandbox, which then calls `attach`. */
+  wake?(): Promise<unknown>;
 }
 
 export interface CloudShellOptions {
@@ -40,6 +47,9 @@ export interface CloudShellOptions {
   /** The wait before each try; the last one repeats. */
   delaysMs?: number[];
 }
+
+/** For so long after a key, the person is taken to be typing. */
+const TYPING_MS = 3000;
 
 /** Typed text kept while there is no connection. */
 const MAX_WAITING = 64 * 1024;
@@ -76,6 +86,18 @@ export class CloudShell implements Shell {
   private waitingLength = 0;
   /** More was typed than is kept. */
   private refusing = false;
+  /** The sandbox is about to be paused: what is typed is kept already. */
+  private holding = false;
+  /** The sandbox is paused. */
+  private detached = false;
+  private waking = false;
+  /** Counts the times that connecting again was begun or called off. */
+  private attempts = 0;
+  /** The current one. 0: none. */
+  private attempt = 0;
+  private commandRuns = false;
+  private typedAt = 0;
+
   private closed = false;
   private exitReason: string | undefined;
   private exited = false;
@@ -114,15 +136,32 @@ export class CloudShell implements Shell {
     if (this.exited) listener(this.exitReason);
   }
 
+  /** It has ended, or was closed. */
+  get over(): boolean {
+    return this.closed || this.exited;
+  }
+
+  /** No command runs and nobody is typing. */
+  get quiet(): boolean {
+    return this.over || (!this.commandRuns && this.waiting.length === 0 && Date.now() - this.typedAt > TYPING_MS);
+  }
+
   write(data: string): void {
     if (this.closed) return;
-    if (!this.connection) return this.keep(data);
+    this.typedAt = Date.now();
+    this.remote.used?.();
+    if (!this.connection || this.holding) {
+      this.keep(data);
+      if (this.detached) this.wake();
+      return;
+    }
     const generation = this.generation;
     this.connection.write(Buffer.from(data)).catch(() => {
       // Refused, so it never left. The rest of what is typed goes behind it.
       if (this.closed) return;
       this.keep(data);
-      this.dropped(generation);
+      if (this.detached) this.wake();
+      else this.dropped(generation);
     });
   }
 
@@ -137,6 +176,72 @@ export class CloudShell implements Shell {
     this.connection?.close();
     this.connection = null;
     this.remote.kill().catch(() => {}); // the sandbox may be gone
+  }
+
+  // ---- A pause of the sandbox --------------------------------------------
+
+  /** Keep what is typed from now on, while the connection still shows what is printed. */
+  hold(): void {
+    this.holding = true;
+  }
+
+  /** There was no pause after all. */
+  release(): void {
+    if (!this.holding) return;
+    this.holding = false;
+    if (this.connection) this.sendWaiting();
+    else if (!this.over && this.attempt === 0) this.reconnect();
+  }
+
+  /** The sandbox is paused. */
+  detach(text?: string): void {
+    this.holding = false;
+    if (this.over || this.detached) return;
+    this.detached = true;
+    this.disconnect();
+    if (text) this.tell(text);
+    if (this.waiting.length > 0) this.wake();
+  }
+
+  /** The sandbox goes on. */
+  attach(text: string): void {
+    if (this.over || !this.detached) return;
+    this.detached = false;
+    void this.connectAgain(text);
+  }
+
+  /** The paused sandbox does not exist any more. A connection that is open notices it by itself. */
+  lost(): void {
+    if (this.detached) this.exit(GONE);
+  }
+
+  /** Show something that the shell did not print. */
+  tell(text: string): void {
+    this.emit(Buffer.from(text));
+  }
+
+  private wake(): void {
+    if (this.waking || !this.remote.wake) return;
+    this.waking = true;
+    this.remote.wake().catch((e) => {
+      // Not kept for later: by then nobody knows any more what was typed.
+      this.forgetWaiting();
+      this.tell(`\r\n\x1b[33m[${e instanceof SandboxError ? e.message : UNREACHABLE} What was typed is not sent. Press a key to try again.]\x1b[0m\r\n`);
+    }).finally(() => { this.waking = false; });
+  }
+
+  // ---- What is typed without a connection --------------------------------
+
+  private forgetWaiting(): string {
+    const typed = this.waiting.splice(0).join("");
+    this.waitingLength = 0;
+    this.refusing = false;
+    return typed;
+  }
+
+  private sendWaiting(): void {
+    const typed = this.forgetWaiting();
+    if (typed) this.write(typed);
   }
 
   private keep(data: string): void {
@@ -165,6 +270,7 @@ export class CloudShell implements Shell {
 
   private receive(generation: number, data: Buffer): void {
     if (generation !== this.generation) return;
+    this.remote.used?.();
     if (this.held) this.held.push(data);
     else this.pass(this.parser.feed(data));
   }
@@ -176,6 +282,7 @@ export class CloudShell implements Shell {
         if (m.n <= this.lastMarker) continue;
         this.lastMarker = m.n;
       }
+      if (m.kind !== "P") this.commandRuns = m.kind === "C";
       this.emit(encode(m));
     }
     this.emit(clean);
@@ -190,21 +297,33 @@ export class CloudShell implements Shell {
   }
 
   private dropped(generation: number): void {
-    if (this.closed || this.exited || generation !== this.generation) return;
+    if (this.over || generation !== this.generation) return;
+    this.disconnect();
+    if (!this.holding) this.reconnect(); // otherwise it is being paused, and known soon
+  }
+
+  private disconnect(): void {
+    this.attempt = 0;
     this.generation++; // nothing more from this connection
     this.connection?.close();
     this.connection = null;
+    this.held = null;
     this.parser = new MarkerParser(); // half a marker would swallow what comes next
-    this.emit(Buffer.from(LOST));
-    void this.connectAgain();
   }
 
-  private async connectAgain(): Promise<void> {
+  private reconnect(): void {
+    this.emit(Buffer.from(LOST));
+    void this.connectAgain(BACK);
+  }
+
+  private async connectAgain(back: string): Promise<void> {
+    const attempt = (this.attempt = ++this.attempts);
+    const calledOff = () => this.over || attempt !== this.attempt;
     const until = Date.now() + this.options.giveUpMs;
     const { delaysMs } = this.options;
     for (let i = 0; ; i++) {
       await wait(delaysMs[Math.min(i, delaysMs.length - 1)]);
-      if (this.closed) return;
+      if (calledOff()) return;
       const generation = ++this.generation;
       this.held = [];
       let connection: Connection | undefined;
@@ -214,24 +333,22 @@ export class CloudShell implements Shell {
         connection = await this.remote.connect((data) => this.receive(generation, data));
         connection.ended.catch(() => {}); // looked at by `use`
         const missed = readMarkerFile(await this.remote.markers());
-        if (this.closed) return connection.close();
+        if (calledOff()) return connection.close();
         this.pass({ clean: Buffer.alloc(0), markers: missed });
-        this.emit(Buffer.from(BACK));
+        this.emit(Buffer.from(back));
         const held = this.held;
         this.held = null;
         for (const data of held) this.pass(this.parser.feed(data));
+        this.attempt = 0;
         this.use(connection, generation);
         void connection.resize(this.size).catch(() => {});
-        const typed = this.waiting.splice(0).join("");
-        this.waitingLength = 0;
-        this.refusing = false;
-        if (typed) this.write(typed);
+        if (!this.holding) this.sendWaiting();
         return;
       } catch (e) {
         connection?.close();
+        if (calledOff()) return;
         this.generation++; // nothing more from this try
         this.held = null;
-        if (this.closed) return;
         if (e instanceof ShellGone) return this.exit(await this.whyGone());
         if (Date.now() >= until) return this.exit(UNREACHABLE);
       }

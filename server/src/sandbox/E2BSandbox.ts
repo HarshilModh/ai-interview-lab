@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import * as e2b from "e2b";
 import { clock } from "../clock.js";
-import { CANDIDATE_ENV, imageName } from "./cloudImage.js";
+import { CANDIDATE_ENV, imageName, MACHINE } from "./cloudImage.js";
+import { CloudPlaces } from "./cloudPlaces.js";
+import { CloudRound, LIFE, MachineGone, type Life, type MachineInfo, type MachineService } from "./cloudRound.js";
 import { CloudShell, ShellGone, type CloudShellOptions, type Connection } from "./cloudShell.js";
 import {
-  SandboxError, type Availability, type ExecOptions, type ExecResult, type Packages, type RunSpec, type Sandbox, type SandboxSpec,
-  type SandboxState, type Shell, type ShellSize, type Todo,
+  SandboxError, type Availability, type ExecOptions, type ExecResult, type Packages, type PullOptions, type RunSpec, type Sandbox,
+  type SandboxSpec, type SandboxState, type Shell, type ShellSize, type Todo,
 } from "./Sandbox.js";
 import { UnusableFiles, WORKSPACE_LIMITS, type FileLimits } from "./untrusted.js";
 import { archiveOf, listingOptions, readFolder, WorkspaceCopy, type Packed, type RemoteFiles } from "./WorkspaceCopy.js";
@@ -15,7 +17,7 @@ import { archiveOf, listingOptions, readFolder, WorkspaceCopy, type Packed, type
 // ======================================================================
 //
 // Hosted mode's sandbox: one small virtual machine for each round, and one more for each scored
-// run. This is the only file of the server that uses E2B's library, and it is loaded in hosted
+// run. When a round's machine is paused and continued is decided in cloudRound.ts. This is the only file of the server that uses E2B's library, and it is loaded in hosted
 // mode only (services.ts).
 //
 // Inside, everything runs as the candidate's user. The server is root in one place, when it
@@ -29,13 +31,31 @@ export interface E2BSandboxOptions {
   apiKey: string | undefined;
   /** The server's copy of an attempt's workspace. */
   workspaceDir: (attemptId: string) => string;
+  /** The installation's name, asked for when the first machine is started or looked for. */
+  installation: () => string;
+  /** The most machines that run at once. */
+  maxSandboxes?: number;
+  /** A machine ran. For a round's machine it is told again and again, with a later `to`. */
+  onUse?: (use: MachineUse) => void | Promise<void>;
   library?: Library;
   shell?: CloudShellOptions;
+  life?: Partial<Life>;
+}
+
+export interface MachineUse {
+  attemptId: string;
+  kind: "round" | "runs";
+  from: number;
+  to: number;
+  vcpu: number;
+  gib: number;
 }
 
 const MIN = 60_000;
-/** How long a round's sandbox lives. The free plan allows no more without a pause. */
-const ROUND_MS = 60 * MIN;
+/** A paused round is deleted after this long. It then goes on from the server's copy. */
+const KEEP_PAUSED_MS = 7 * 24 * 60 * MIN;
+/** How often it is looked whether a round's machine has to be paused or extended. */
+const TEND_EVERY_MS = 15_000;
 /** Added to a run's time limit, for sending the files and fetching the report. */
 const RUN_EXTRA_MS = MIN;
 const DEFAULT_RUN_MS = 2 * MIN;
@@ -73,14 +93,19 @@ const RUN_SETUP: Todo = {
   short: "Setup is incomplete. Run `npm run setup:hosted`",
 };
 
-/** The machine is not there any more. */
-const isGone = (e: unknown) => e instanceof e2b.SandboxNotRunningError || e instanceof e2b.SandboxNotFoundError;
+/** The machine is not there, or it is paused: the errors do not tell the two apart. */
+const isGone = (e: unknown) => e instanceof e2b.SandboxNotRunningError || e instanceof e2b.SandboxNotFoundError || e instanceof MachineGone;
+
+/** E2B refuses to run anything for an account without credit and without a payment method. */
+const isBlocked = (e: unknown) => e instanceof e2b.SandboxError && /\bteam is blocked\b/i.test(e.message);
+const NO_CREDIT = "E2B runs no more sandboxes for this account: its credit is used up, or a spending limit was reached. The files of your rounds are kept.";
 
 /** Say it so that the candidate may read it. */
 function explain(e: unknown): SandboxError {
   if (e instanceof SandboxError) return e;
   if (e instanceof e2b.AuthenticationError) return new SandboxError(CORRECT_KEY.message);
   if (e instanceof e2b.TemplateNotFoundError) return new SandboxError(RUN_SETUP.message);
+  if (isBlocked(e)) return new SandboxError(NO_CREDIT);
   if (e instanceof e2b.RateLimitError) return new SandboxError("Too many cloud sandboxes are in use. Try again in a few minutes.");
   if (e instanceof e2b.NotEnoughSpaceError) return new SandboxError(DISK_FULL);
   // The details are for the log only, and never with a key in them.
@@ -97,11 +122,19 @@ const orExplain = async <T>(work: Promise<T>): Promise<T> => {
 const DISK_FULL = "The sandbox's disk is full. Delete what is not needed in the terminal, then try again.";
 
 const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
+const infoOf = (i: e2b.SandboxInfo): MachineInfo => ({ running: i.state === "running", from: i.startedAt.getTime(), until: i.endAt.getTime() });
 const quiet = (work: Promise<unknown>) => void work.catch(() => {});
 
 interface Round {
+  life: CloudRound<Machine>;
+  /** Made with the first connection. */
+  copy: WorkspaceCopy | null;
+}
+/** A round's machine while it is being used. */
+interface InUse {
   machine: Machine;
   copy: WorkspaceCopy;
+  life: CloudRound<Machine>;
 }
 
 export class E2BSandbox implements Sandbox {
@@ -112,8 +145,14 @@ export class E2BSandbox implements Sandbox {
   private service: { at: number; answer: Promise<Availability> } | null = null;
   private readonly images = new Map<string, { at: number; ready: Promise<boolean> }>();
 
+  private readonly places: CloudPlaces;
+  /** Tells the machines of this server from those of one before it. */
+  private readonly server = randomUUID();
+  private timer: NodeJS.Timeout | null = null;
+
   constructor(private readonly options: E2BSandboxOptions) {
     this.library = options.library ?? e2b;
+    this.places = new CloudPlaces(options.maxSandboxes ?? 4);
   }
 
   // ---- Is it ready? ------------------------------------------------------
@@ -156,18 +195,18 @@ export class E2BSandbox implements Sandbox {
 
   // ---- Machines ----------------------------------------------------------
 
-  private async create(deps: Packages[], timeoutMs: number, labels: Record<string, string>): Promise<Machine> {
+  private async create(deps: Packages[], kind: "round" | "run", attemptId: string, timeoutMs: number): Promise<Machine> {
     if (deps.length !== 1) throw new Error("a cloud sandbox needs exactly one set of packages");
     const name = imageName(deps[0]);
     try {
       return await this.library.Sandbox.create(name, {
         apiKey: this.apiKey,
         timeoutMs,
-        lifecycle: { onTimeout: "kill" },
+        lifecycle: kind === "round" ? { onTimeout: "pause", pausedRetentionMs: KEEP_PAUSED_MS } : { onTimeout: "kill" },
         allowInternetAccess: false,
         network: { allowPublicTraffic: false },
         envs: CANDIDATE_ENV,
-        metadata: { app: "rehearse", ...labels },
+        metadata: { ...this.labels, server: this.server, kind, attempt: attemptId },
       });
     } catch (e) {
       if (e instanceof e2b.TemplateNotFoundError) this.images.delete(name);
@@ -175,82 +214,145 @@ export class E2BSandbox implements Sandbox {
     }
   }
 
+  private get labels(): Record<string, string> {
+    return { app: "rehearse", installation: this.options.installation() };
+  }
+
   async start(spec: SandboxSpec): Promise<void> {
     await orExplain((async () => {
-      const machine = await this.create(spec.deps, ROUND_MS, { kind: "round", attempt: spec.attemptId });
+      const place = this.places.round();
       try {
-        await this.send(machine, "/workspace", readFolder(spec.workspaceDir));
+        const from = clock.now();
+        const limitMs = this.options.life?.limitMs ?? LIFE.limitMs;
+        const machine = await this.create(spec.deps, "round", spec.attemptId, limitMs);
+        try {
+          await this.send(machine, "/workspace", readFolder(spec.workspaceDir));
+        } catch (e) {
+          await machine.kill().catch(explain);
+          throw e;
+        }
+        this.rounds.set(spec.attemptId, this.round(spec.attemptId, machine.sandboxId, { running: true, from, until: from + limitMs }, machine, place));
       } catch (e) {
-        await machine.kill().catch(explain);
+        place();
         throw e;
       }
-      this.rounds.set(spec.attemptId, this.round(spec.attemptId, machine));
     })());
   }
 
-  private round(attemptId: string, machine: Machine): Round {
-    return { machine, copy: new WorkspaceCopy(this.options.workspaceDir(attemptId), this.filesOf(machine, "/workspace")) };
+  private round(attemptId: string, id: string, info: MachineInfo, machine: Machine | null = null, place: (() => void) | null = null): Round {
+    const copyOf = (m: Machine) => new WorkspaceCopy(this.options.workspaceDir(attemptId), this.filesOf(m, "/workspace"));
+    const life = new CloudRound<Machine>({
+      id,
+      service: this.machines,
+      places: this.places,
+      life: this.options.life,
+      takeOver: async (m) => {
+        // The terminals of the earlier server are gone for good. What still runs in them would
+        // only be in the way, for example a service on its port.
+        await m.commands.run("pkill -HUP -u sandbox; sleep 0.3; pkill -KILL -u sandbox; true", { user: "root", cwd: "/", shell: PLAIN_SHELL, timeoutMs: 10_000 });
+        round.copy = copyOf(m);
+      },
+      ran: (from, to) => this.used(attemptId, "round", from, to),
+      lost: () => { if (this.rounds.get(attemptId) === round) this.rounds.set(attemptId, null); },
+      log: explain,
+    }, info, machine, place);
+    const round: Round = { life, copy: machine && copyOf(machine) };
+    this.timer ??= setInterval(() => void this.tend(), TEND_EVERY_MS).unref();
+    return round;
+  }
+
+  /** Pause, extend and refresh the machines of the rounds. Called every few seconds. */
+  async tend(): Promise<void> {
+    await Promise.all([...this.rounds.values()].map((round) => round?.life.tend()));
+  }
+
+  private used(attemptId: string, kind: MachineUse["kind"], from: number, to: number): void {
+    const { cpuCount: vcpu, memoryMB } = MACHINE;
+    void (async () => this.options.onUse?.({ attemptId, kind, from, to, vcpu, gib: memoryMB / 1024 }))()
+      .catch((e) => console.error("[sandbox] could not record the use of a sandbox:", e instanceof Error ? e.message : e));
+  }
+
+  /** What a round's life needs of the service. */
+  private readonly machines: MachineService<Machine> = {
+    connect: (id, timeoutMs) => this.library.Sandbox.connect(id, { apiKey: this.apiKey, timeoutMs }),
+    pause: async (id) => void (await this.library.Sandbox.pause(id, { apiKey: this.apiKey })),
+    extend: (id, timeoutMs) => this.library.Sandbox.setTimeout(id, timeoutMs, { apiKey: this.apiKey }),
+    remove: async (id) => void (await this.library.Sandbox.kill(id, { apiKey: this.apiKey })),
+    look: async (id) => {
+      try {
+        return infoOf(await this.library.Sandbox.getInfo(id, { apiKey: this.apiKey }));
+      } catch (e) {
+        if (e instanceof e2b.SandboxNotFoundError) return null;
+        throw e;
+      }
+    },
+    answers: (machine) => machine.isRunning({ requestTimeoutMs: 10_000 }),
+    isGone,
+  };
+
+  /** This installation's machines, running and paused. */
+  private async listed(labels: Record<string, string>): Promise<e2b.SandboxInfo[]> {
+    const pages = this.library.Sandbox.list({ apiKey: this.apiKey, query: { metadata: { ...this.labels, ...labels }, state: ["running", "paused"] } });
+    const all: e2b.SandboxInfo[] = [];
+    do all.push(...(await pages.nextItems())); while (pages.hasNext);
+    return all;
   }
 
   /** An attempt's machine: the one this server started, or one from before it was restarted. */
   private async find(attemptId: string): Promise<Round | null> {
     const known = this.rounds.get(attemptId);
     if (known !== undefined) return known;
-    const { Sandbox } = this.library;
-    const metadata = { app: "rehearse", kind: "round", attempt: attemptId };
-    const listed = await Sandbox.list({ apiKey: this.apiKey, query: { metadata, state: ["running"] } }).nextItems();
-    let round: Round | null = null;
-    // A machine stays on the list for up to a second after it was removed.
-    for (const found of listed) {
-      if (round) break;
-      try {
-        round = this.round(attemptId, await Sandbox.connect(found.sandboxId, { apiKey: this.apiKey }));
-      } catch (e) {
-        if (!isGone(e)) throw e;
-      }
+    for (const { sandboxId } of await this.listed({ kind: "round", attempt: attemptId })) {
+      // A machine stays on the list for up to a second after it was removed.
+      const info = await this.machines.look(sandboxId);
+      if (info) return this.adopt(attemptId, sandboxId, info);
     }
+    if (!this.rounds.has(attemptId)) this.rounds.set(attemptId, null);
+    return this.rounds.get(attemptId)!;
+  }
+
+  private adopt(attemptId: string, sandboxId: string, info: MachineInfo): Round | null {
     // Another request may have looked too, or started one meanwhile.
-    if (!this.rounds.has(attemptId)) this.rounds.set(attemptId, round);
+    if (!this.rounds.has(attemptId)) {
+      this.rounds.set(attemptId, this.round(attemptId, sandboxId, info));
+      // Paused by its limit while no server was there to count it.
+      if (!info.running) this.used(attemptId, "round", info.from, info.until);
+    }
     return this.rounds.get(attemptId)!;
   }
 
   /**
-   * Do something in an attempt's machine. Undefined when there is none, also when that only shows
-   * while doing it. Any other failure is thrown, because then it is not known.
+   * Do something in an attempt's machine, which is continued first when it is paused. Undefined
+   * when there is none, also when that only shows while doing it. Any other failure is thrown,
+   * because then it is not known: a machine that does not answer may hold the only copy of the
+   * last edits.
    */
-  private async inRound<T>(attemptId: string, work: (round: Round) => Promise<T>): Promise<T | undefined> {
-    let round: Round | null = null;
+  private async inRound<T>(attemptId: string, work: (round: InUse) => Promise<T>, last = false): Promise<T | undefined> {
     try {
-      round = await this.find(attemptId);
-      return round ? await work(round) : undefined;
+      const round = await this.find(attemptId);
+      if (!round) return undefined;
+      for (let again = false; ; again = true) {
+        try {
+          return await round.life.use((machine) => work({ machine, copy: round.copy!, life: round.life }), last);
+        } catch (e) {
+          if (!isGone(e)) throw e;
+          const state = await round.life.recheck();
+          if (state === "gone") return undefined;
+          // Paused without this server: continue it and try once more.
+          if (state === "running" || again) throw e;
+        }
+      }
     } catch (e) {
-      if (!round || !isGone(e) || !(await this.isLost(round.machine))) throw explain(e);
-      if (this.rounds.get(attemptId) === round) this.rounds.set(attemptId, null);
-      return undefined;
-    }
-  }
-
-  /** Ask the service itself. A machine that does not answer is not proof that it is gone, and its files may be the only ones. */
-  private async isLost(machine: Machine): Promise<boolean> {
-    try {
-      await this.library.Sandbox.getInfo(machine.sandboxId, { apiKey: this.apiKey });
-      return false;
-    } catch (e) {
-      if (e instanceof e2b.SandboxNotFoundError) return true;
       throw explain(e);
     }
   }
 
   async status(attemptId: string): Promise<SandboxState> {
     try {
-      const running = await this.inRound(attemptId, async ({ machine }) => {
-        if (await machine.isRunning({ requestTimeoutMs: 10_000 })) return true;
-        if (!(await this.isLost(machine))) return true;
-        this.rounds.set(attemptId, null);
-        return false;
-      });
-      return running ? "running" : "missing";
-    } catch {
+      const round = await this.find(attemptId);
+      return round && (await round.life.exists()) ? "running" : "missing";
+    } catch (e) {
+      explain(e);
       // Not known. What was started is taken to be there still, so that it is not replaced.
       return this.rounds.get(attemptId) ? "running" : "missing";
     }
@@ -265,20 +367,34 @@ export class E2BSandbox implements Sandbox {
     if (!running) await this.start(spec);
   }
 
-  /** What cannot be removed now ends with its time limit. */
   async stop(attemptId: string): Promise<void> {
     try {
       const round = await this.find(attemptId);
       this.rounds.set(attemptId, null);
-      await round?.machine.kill();
+      await round?.life.end();
     } catch (e) {
       if (!isGone(e)) explain(e);
     }
   }
 
-  /** Sandboxes of an earlier run end with their time limit. A round that goes on finds its own again. */
-  async cleanupOrphans(): Promise<number> {
-    return 0;
+  /** Those of attempts that have not ended go on, with this server looking after them. */
+  async cleanupOrphans(keep: string[]): Promise<number> {
+    if (!this.options.apiKey) return 0;
+    const kept = new Set(keep);
+    let removed = 0;
+    await Promise.all((await this.listed({})).map(async (found) => {
+      const { attempt, kind, server } = found.metadata;
+      if (server === this.server) return; // started since
+      if (kind === "round" && kept.has(attempt)) {
+        const info = await this.machines.look(found.sandboxId);
+        if (info) this.adopt(attempt, found.sandboxId, info);
+        return;
+      }
+      const { running, from, until } = infoOf(found);
+      if (attempt) this.used(attempt, kind === "round" ? "round" : "runs", from, running ? clock.now() : until);
+      if (await this.library.Sandbox.kill(found.sandboxId, { apiKey: this.apiKey })) removed++;
+    }).map((work) => work.catch(explain)));
+    return removed;
   }
 
   // ---- Files -------------------------------------------------------------
@@ -288,8 +404,8 @@ export class E2BSandbox implements Sandbox {
     await this.inRound(attemptId, ({ copy }) => copy.push(changes));
   }
 
-  async pull(attemptId: string): Promise<void> {
-    await this.inRound(attemptId, ({ copy }) => copy.pull());
+  async pull(attemptId: string, { last }: PullOptions = {}): Promise<void> {
+    await this.inRound(attemptId, ({ copy }) => copy.pull(), last);
   }
 
   private filesOf(machine: Machine, folder: string, limits = WORKSPACE_LIMITS): RemoteFiles {
@@ -374,6 +490,11 @@ export class E2BSandbox implements Sandbox {
     return result;
   }
 
+  async tidy(attemptId: string, script: string): Promise<void> {
+    const round = this.rounds.get(attemptId);
+    await round?.life.tidy((machine) => this.run(machine, ["sh", "-c", script], {}, 10_000)).catch(explain);
+  }
+
   private async run(machine: Machine, cmd: string[], opts: ExecOptions, timeoutMs: number): Promise<ExecResult> {
     let output = "";
     let full = false;
@@ -411,8 +532,11 @@ export class E2BSandbox implements Sandbox {
   runOnce(spec: RunSpec, cmd: string[], opts: ExecOptions = {}): Promise<ExecResult> {
     return orExplain((async () => {
       const timeoutMs = opts.timeoutMs ?? DEFAULT_RUN_MS;
-      const machine = await this.create(spec.deps, timeoutMs + RUN_EXTRA_MS, { kind: "run", attempt: spec.attemptId });
+      const place = await this.places.run(spec.waits);
+      const from = clock.now();
+      let machine: Machine | undefined;
       try {
+        machine = await this.create(spec.deps, "run", spec.attemptId, timeoutMs + RUN_EXTRA_MS);
         await this.send(machine, "/workspace", readFolder(spec.workDir));
         const result = await this.run(machine, cmd, opts, timeoutMs);
         if (result.timedOut) return result;
@@ -427,7 +551,11 @@ export class E2BSandbox implements Sandbox {
           return { ...result, output: result.output + note };
         }
       } finally {
-        await machine.kill().catch(explain); // logged; it ends with its time limit
+        if (machine) {
+          await machine.kill().catch(explain); // logged; it ends with its time limit
+          this.used(spec.attemptId, "runs", from, clock.now());
+        }
+        place();
       }
     })());
   }
@@ -435,12 +563,12 @@ export class E2BSandbox implements Sandbox {
   // ---- The terminal ------------------------------------------------------
 
   async openShell(attemptId: string, size: ShellSize): Promise<Shell> {
-    const shell = await this.inRound(attemptId, ({ machine }) => this.shellIn(machine, size));
+    const shell = await this.inRound(attemptId, ({ machine, life }) => this.shellIn(attemptId, machine, life, size));
     if (!shell) throw new SandboxError("The sandbox no longer exists. Reconnect to get a new one with your files.");
     return shell;
   }
 
-  private shellIn(machine: Machine, size: ShellSize): Promise<Shell> {
+  private async shellIn(attemptId: string, machine: Machine, life: CloudRound<Machine>, size: ShellSize): Promise<Shell> {
     const markerFile = `/tmp/.lab-markers-${randomUUID()}`;
     let pid = 0;
     const connection = (handle: e2b.CommandHandle): Connection => {
@@ -456,14 +584,14 @@ export class E2BSandbox implements Sandbox {
         },
       };
     };
-    return CloudShell.open(
+    const shell = await CloudShell.open(
       {
         connect: async (onData) => {
           try {
-            return connection(await machine.pty.connect(pid, { onData: (d) => onData(Buffer.from(d)), timeoutMs: 0, requestTimeoutMs: 10_000 }));
+            return connection(await life.use((m) => m.pty.connect(pid, { onData: (d) => onData(Buffer.from(d)), timeoutMs: 0, requestTimeoutMs: 10_000 })));
           } catch (e) {
             if (e instanceof e2b.NotFoundError) throw new ShellGone(); // the machine is there, the shell is not
-            if (isGone(e) && (await this.isLost(machine))) throw new ShellGone();
+            if (isGone(e) && (await life.recheck()) === "gone") throw new ShellGone();
             throw e;
           }
         },
@@ -473,6 +601,8 @@ export class E2BSandbox implements Sandbox {
           return r.stdout;
         },
         kill: async () => void (await machine.pty.kill(pid)),
+        used: () => life.touch(),
+        wake: () => this.inRound(attemptId, async () => {}),
       },
       size,
       async (onData) => {
@@ -484,5 +614,7 @@ export class E2BSandbox implements Sandbox {
       },
       this.options.shell,
     );
+    life.shells.add(shell);
+    return shell;
   }
 }

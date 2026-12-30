@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import type http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -5,10 +6,11 @@ import os from "node:os";
 import path from "node:path";
 import { parseEnv } from "node:util";
 import { Sandbox as Machine, SandboxNotFoundError } from "e2b";
+import WebSocket from "ws";
 import { createApp } from "../src/app.js";
 import { workspaceDir, type Deps } from "../src/attempts.js";
 import { ROOT } from "../src/config.js";
-import { E2BSandbox } from "../src/sandbox/E2BSandbox.js";
+import { E2BSandbox, type E2BSandboxOptions } from "../src/sandbox/E2BSandbox.js";
 import type { Sandbox } from "../src/sandbox/Sandbox.js";
 import { FsStore } from "../src/store/FsStore.js";
 import { attachTerminals } from "../src/terminal.js";
@@ -77,4 +79,37 @@ export async function serve(make: (store: FsStore) => Sandbox, bugIds: string[])
   };
 }
 
-export const inCloud = (store: FsStore) => new E2BSandbox({ apiKey: liveKey, workspaceDir: (id) => workspaceDir(store, id) });
+/** Every test server is an installation of its own unless told otherwise, so none removes what another uses. */
+export const inCloud = (store: FsStore, more: Partial<E2BSandboxOptions> = {}) => {
+  const own = `test-${randomUUID()}`;
+  return new E2BSandbox({
+    apiKey: liveKey, workspaceDir: (id) => workspaceDir(store, id), installation: () => own,
+    onUse: ({ attemptId, kind, ...ran }) => store.addCloudUse(attemptId, kind, ran), ...more,
+  });
+};
+
+/** A terminal as the page opens it. It is added to `open`, to be closed by the test. */
+export async function terminalOf(host: string, id: string, open: WebSocket[], cols = 80, rows = 24) {
+  const ws = new WebSocket(`ws://${host}/api/attempts/${id}/terminal?cols=${cols}&rows=${rows}`, { origin: `http://${host}` });
+  open.push(ws);
+  let screen = "";
+  const messages: any[] = [];
+  ws.on("message", (data, binary) => void (binary ? (screen += data.toString()) : messages.push(JSON.parse(data.toString()))));
+  await new Promise((resolve, reject) => ws.once("open", resolve).once("error", reject));
+  const t = {
+    ws, messages,
+    screen: () => screen,
+    type: (data: string) => ws.send(JSON.stringify({ type: "input", data })),
+    /** Wait for something new on the screen. Returns how long it took. */
+    async see(pattern: RegExp, from = 0, ms = 15_000): Promise<number> {
+      const started = performance.now();
+      while (!pattern.test(screen.slice(from))) {
+        if (performance.now() - started > ms) throw new Error(`no ${pattern} in ${JSON.stringify(screen.slice(from).slice(-600))}`);
+        await new Promise((r) => setTimeout(r, 5));
+      }
+      return performance.now() - started;
+    },
+  };
+  await t.see(/\$ $/);
+  return t;
+}

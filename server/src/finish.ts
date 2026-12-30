@@ -13,7 +13,7 @@ import { explainKeys, finalRunMissing, resolveBugTests } from "./grading/outcome
 import { buildReport, renderMarkdown, type Report } from "./grading/report.js";
 import { feedbackLinks, type FeedbackLinks } from "./replay/links.js";
 import { isRunning, OUTPUT_FILE, requireSandboxReady, RESULT_FILE, runDirOf, runTests, type RunEvent, type RunResult } from "./runner.js";
-import { pullFiles, stopSandbox, takeLastFiles } from "./sandbox/sync.js";
+import { pullLastFiles, stopSandbox, takeLastFiles } from "./sandbox/sync.js";
 import type { AttemptRecord } from "./store/Store.js";
 
 export const EXPLANATION_LIMIT = 600;
@@ -117,7 +117,7 @@ export async function finishAttempt(
     // not wait for them: the attempt is frozen anyway, and resumeFinalRun does the rest later.
     if (trigger === "candidate") {
       await requireSandboxReady(deps);
-      await pullFiles(sandbox, rec.id);
+      await pullLastFiles(sandbox, rec.id);
     }
     disarmDeadline(rec.id);
     const frozen = await store.update(rec.id, { status: "finishing" });
@@ -296,7 +296,7 @@ export async function submitExplanations(deps: Deps, rec: AttemptRecord, c: Chal
 export async function abandonAttempt(deps: Deps, rec: AttemptRecord, c: Challenge): Promise<AttemptRecord> {
   if (rec.status === "ended") throw new HttpError(409, "this attempt has ended");
   if (busy(rec.id)) throw new HttpError(409, "A test run is in progress. Wait for it to finish, then end the attempt.");
-  await pullFiles(deps.sandbox, rec.id); // the report shows the final files
+  await pullLastFiles(deps.sandbox, rec.id); // the report shows the final files
   await logEvent(deps.store, rec.id, "abandon", { score: rec.lastScore });
   return closeAttempt(deps, rec, c, "abandoned");
 }

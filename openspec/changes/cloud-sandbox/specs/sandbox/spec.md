@@ -54,7 +54,7 @@ A cloud sandbox SHALL receive only the attempt's workspace files, the dependenci
 - **THEN** no key or token for the cloud account is readable
 
 ### Requirement: Unused cloud sandboxes are paused
-A cloud sandbox SHALL be paused after 10 minutes without a file change, terminal input, terminal output or a test run, and SHALL continue on its next use with its files and running programs as they were. A round MUST be able to run longer than the cloud service lets one sandbox run without a pause.
+A cloud sandbox SHALL be paused after 10 minutes without use: no file opened or changed, no terminal input or output, no test run and no message to the assistant. It SHALL continue on its next use with its files and running programs as they were. A round MUST be able to run longer than the cloud service lets one sandbox run without a pause.
 
 #### Scenario: Idle round
 - **WHEN** a round is left alone for more than 10 minutes and the candidate then types in the terminal

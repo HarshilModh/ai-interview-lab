@@ -30,12 +30,19 @@ export interface RunSpec {
   /** Host folder mounted read-write at /out for this run only. */
   outDir: string;
   deps: Packages[];
+  /** Wait when too many sandboxes are in use, instead of being refused. */
+  waits?: boolean;
 }
 
 export interface ExecOptions {
   timeoutMs?: number;
   /** Called with output chunks (stdout and stderr interleaved) as they arrive. */
   onOutput?: (chunk: string) => void;
+}
+
+export interface PullOptions {
+  /** The round is over: wait when too many sandboxes are in use, instead of being refused. */
+  last?: boolean;
 }
 
 export interface ExecResult {
@@ -110,6 +117,11 @@ export interface Sandbox {
   /** Run a short command in the attempt's sandbox. */
   exec(attemptId: string, cmd: string[], opts?: ExecOptions): Promise<ExecResult>;
   /**
+   * Run a short shell command that only tidies up. A sandbox that is paused is not continued
+   * for it: it is done with the next use. Never fails.
+   */
+  tidy(attemptId: string, script: string): Promise<void>;
+  /**
    * Run a command in a fresh sandbox that exists only for this call and shares
    * no processes with the attempt's sandbox. Always removed afterwards.
    */
@@ -126,7 +138,7 @@ export interface Sandbox {
    * Does nothing where they share the folder, or when the sandbox no longer exists. Rejects
    * when the sandbox cannot be reached, so that old files are never taken for new ones.
    */
-  pull(attemptId: string): Promise<void>;
+  pull(attemptId: string, opts?: PullOptions): Promise<void>;
   stop(attemptId: string): Promise<void>;
   status(attemptId: string): Promise<SandboxState>;
   /**

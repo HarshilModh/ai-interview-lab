@@ -201,6 +201,10 @@ export class DockerSandbox implements Sandbox {
   async push(): Promise<void> {}
   async pull(): Promise<void> {}
 
+  async tidy(attemptId: string, script: string): Promise<void> {
+    await this.exec(attemptId, ["sh", "-c", script], { timeoutMs: 10_000 }).catch(() => {});
+  }
+
   async ensure(spec: SandboxSpec): Promise<void> {
     if ((await this.status(spec.attemptId)) === "running") return;
     await this.stop(spec.attemptId); // clear a stopped container with the same name

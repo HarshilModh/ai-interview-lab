@@ -161,6 +161,16 @@ function positiveInt(value: string | undefined, fallback: number, name: string):
   return n;
 }
 
+/** Hosted mode: how many cloud sandboxes may run at once, those of scored runs included. */
+export function maxCloudSandboxes(env: Env = process.env): number {
+  const name = "CLOUD_MAX_SANDBOXES";
+  const n = positiveInt(env[name], 4, name);
+  // Two: one for a round and one for its scored runs. Ten is what the plan is made for.
+  const allowed = Math.min(10, Math.max(2, n));
+  if (allowed !== n) warnOnce(`[config] ${name}=${n} is not between 2 and 10; using ${allowed}`);
+  return allowed;
+}
+
 // Trims spaces, and turns an empty string into undefined, so "GEMINI_API_KEY=" in
 // .env means "not set" rather than "a key that is empty".
 function nonEmpty(value: string | undefined): string | undefined {

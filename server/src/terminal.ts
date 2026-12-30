@@ -150,9 +150,7 @@ export function attachTerminals(server: http.Server, deps: Deps): Terminals {
         // so end the shell's whole session there too.
         if (session.shellPid) {
           const pid = session.shellPid;
-          await deps.sandbox
-            .exec(attemptId, ["sh", "-c", `pkill -HUP -s ${pid} 2>/dev/null; sleep 0.3; pkill -KILL -s ${pid} 2>/dev/null; true`], { timeoutMs: 10_000 })
-            .catch(() => {});
+          await deps.sandbox.tidy(attemptId, `pkill -HUP -s ${pid} 2>/dev/null; sleep 0.3; pkill -KILL -s ${pid} 2>/dev/null; true`);
         }
         cast?.end();
         if (ws.readyState === ws.OPEN) {

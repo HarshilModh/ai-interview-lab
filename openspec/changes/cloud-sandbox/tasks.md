@@ -33,10 +33,10 @@ Tests that use E2B run only with `E2B_LIVE_TEST=1` and a key, and each removes w
 
 ## 5. Pausing, restarts and limits
 
-- [ ] 5.1 Pause when unused, extend while used, and pause and continue before the hour ends, with the message on the page. Verify with a fake clock, then live with shortened times.
-- [ ] 5.2 Keep and continue sandboxes of open rounds at start, and remove only this installation's others. Verify by stopping the server right after a terminal edit, and with two installation IDs.
-- [ ] 5.3 Limit sandboxes, keep a place for scored runs, let the final run wait, and report used-up credit. Verify with the stand-in that a refused start leaves no attempt.
-- [ ] 5.4 Record `cloudUsage`. Verify that paused time is not counted, that no response shows it, and that reports of stored attempts are unchanged.
+- [x] 5.1 Pause when unused, extend while used, and pause and continue before the hour ends, with the message on the page. Verify with a fake clock, then live with shortened times.
+- [x] 5.2 Keep and continue sandboxes of open rounds at start, and remove only this installation's others. Verify by stopping the server right after a terminal edit, and with two installation IDs.
+- [x] 5.3 Limit sandboxes, keep a place for scored runs, let the final run wait, and report used-up credit. Verify with the stand-in that a refused start leaves no attempt.
+- [x] 5.4 Record `cloudUsage`. Verify that paused time is not counted, that no response shows it, and that reports of stored attempts are unchanged.
 
 ## 6. Whole round and documents
 

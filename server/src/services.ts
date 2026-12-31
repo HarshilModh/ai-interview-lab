@@ -60,6 +60,7 @@ export async function createServices(mode: Mode, env: Env = process.env, more: {
       flush: () => store.flush(),
       limits: { settings: limits.settings, standing: (owner) => limits.standing(db, owner), tidy: () => limits.tidy(db) },
       requests: new RequestLimit(settings.publicService),
+      contactEmail: settings.contactEmail,
       accounts: accountsOn({
         pool: guardedPool(pool, secrets),
         secret: secretFor("sessions", settings.secret),

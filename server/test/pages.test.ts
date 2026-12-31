@@ -53,6 +53,21 @@ const get = (target: string, { host = "rehearse.example", method = "GET", ...hea
     req.on("error", reject).end();
   });
 
+describe("the contact address", () => {
+  const text = (at: string, contactEmail?: string) => {
+    const { file, text } = readPages(path.join(root, "web/dist"), config.siteDir, contactEmail)!.files.get(at)!;
+    return text ?? fs.readFileSync(file, "utf8");
+  };
+  it("is put into the terms and the privacy policy, and nothing stays open", () => {
+    for (const at of ["/terms", "/terms.html", "/privacy", "/privacy.html"]) {
+      expect(text(at)).toContain("[contact address]");
+      const page = text(at, "me@example.com");
+      expect(page).not.toContain('class="open"');
+      expect(page).toContain('<a href="mailto:me@example.com">me@example.com</a>');
+    }
+  });
+});
+
 describe("the pages of hosted mode", () => {
   it("serves the landing page, the app and their files, with the type of each", async () => {
     for (const [target, text, type] of [

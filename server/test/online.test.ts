@@ -38,8 +38,8 @@ describe("the settings of the public service", () => {
   });
 
   it("only what the server uses is sent", () => {
-    const { send, left } = checkOnline({ ...GOOD, GEMINI_API_KEY: "my-own-key", LIMIT_ROUNDS_PER_DAY: "3", LIMIT_OPEN_ROUNDS: " " }, {});
-    expect([...send.keys()].sort()).toEqual([...Object.keys(GOOD), "LIMIT_ROUNDS_PER_DAY"].sort());
+    const { send, left } = checkOnline({ ...GOOD, GEMINI_API_KEY: "my-own-key", LIMIT_ROUNDS_PER_DAY: "3", LIMIT_OPEN_ROUNDS: " ", CONTACT_EMAIL: "me@example.com" }, {});
+    expect([...send.keys()].sort()).toEqual([...Object.keys(GOOD), "LIMIT_ROUNDS_PER_DAY", "CONTACT_EMAIL"].sort());
     expect(left).toEqual(["GEMINI_API_KEY"]);
   });
 
@@ -47,6 +47,8 @@ describe("the settings of the public service", () => {
     ["a missing one", { GITHUB_CLIENT_SECRET: "" }, "GITHUB_CLIENT_SECRET"],
     ["an address without https", { PUBLIC_URL: "http://localhost:5173" }, "PUBLIC_URL"],
     ["a service that nobody can reach", { PUBLIC_SERVICE: "off" }, "PUBLIC_SERVICE"],
+    ["a wrong contact address", { CONTACT_EMAIL: "me@example" }, "CONTACT_EMAIL"],
+    ["two contact addresses", { CONTACT_EMAIL: "me@example.com,you@example.com" }, "CONTACT_EMAIL"],
     ["a wrong limit", { LIMIT_ROUND_HOURS: "lots" }, "LIMIT_ROUND_HOURS"],
     ["a pooled database", { DATABASE_URL: "postgresql://u:db-pass@ep-one-pooler.example.com/n" }, "pooled"],
     ["the database one develops with", { DATABASE_URL: "postgresql://u:own-pass@dev.example.com/n" }, "the one you develop with"],

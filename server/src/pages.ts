@@ -9,16 +9,20 @@ import express, { type Router } from "express";
  */
 export interface Pages {
   /** Every address there is, with its file. What is not in here does not exist. */
-  files: Map<string, { file: string; hashed: boolean }>;
+  files: Map<string, { file: string; hashed: boolean; /** Sent instead of the file. */ text?: string }>;
   /** The scripts written inside the pages, as the content policy names them. */
   inlineScripts: string[];
 }
+
+/** Put in whom people can write to. Without the setting it stays marked as open. It is a setting, because the code is public. */
+const withContact = (html: string, email: string | undefined) =>
+  email ? html.replaceAll('<mark class="open">[contact address]</mark>', `<a href="mailto:${email}">${email}</a>`) : html;
 
 /**
  * Look once at what there is. A request is only looked up in the result, so no address, however it
  * is written, leads to a file outside the two folders. Links are left out. Null: the app is not built.
  */
-export function readPages(appDir: string, siteDir: string): Pages | null {
+export function readPages(appDir: string, siteDir: string, contactEmail?: string): Pages | null {
   if (!fs.existsSync(path.join(appDir, "index.html"))) return null;
   const files: Pages["files"] = new Map();
   const inlineScripts = new Set<string>();
@@ -29,11 +33,13 @@ export function readPages(appDir: string, siteDir: string): Pages | null {
       const file = path.join(dir, entry.name);
       if (entry.isDirectory()) add(file, `${at}${entry.name}/`);
       if (!entry.isFile()) continue;
-      files.set(at + entry.name, { file, hashed: at.startsWith("/app/assets/") });
-      if (!entry.name.endsWith(".html")) continue;
+      const page = entry.name.endsWith(".html") ? fs.readFileSync(file, "utf8") : undefined;
+      const filled = page && withContact(page, contactEmail);
+      files.set(at + entry.name, { file, hashed: at.startsWith("/app/assets/"), ...(filled !== page ? { text: filled } : {}) });
+      if (page === undefined) continue;
       // /terms is terms.html.
       if (dir === siteDir) files.set(at + entry.name.slice(0, -".html".length), files.get(at + entry.name)!);
-      for (const [, code] of fs.readFileSync(file, "utf8").matchAll(/<script>([^]*?)<\/script>/g)) {
+      for (const [, code] of page.matchAll(/<script>([^]*?)<\/script>/g)) {
         inlineScripts.add(`'sha256-${createHash("sha256").update(code).digest("base64")}'`);
       }
     }
@@ -88,6 +94,7 @@ export function servePages({ files }: Pages, publicUrl: string): Router {
     if (!found) return res.status(404).set("Cache-Control", "no-store").type("text").send("There is nothing at this address.");
     // A hash in the name changes with the content, so such a file never has to be asked for again.
     const keep = found.hashed ? "public, max-age=31536000, immutable" : "no-cache";
+    if (found.text !== undefined) return res.set("Cache-Control", keep).type("html").send(found.text);
     res.sendFile(found.file, { dotfiles: "allow", cacheControl: false, headers: { "Cache-Control": keep } }, (e) => e && !res.headersSent && next(e));
   });
   return router;

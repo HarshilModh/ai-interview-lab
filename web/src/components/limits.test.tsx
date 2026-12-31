@@ -22,6 +22,13 @@ describe("a limit on the start screen", () => {
     expect(notice({ limit: "open", message: "You have a round in progress. Finish or end it, then start another one.", again: null }))
       .toBe("You have a round in progress. Finish or end it, then start another one.");
   });
+  it("says whom to write to for more rounds, only when it is the limit of a day and there is an address", () => {
+    const notice = (limit: "rounds" | "open" | "hours", contact: string | null) =>
+      renderToStaticMarkup(createElement(LimitNotice, { refusal: { limit, message: "No.", again: null }, contact }));
+    expect(words(notice("rounds", "me@example.com"))).toBe("No. Need more? Write to me@example.com with your GitHub username.");
+    expect(notice("rounds", "me@example.com")).toContain('href="mailto:me@example.com?subject=More%20rounds%20on%20Rehearse"');
+    for (const other of [notice("rounds", null), notice("open", "me@example.com"), notice("hours", "me@example.com")]) expect(other).not.toContain("Write to");
+  });
   it("says until when rounds can be started, and that none can after that", () => {
     const last = words(renderToStaticMarkup(createElement(LastDayNotice, { until: at(31, 19).toISOString() })));
     expect(last).toContain("New rounds can be started until January 31 at 7:00 PM.");

@@ -47,6 +47,8 @@ export interface Deps {
   closeTerminals?: (attemptId: string, message: string) => Promise<void>;
   /** Hosted mode only: how much people may use (limits.ts). */
   limits?: { settings: LimitSettings; standing(owner: string): Promise<Standing>; tidy(): Promise<void> };
+  /** Hosted mode only: whom people can write to. */
+  contactEmail?: string;
   /** Hosted mode only: requests per minute. */
   requests?: RequestLimit;
   /** Called when a person signed out, so the terminals of that sign-in can be closed. */

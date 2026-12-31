@@ -192,6 +192,8 @@ export interface HostedSettings {
   publicService: boolean;
   /** People without an account can make one (SIGN_UPS). */
   signUps: boolean;
+  /** Whom people can write to. Everybody can read it. */
+  contactEmail?: string;
 }
 
 /** The limits of hosted mode. See limits.ts. */
@@ -275,7 +277,9 @@ export function readHostedSettings(env: Env = process.env): HostedSettings {
   }
   const signUps = nonEmpty(env.SIGN_UPS) ?? "closed";
   if (signUps !== "open" && signUps !== "closed") throw new Error('SIGN_UPS must be "open" or "closed".');
-  return { databaseUrl, github: { clientId, clientSecret }, secret, publicUrl: url.origin, publicService: publicService === "on", signUps: signUps === "open" };
+  const contactEmail = nonEmpty(env.CONTACT_EMAIL);
+  if (contactEmail && !/^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(contactEmail)) throw new Error("CONTACT_EMAIL in .env must be one email address, or empty.");
+  return { databaseUrl, contactEmail, github: { clientId, clientSecret }, secret, publicUrl: url.origin, publicService: publicService === "on", signUps: signUps === "open" };
 }
 
 /** Where the server listens: this computer only, unless it is a public service. Local mode does not look at the setting. */

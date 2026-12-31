@@ -11,7 +11,7 @@ A person SHALL be able to have one open round at a time and to start two rounds 
 
 #### Scenario: Third round of a day
 - **WHEN** a person who started two rounds today starts another one
-- **THEN** it is refused, and the page says how many rounds a day are possible and when the next one is
+- **THEN** it is refused, and the page says how many rounds a day are possible, when the next one is, and, when the owner has set an address, whom to write to for more
 
 #### Scenario: Second open round
 - **WHEN** a person with an open round starts another one

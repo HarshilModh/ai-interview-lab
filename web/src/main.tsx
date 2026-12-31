@@ -11,10 +11,11 @@ import "./theme/stages.css";
 import "./theme/narrative.css";
 import "./theme/finish.css";
 import "./theme/stacks.css";
-import { App } from "./App";
+import "./theme/accounts.css";
+import { Root } from "./Root";
 
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <App />
+    <Root />
   </React.StrictMode>,
 );

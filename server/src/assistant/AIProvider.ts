@@ -1,5 +1,5 @@
 import type { LanguageModel, streamText } from "ai";
-import type { AssistantConfig, Tier } from "../config.js";
+import type { AssistantConfig, ProviderName, Tier } from "../config.js";
 import type { KeySource } from "./credentials.js";
 
 /**
@@ -71,6 +71,30 @@ export interface AssistantService {
   defaultProvider(): AIProvider | undefined;
   /** The current settings from .env (budget, token cap, tier, models, credentials file). */
   config(): AssistantConfig;
+  /** The keys people save on the settings screen. */
+  keys: SavedKeys;
+}
+
+/** Where saved keys are kept: a file on this computer (local mode), or encrypted with the account (hosted mode). */
+export interface SavedKeys {
+  kept: "file" | "account";
+  save(provider: ProviderName, key: string): Promise<void>;
+  remove(provider: ProviderName): Promise<void>;
+  /** Every key this service could use. To take them out of error messages, and for nothing else. */
+  all(): string[];
+}
+
+/** Hosted mode: the assistant of one account, with that account's keys as they are now. */
+export type AssistantOf = (owner: string) => Promise<AssistantService>;
+
+/**
+ * The assistant for a round or a person. In local mode there is one. In hosted mode there is none
+ * without an owner, so a key can never be used for somebody else by leaving the owner out.
+ */
+export async function assistantFor(deps: { assistant: AssistantService | AssistantOf }, owner: string | undefined): Promise<AssistantService> {
+  if (typeof deps.assistant !== "function") return deps.assistant;
+  if (!owner) throw new Error("the assistant was asked for without an owner");
+  return deps.assistant(owner);
 }
 
 /** Why no provider can be used: each provider's own reason, in the registry's order. */

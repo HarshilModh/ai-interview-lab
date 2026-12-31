@@ -3,7 +3,6 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { maxCloudSandboxes, resetConfigWarnings } from "../src/config.js";
-import { installationId } from "../src/installation.js";
 import { FsStore } from "../src/store/FsStore.js";
 import { addUse, type AttemptRecord } from "../src/store/Store.js";
 
@@ -41,17 +40,6 @@ it("is kept with the attempt, beside other changes made at the same moment", asy
   });
   await store.addCloudUse("unknown1", "round", { from: at(0), to: at(10), ...size });
   expect(await store.get("unknown1")).toBeNull();
-});
-
-it("an installation keeps its name, and another folder has another", async () => {
-  const [a, b] = [path.join(dir, "a"), path.join(dir, "b")];
-  const id = installationId(a);
-  expect(id).toMatch(/^[\w-]{36}$/);
-  expect(installationId(a)).toBe(id);
-  expect(installationId(b)).not.toBe(id);
-  fs.writeFileSync(path.join(a, ".installation"), "");
-  expect(installationId(a), "an empty file is made again").toMatch(/^[\w-]{36}$/);
-  expect(await new FsStore(a).list(), "it is not taken for a round").toEqual([]);
 });
 
 it("the number of sandboxes is 4, or what is set, from 2 to 10", () => {

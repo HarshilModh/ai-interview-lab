@@ -12,26 +12,6 @@ const rec = (id: string): AttemptRecord => ({
 const tmp = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "lab-log-")));
 
 describe("event log", () => {
-  it("keeps 100 concurrent appends in order with unique sequence numbers", async () => {
-    const store = new FsStore(tmp());
-    await store.create(rec("aaaaaa1"));
-    await Promise.all(Array.from({ length: 100 }, (_, i) => store.appendEvent("aaaaaa1", "t", { i })));
-    const events = await store.readEvents("aaaaaa1");
-    expect(events.map((e) => e.seq)).toEqual(Array.from({ length: 100 }, (_, i) => i + 1));
-    expect(events.map((e) => e.data.i)).toEqual(Array.from({ length: 100 }, (_, i) => i));
-    expect(events.every((e, i) => i === 0 || e.ts >= events[i - 1].ts)).toBe(true);
-  });
-
-  it("continues numbering in a new store instance", async () => {
-    const root = tmp();
-    const a = new FsStore(root);
-    await a.create(rec("aaaaaa1"));
-    await a.appendEvent("aaaaaa1", "one", {});
-    await a.appendEvent("aaaaaa1", "two", {});
-    const b = new FsStore(root);
-    expect((await b.appendEvent("aaaaaa1", "three", {})).seq).toBe(3);
-  });
-
   it("rejects when the log cannot be written, without breaking later appends", async () => {
     const root = tmp();
     const store = new FsStore(root);

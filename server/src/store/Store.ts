@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Tier } from "../config.js";
 
 export interface Score {
@@ -23,7 +24,11 @@ export interface StageProgress {
 
 export interface AttemptRecord {
   id: string;
+  /** Hosted mode: the account the round belongs to. Local rounds have none. */
+  owner?: string;
   challengeId: string;
+  /** Hosted mode: the challenge's names when the round started, for the list of rounds. */
+  playedAs?: { title: string; stackName: string | null };
   /**
    * Hidden from the candidate: the seed the bugs were drawn with. Absent on attempts
    * made before bug pools, which were given every bug.
@@ -62,6 +67,8 @@ export interface AttemptRecord {
    * template that has a time limit; the server finishes the attempt at this moment.
    */
   deadline?: string;
+  /** Hosted mode: when the files were made again without the sandbox, so from saved versions only (ISO 8601). */
+  filesRestored?: string;
   /** Hosted mode: what the attempt's cloud sandboxes used. Not shown to the candidate. */
   cloudUsage?: { round?: CloudUse; runs?: CloudUse };
 }
@@ -154,25 +161,61 @@ export interface LabEvent {
   data: Record<string, unknown>;
 }
 
+/** What is kept of a test run. */
+export interface StoredRun {
+  /** The end of what the run printed. */
+  output: string;
+  /** The result as it was sent to the browser. Null when it was not kept. */
+  result: unknown | null;
+}
+
+/** An id a round can have. Anything else is unknown to every store, and never part of a path. */
+export const ID_RE = /^[a-z0-9]{6,40}$/;
+/** What a version of a file is stored under. */
+export const contentHash = (content: string | Buffer): string => createHash("sha256").update(content).digest("hex");
+/** How many rounds `listFor` gives at a time. */
+export const PAGE = 50;
+
 /**
  * Attempt metadata and session log. Workspace file contents are handled by
  * workspace.ts; everything here is hidden from the candidate.
+ *
+ * test/storeContract.ts says what every store must do.
  */
 export interface Store {
-  create(record: AttemptRecord): Promise<void>;
+  /** `start` is what `packFolder` makes of the starting files. Both are stored, or nothing. */
+  create(record: AttemptRecord, start?: Buffer): Promise<void>;
   get(id: string): Promise<AttemptRecord | null>;
-  update(id: string, patch: Partial<AttemptRecord>): Promise<AttemptRecord>;
+  /**
+   * Replace the given fields; one that is undefined is removed. The id and the owner never change.
+   * `start` replaces the starting files, in the same step: they grow when a stage unlocks.
+   */
+  update(id: string, patch: Partial<AttemptRecord>, start?: Buffer): Promise<AttemptRecord>;
+  /** The starting files, or null where the folders on this disk are the only copy. */
+  getStart(id: string): Promise<Buffer | null>;
+  /** Remove an attempt that could not be started, with all that belongs to it. */
+  remove(id: string): Promise<void>;
   /** Add to the attempt's `cloudUsage`. Does nothing for an attempt that does not exist. */
   addCloudUse(id: string, kind: "round" | "runs", ran: Parameters<typeof addUse>[1]): Promise<void>;
-  list(): Promise<AttemptRecord[]>;
+  /** The attempts of everyone that have not ended. For the start of the server. */
+  unfinished(): Promise<AttemptRecord[]>;
+  /** One account's attempts, newest first, at most PAGE. `before`: the id of the last one shown. */
+  listFor(owner: string, before?: string): Promise<AttemptRecord[]>;
   /** Host folder holding this attempt's workspace/, baseline/ and meta/. */
   attemptDir(id: string): string;
 
+  /** Entries are stored in the order of the calls, each with the time of its call. */
   appendEvent(id: string, type: string, data: Record<string, unknown>): Promise<LabEvent>;
+  /** The whole log. Waits for entries that are still being stored. */
   readEvents(id: string): Promise<LabEvent[]>;
-  /** Store content addressed by its hash; returns the hash. Identical content is stored once. */
+  /** Store content under its `contentHash`, which is returned. Identical content is stored once. */
   putSnapshot(id: string, content: string | Buffer): Promise<string>;
   getSnapshot(id: string, hash: string): Promise<Buffer | null>;
+
+  /** The number of the latest test run, or 0. */
+  lastRun(id: string): Promise<number>;
+  putRun(id: string, run: number, stored: StoredRun): Promise<void>;
+  getRun(id: string, run: number): Promise<StoredRun | null>;
 
   /** Save the report of an ended attempt: machine-readable and readable forms. */
   putReport(id: string, report: unknown, markdown: string): Promise<void>;

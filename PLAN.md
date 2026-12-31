@@ -11,7 +11,7 @@ It ships in two phases:
 | Phase | Who runs it | AI | Sandbox | Storage |
 |---|---|---|---|---|
 | **1. Local, open source** | The user, on their own machine | Their own API key (Claude or Gemini); optionally their own `claude` CLI sign-in | Docker on their machine | Files on disk |
-| **2. Hosted** | You | The user's own API key at first; yours, included in a monthly fee, if it grows | Cloud microVMs (E2B) | Postgres + object storage, user accounts |
+| **2. Hosted** | You | The user's own API key at first; yours, included in a monthly fee, if it grows | Cloud microVMs (E2B) | Postgres, user accounts |
 
 Phase 1 is the product you build first and also the marketing for phase 2. Everything that differs between the two sits behind three interfaces: `Sandbox`, `AIProvider` and `Store`.
 
@@ -72,7 +72,8 @@ Templates shipped in phase 1:
         │  HTTP / SSE / WebSocket
         ▼
  Node server (127.0.0.1 in phase 1)
-   ├── Store        ──► FsStore (both modes)     │ PgStore (hosted, planned)
+   ├── Accounts     ──► none (local)             │ Better Auth with GitHub (hosted)
+   ├── Store        ──► FsStore (local)          │ PgStore (hosted)
    ├── Sandbox      ──► DockerSandbox (local)    │ E2BSandbox (hosted)
    └── AIProvider   ──► ApiProvider (own tool loop; primary, Claude or Gemini keys)
                         ClaudeCliProvider (opt-in, local only)
@@ -81,14 +82,15 @@ Templates shipped in phase 1:
 - **`web/`**: Vite + React + TypeScript, Monaco via `@monaco-editor/react`, xterm.js.
 - **`server/`**: Node + Express + TypeScript, run with `tsx`.
 - **`sandbox/`**: the Dockerfile for the image that runs all challenge code (Node 22, Python 3.11, and Java with Maven).
-- `npm run dev` starts web and server together in local mode, and `npm run dev:hosted` in hosted mode. The mode decides the sandbox and the folder of the rounds in one place (`server/src/services.ts`), and nothing falls back to the other mode.
+- `npm run dev` starts web and server together in local mode, and `npm run dev:hosted` in hosted mode. The mode decides the sandbox, the store, the accounts and where AI keys come from in one place (`server/src/services.ts`), and nothing falls back to the other mode.
+- **Hosted mode:** every request under `/api` passes one gate (`server/src/accounts/gate.ts`): signed in, sent by the app's own page, and the owner of the round. Not found and not yours give the same answer. All data is in Postgres, written with `pg` and plain SQL; the server's disk holds working copies that are made again when they are missing. The reasons are in `openspec/changes/accounts-and-database/design.md`.
 
 ### Repo layout
 
 ```
 rehearse/                      # (repository folder is still ai-interview-lab/)
   package.json                 # workspaces + dev / setup / verify scripts
-  .env.example                 # AI_PROVIDER, API keys, E2B key and limit (hosted mode), model tiers
+  .env.example                 # AI_PROVIDER, API keys, model tiers; for hosted mode E2B, database, GitHub and secret
   templates/*.json             # round templates (section 3)
   sandbox/
     Dockerfile
@@ -109,7 +111,7 @@ rehearse/                      # (repository folder is still ai-interview-lab/)
   attempts/<attemptId>/        # gitignored; attempts-hosted/ in hosted mode
     workspace/                 # the only attempt folder mounted into the attempt's container
     baseline/                  # the generated starting repo, read-only (for diff and for scoring)
-    meta/                      # never mounted in the attempt's container, never visible to the AI
+    meta/                      # never mounted in the attempt's container, never visible to the AI; in the database in hosted mode
       attempt.json             # template, challenge, seed, sampled bug ids
       events.jsonl             # session log
       snapshots/               # file contents on each save, content-addressed
@@ -119,7 +121,9 @@ rehearse/                      # (repository folder is still ai-interview-lab/)
       report.json, report.md
   server/src/
     index.ts
-    store/Store.ts, FsStore.ts
+    store/Store.ts, FsStore.ts, PgStore.ts, db.ts, migrate.ts, sql/   # PgStore and what follows: hosted mode
+    accounts/auth.ts, gate.ts, accountKeys.ts   # hosted mode: sign-in, who may do what, encrypted AI keys
+    rounds.ts                  # the list "My rounds"
     attempt.ts                 # start (sample bugs, apply patches), finish, abandon
     workspace.ts               # tree, read, write, path guard, diff vs baseline
     sandbox/Sandbox.ts, DockerSandbox.ts
@@ -133,7 +137,7 @@ rehearse/                      # (repository folder is still ai-interview-lab/)
     importer/import.ts, injector.ts
   web/src/
     App.tsx
-    components/  ChallengePicker, RoundSetup, TopBar, FileTree, EditorTabs, BottomPanel,
+    components/  SignIn, AccountMenu, MyRounds (hosted mode), ChallengePicker, RoundSetup, TopBar, FileTree, EditorTabs, BottomPanel,
                  ChatPanel, DiffView, ExplainStep, Report, Replay
 ```
 
@@ -191,7 +195,7 @@ In phase 1 this protects the usefulness of your own feedback. In phase 2 it also
 
 The assistant guides and the candidate fixes. This is interview practice, not pair programming: it explains code, errors and failing tests, and points to where to look, but never writes the fix, even when asked. It answers direct questions straight away, without asking for a guess first: it names the file and function (not the line) when asked where a bug is, and says what to check when asked what the bug is, without the full cause. It keeps to the bug asked about and never spells the exact change out in words. It may quote the candidate's code or show a short general example, but not the fix with the names changed. Code blocks have a Copy button and no Apply button.
 
-- **API provider (API key; primary in both phases):** the server calls the model through the Vercel AI SDK (v7, pinned), kept behind our own `AIProvider` interface so the rest of the code never imports the SDK. It runs a tool loop of at most 8 steps per turn, the last of which has no tools so the model always ends with an answer, and offers three tools it implements itself: `read_file` (up to 40,000 characters), `search` (up to 100 matching lines) and `list_files` (up to 300 paths). They go through the same path guard as the file API, so the model cannot reach anything outside `workspace/`; hidden folders are refused. There is no write tool to misuse. Replies stream to the browser, and the candidate can steer a reply while it runs or stop it. **Two providers, each with its own API key:** Gemini through a Google AI Studio key (a Vertex AI path was dropped; it can return if Google Cloud credits are needed), and Claude through an Anthropic key from the Claude Console, reached through Vercel's Anthropic adapter (`@ai-sdk/anthropic`, pinned) so the tool loop, steering and limits are shared. Claude runs with adaptive thinking at a configurable effort (`low` by default), and its thinking is never shown. The candidate picks the provider when starting an attempt (the default comes from `ASSISTANT_PROVIDER`), and the attempt keeps it. Each key is read from the environment (`GEMINI_API_KEY`, `ANTHROPIC_API_KEY`) or saved from the settings screen to one private file outside the repository. Keys stay on the server: they are never sent to the browser, written to an attempt folder or the session log, or included in an error message.
+- **API provider (API key; primary in both phases):** the server calls the model through the Vercel AI SDK (v7, pinned), kept behind our own `AIProvider` interface so the rest of the code never imports the SDK. It runs a tool loop of at most 8 steps per turn, the last of which has no tools so the model always ends with an answer, and offers three tools it implements itself: `read_file` (up to 40,000 characters), `search` (up to 100 matching lines) and `list_files` (up to 300 paths). They go through the same path guard as the file API, so the model cannot reach anything outside `workspace/`; hidden folders are refused. There is no write tool to misuse. Replies stream to the browser, and the candidate can steer a reply while it runs or stop it. **Two providers, each with its own API key:** Gemini through a Google AI Studio key (a Vertex AI path was dropped; it can return if Google Cloud credits are needed), and Claude through an Anthropic key from the Claude Console, reached through Vercel's Anthropic adapter (`@ai-sdk/anthropic`, pinned) so the tool loop, steering and limits are shared. Claude runs with adaptive thinking at a configurable effort (`low` by default), and its thinking is never shown. The candidate picks the provider when starting an attempt (the default comes from `ASSISTANT_PROVIDER`), and the attempt keeps it. Each key is read from the environment (`GEMINI_API_KEY`, `ANTHROPIC_API_KEY`) or saved from the settings screen to one private file outside the repository. In hosted mode each account saves its own, encrypted with AES-256-GCM in the database, and the keys of the environment are not used. Keys stay on the server: they are never sent to the browser, written to an attempt folder or the session log, or included in an error message.
 - **What leaves the machine:** the prompt, the open file or selection (current-file mode), and the files the model reads through its tools go to the configured provider. Nothing else does. The setup screen and the settings screen say so.
 - **Logged for each turn:** `prompt`, `steer` and `reply` events (the reply holds its text, tool calls, code blocks, token usage and whether it was charged) and a `paste` event that records whether the pasted text matched a code block from a reply (`exact` or `partial`, and which block). The pasted text itself is never stored.
 - **`ClaudeCliProvider` (opt-in, local only: "use my own Claude sign-in"):** starts the user's unmodified `claude` binary. The server never reads, stores or forwards credentials, and the setup screen says the user is using their own subscription under Anthropic's terms (`docs/findings/terms.md`: unclear, leaning allowed for local use). Verified invocation (`docs/findings/cli-behaviour.md`):
@@ -417,13 +421,15 @@ It is built in four pieces, each its own change:
 | # | Piece | Done when |
 |---|---|---|
 | 1 | **Cloud sandbox** (`cloud-sandbox`) | Hosted mode exists and a full round runs in it on E2B, started by the owner as a test before it is online; its cost is measured |
-| 2 | **Accounts and database** | Sign-in, attempts tied to users, each user's AI key stored encrypted, `PgStore` and object storage |
+| 2 | **Accounts and database** (`accounts-and-database`) | Sign-in with GitHub, rounds tied to accounts with a list "My rounds", each account's AI key stored encrypted, everything in Postgres (`PgStore`), the server's disk can be lost; checked with a second account as the attacker |
 | 3 | **Online, free** | The app is on a public address with limits per user, abuse protection, monitoring, terms and a privacy policy; a few testers first, then everyone |
 | 4 | **Monthly fee, AI included** | Only if piece 3 shows enough use |
 
 - **What E2B's free credit can carry:** building pieces 1 and 2, not a free service. The account showed $97.85 on 2026-12-28, and it expires on 2027-02-01. From then on sandboxes need a payment card and cost about $0.13 an hour (2 vCPU, 2 GiB), so about $0.14 for a one-hour round with ten test runs (a run takes 7 to 17 seconds). Each round records the seconds it used in `cloudUsage`: on 2026-12-30 two short rounds of under 3 minutes, with two runs each, used 169 and 194 seconds, less than a cent each, and one that ran for 27 minutes cost 6 cents. A full hour is not measured yet; paused time is free. The plan without a monthly fee runs 10 sandboxes at once, and a round needs a second one while its tests are scored; more than that, or more than an hour without a pause, needs the $150 a month plan. So piece 3 needs a limit of rounds per user and per day, a monthly spending limit, and a clear message when the service is full.
 - **To settle before piece 3:** who pays for the sandboxes after 2027-02-01, or which service gives a lasting free allowance; where the server runs and what that costs; whether E2B's terms allow offering its sandboxes to the public this way (they restrict giving others access to the service).
-- **Accounts:** a hosted auth provider (Clerk fits the stack), with attempts tied to users.
+- **Accounts:** Better Auth, a library in our own server, with GitHub as the only service for now. It was chosen over a hosted provider such as Clerk because it is free, keeps the accounts in our own database and shows more of the work. Google can be added later.
+- **Storage:** Postgres at Neon, on the free plan, and no file store: a round is small enough. Measured on 2026-12-30 from the owner's computer: a query takes 32 ms, the first one after a long pause about 2 seconds, and a round takes 57 to 80 KB, so the free 0.5 GB holds several thousand rounds. A round starts in 4 seconds, a test run takes 8 to 9 and finishing 11. After the server's disk was emptied in the middle of a round, it was back in under 2 seconds with its terminal edits.
+- **Still missing before piece 3:** deleting an account or a round, and cleaning up old ones.
 - **AI:** `ApiProvider` only. With the user's own key, the limits per attempt protect the user's money. With the AI included, a token cap per attempt and the message budget protect the owner's. The hosted service never runs Claude Code or `agy` for users: Anthropic's terms require the Commercial Terms and per-user sign-in for that, and Google's terms do not permit it.
 - **Price:** decided in piece 4 from the measured cost of a round (sandbox time from piece 1, tokens logged since phase 1) and competitors' candidate pricing. NeetCode's and MockIF's pages do not state a price; Chai Prep charges ₹99 per round or 5 for ₹399 with no subscription, which anchors pricing for candidates in India.
 - **Hosted-only features:** percentiles against other users on the same challenge and template, progress across devices, new challenges without reinstalling.
@@ -451,6 +457,10 @@ Resolved on 2026-11-11 (`docs/findings/DECISIONS.md`):
 - A process left running in the terminal that keeps writing a fake result file cannot change the score.
 - From the terminal, `meta/`, `solution/`, `bugs/` and `stages/` are not reachable.
 - `../../etc/passwd` on the file API is rejected.
+
+**Hosted mode**
+- The sandbox and integrity checks above hold at E2B, made by a second account; that account cannot read, change, end or notice the first one's round, from the page, the terminal, its own sandbox or the internet. Covered by `e2bIntegrity.live.test.ts` with the real database and E2B, and for every route by `gate.test.ts`.
+- With the server stopped and its working copies deleted in the middle of a round, the round goes on with its files, and the report and replay show it as one. No sandbox is left after Finish.
 
 **Content**
 - `npm run verify-challenges` passes all four checks for every challenge.

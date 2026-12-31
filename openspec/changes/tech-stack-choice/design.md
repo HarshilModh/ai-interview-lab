@@ -51,6 +51,8 @@ The server's listing stays one entry per version, with `problem` and `stackName`
 
 One preferred stack is kept in `localStorage`. Choosing a stack on any card sets it, so all cards that have it follow: a candidate usually practises for one stack at a time. Alternative, one control above the whole list: it cannot say what happens on a card without that stack.
 
+Changed with the redesign of the challenge page (accounts-and-database, group 6): there is now one control above the list. The choice was already the same for all cards, so repeating it on each made them tall without adding anything. Each row still lists the tools of the version it starts, which says what happens where the chosen stack does not exist, and its Start button is announced with the problem and the stack. With nothing chosen yet, all problems show the first stack, Express.
+
 The report's challenge entry gains the stack; reports stored without it still open.
 
 ### 5. Spring Boot 4.1 on Java 21, in the same image

@@ -1,14 +1,15 @@
 #!/usr/bin/env -S npx tsx
 // `npm run setup:hosted`: builds the images of hosted mode's sandboxes at E2B, one for each
 // different set of packages. An image that exists already is left alone, so running this again
-// costs nothing. Needs E2B_API_KEY (see .env.example). Local mode needs none of this.
+// costs nothing. Then it prepares the database at DATABASE_URL, applying what is missing.
+// Needs E2B_API_KEY (see .env.example). Local mode needs none of this.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { AuthenticationError, Sandbox, Template, TemplateNotFoundError } from "e2b";
 import { listChallenges, packagesOf, type Challenge } from "../server/src/challenges.js";
-import { config } from "../server/src/config.js";
+import { config, MAKE_SECRET } from "../server/src/config.js";
 import { RUNTIMES as SERVER_RUNTIMES } from "../server/src/runtimes.js";
 import { describeImage, imageName, MACHINE, prepareContext, ROOT_CHECK, type ImagePlan } from "../server/src/sandbox/cloudImage.js";
 import { RUNTIMES } from "./lib.mjs";
@@ -118,6 +119,19 @@ function e2b(apiKey: string): Service {
   };
 }
 
+/** Bring the structure of the database up to date. */
+async function prepareDatabase(url: string, log: (line: string) => void): Promise<void> {
+  const { databaseOn, openPool, secretsOf } = await import("../server/src/store/db.js");
+  const { migrate } = await import("../server/src/store/migrate.js");
+  const pool = openPool(url);
+  try {
+    const applied = await migrate(databaseOn(pool, secretsOf(url)));
+    log(applied.length === 0 ? "==> database: up to date" : `==> database: applied ${applied.join(", ")}`);
+  } finally {
+    await pool.end();
+  }
+}
+
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const apiKey = process.env.E2B_API_KEY?.trim();
   if (!apiKey) {
@@ -126,6 +140,10 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import
   }
   try {
     const built = await buildMissing(imagePlans(), e2b(apiKey), console.log);
+    const database = process.env.DATABASE_URL?.trim();
+    if (database) await prepareDatabase(database, console.log);
+    else console.log("==> database: skipped, because DATABASE_URL is not set");
+    if (!process.env.REHEARSE_SECRET?.trim()) console.log(`==> REHEARSE_SECRET is not set. Hosted mode needs it: put the result of this in .env\n    ${MAKE_SECRET}`);
     console.log(`==> Setup complete (${built.length === 0 ? "nothing to build" : `${built.length} built`})`);
   } catch (e) {
     const reason = e instanceof AuthenticationError ? "E2B refused the key. Check E2B_API_KEY in .env." : e instanceof Error ? e.message : String(e);

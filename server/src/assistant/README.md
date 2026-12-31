@@ -38,7 +38,8 @@ is complete as of group 4; the browser's chat panel arrives in group 7.
 | File | What it is for |
 |---|---|
 | `AIProvider.ts` | The small interface every provider fulfils: "are you usable?" and "give me the model for this tier". |
-| `credentials.ts` | Finds the Gemini API key (environment first, then a private file in the home folder); saves and removes the saved key. |
+| `credentials.ts` | Local mode: finds each provider's API key (environment first, then a private file in the home folder); saves and removes the saved keys. |
+| `../accounts/accountKeys.ts` | Hosted mode: the keys of one account, encrypted in the database. Nothing from `credentials.ts` is used there. |
 | `providers/gemini.ts` | The real provider. Passes the key to the Gemini SDK explicitly. |
 | `providers/claude.ts` | The second real provider. Passes the key to the Anthropic adapter explicitly and sends effort and thinking options with every step. |
 | `providers/fake.ts` | A scripted pretend model so tests never call a real one. |

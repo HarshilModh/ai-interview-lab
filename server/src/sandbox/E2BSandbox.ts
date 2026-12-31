@@ -32,7 +32,7 @@ export interface E2BSandboxOptions {
   /** The server's copy of an attempt's workspace. */
   workspaceDir: (attemptId: string) => string;
   /** The installation's name, asked for when the first machine is started or looked for. */
-  installation: () => string;
+  installation: () => string | Promise<string>;
   /** The most machines that run at once. */
   maxSandboxes?: number;
   /** A machine ran. For a round's machine it is told again and again, with a later `to`. */
@@ -217,7 +217,7 @@ export class E2BSandbox implements Sandbox {
         allowInternetAccess: false,
         network: { allowPublicTraffic: false },
         envs: CANDIDATE_ENV,
-        metadata: { ...this.labels, server: this.server, kind, attempt: attemptId },
+        metadata: { ...(await this.labels()), server: this.server, kind, attempt: attemptId },
       });
     } catch (e) {
       if (e instanceof e2b.TemplateNotFoundError) this.images.delete(name);
@@ -225,8 +225,8 @@ export class E2BSandbox implements Sandbox {
     }
   }
 
-  private get labels(): Record<string, string> {
-    return { app: "rehearse", installation: this.options.installation() };
+  private async labels(): Promise<Record<string, string>> {
+    return { app: "rehearse", installation: await this.options.installation() };
   }
 
   async start(spec: SandboxSpec): Promise<void> {
@@ -303,7 +303,8 @@ export class E2BSandbox implements Sandbox {
 
   /** This installation's machines, running and paused. */
   private async listed(labels: Record<string, string>): Promise<e2b.SandboxInfo[]> {
-    const pages = this.library.Sandbox.list({ apiKey: this.apiKey, query: { metadata: { ...this.labels, ...labels }, state: ["running", "paused"] } });
+    const own = await this.labels();
+    const pages = this.library.Sandbox.list({ apiKey: this.apiKey, query: { metadata: { ...own, ...labels }, state: ["running", "paused"] } });
     const all: e2b.SandboxInfo[] = [];
     do all.push(...(await pages.nextItems())); while (pages.hasNext);
     return all;
@@ -416,8 +417,13 @@ export class E2BSandbox implements Sandbox {
     await this.inRound(attemptId, ({ copy }) => copy.push(changes));
   }
 
-  async pull(attemptId: string, opts?: PullOptions): Promise<void> {
-    await this.inRound(attemptId, ({ copy }) => copy.pull(), opts);
+  async pull(attemptId: string, opts?: PullOptions): Promise<boolean | void> {
+    const pulled = await this.inRound(attemptId, async ({ copy }) => {
+      await copy.pull();
+      return true;
+    }, opts);
+    // A glance does nothing when the machine is paused, so it says nothing.
+    if (!opts?.glance) return pulled ?? false;
   }
 
   private filesOf(machine: Machine, folder: string, limits = WORKSPACE_LIMITS): RemoteFiles {

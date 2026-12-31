@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { ChallengeInfo } from "../api";
 import { StackChoice } from "./StackChoice";
-import { chosenVersion, groupProblems, nextIndex } from "./stacks";
+import { chosenVersion, groupProblems, nextIndex, stackNames } from "./stacks";
 
 const c = (id: string, problem: string, stackName: string | null): ChallengeInfo => ({
   id, problem, stackName, title: problem === "movies" ? "Movies" : "Maze", summary: "", stack: stackName ?? "Python", mode: "bugfix", bugCount: 6, poolSize: 10,
@@ -37,10 +37,16 @@ describe("choosing the tech stack", () => {
     expect(nextIndex("Enter", 0, 3)).toBeNull();
   });
 
-  it("is a radio group that names the problem, with only the chosen stack in the tab order", () => {
-    const html = renderToStaticMarkup(createElement(StackChoice, { problem: movies, chosen: "Django", onChoose: () => {} }));
+  it("offers every stack once, and none where there is no choice", () => {
+    expect(stackNames(groupProblems(list))).toEqual(["Express", "Django", "Spring Boot"]);
+    expect(stackNames(groupProblems([c("maze", "maze", "Python"), c("a", "a", "Rails"), c("a-d", "a", "Django")]))).toEqual(["Django", "Rails"]);
+    expect(stackNames([maze])).toEqual([]);
+  });
+
+  it("is a radio group with only the chosen stack in the tab order", () => {
+    const html = renderToStaticMarkup(createElement(StackChoice, { names: stackNames([movies]), chosen: "Django", onChoose: () => {} }));
     expect(html).toContain('role="radiogroup"');
-    expect(html).toContain('aria-label="Tech stack for Movies"');
+    expect(html).toContain('aria-label="Tech stack"');
     expect(html.match(/aria-checked="true"/g)).toHaveLength(1);
     expect(html).toMatch(/aria-checked="true" tabindex="0">Django</i);
     expect(html.match(/tabindex="-1"/gi)).toHaveLength(2);

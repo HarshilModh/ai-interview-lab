@@ -24,6 +24,12 @@ export function groupProblems(challenges: ChallengeInfo[]): Problem[] {
   return [...groups].map(([id, versions]) => ({ id, title: versions[0].title, versions: versions.sort((a, b) => rank(a) - rank(b)) }));
 }
 
+/** The stacks there is a choice between, in the order they are offered. */
+export function stackNames(problems: Problem[]): string[] {
+  const names = new Set(problems.filter((p) => p.versions.length > 1).flatMap((p) => p.versions.map((v) => v.stackName ?? v.stack)));
+  return [...ORDER.filter((n) => names.has(n)), ...[...names].filter((n) => !ORDER.includes(n))];
+}
+
 /** The version a card has selected: the preferred stack where the problem has it, otherwise the version it was first written in. */
 export function chosenVersion(p: Problem, preferred: string | null): ChallengeInfo {
   return p.versions.find((v) => v.stackName !== null && v.stackName === preferred) ?? p.versions.find((v) => v.id === p.id) ?? p.versions[0];

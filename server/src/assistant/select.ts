@@ -1,6 +1,6 @@
-import { readAssistantConfig, type AssistantConfig, type Env } from "../config.js";
-import type { AIProvider, AssistantService, ProviderId } from "./AIProvider.js";
-import { providerKey } from "./credentials.js";
+import { readAssistantConfig, type AssistantConfig, type Env, type ProviderName } from "../config.js";
+import type { AIProvider, AssistantService, ProviderId, SavedKeys } from "./AIProvider.js";
+import { allKnownKeys, providerKey, removeProviderKey, saveProviderKey, type ProviderKey } from "./credentials.js";
 import { claudeProvider } from "./providers/claude.js";
 import { geminiProvider } from "./providers/gemini.js";
 
@@ -10,9 +10,25 @@ import { geminiProvider } from "./providers/gemini.js";
  * Every provider the server knows, in a fixed order (Gemini, then Claude). Each is built
  * with its own key, found by credentials.ts, or none; a provider without a key reports
  * itself as unusable and says why. This is the single place that knows the list.
+ *
+ * Hosted mode passes the keys of an account as `keyOf`, and why a provider has none.
  */
-export function allProviders(cfg: AssistantConfig): AIProvider[] {
-  return [geminiProvider(cfg, providerKey(cfg, "gemini")), claudeProvider(cfg, providerKey(cfg, "claude"))];
+export function allProviders(
+  cfg: AssistantConfig,
+  keyOf: (provider: ProviderName) => ProviderKey | undefined = (p) => providerKey(cfg, p),
+  reasons?: Record<ProviderName, string>,
+): AIProvider[] {
+  return [geminiProvider(cfg, keyOf("gemini"), reasons?.gemini), claudeProvider(cfg, keyOf("claude"), undefined, reasons?.claude)];
+}
+
+/** Saved keys in the settings file of this computer. */
+function fileKeys(config: () => AssistantConfig): SavedKeys {
+  return {
+    kept: "file",
+    save: async (provider, key) => saveProviderKey(config().credentialsFile, provider, key),
+    remove: async (provider) => removeProviderKey(config().credentialsFile, provider),
+    all: () => allKnownKeys(config()),
+  };
 }
 
 /**
@@ -31,17 +47,18 @@ export function pickDefault(providers: AIProvider[], cfg: AssistantConfig): AIPr
  * request, so the answers always reflect the configuration and keys as they are now.
  * The real server passes the providers above; tests pass scripted fakes.
  */
-export function assistantFrom(providers: () => AIProvider[], config: () => AssistantConfig): AssistantService {
+export function assistantFrom(providers: () => AIProvider[], config: () => AssistantConfig, keys: SavedKeys = fileKeys(config)): AssistantService {
   return {
     providers,
     provider: (id: ProviderId) => providers().find((p) => p.id === id),
     defaultProvider: () => pickDefault(providers(), config()),
     config,
+    keys,
   };
 }
 
 /**
- * This is what gets plugged into `Deps.assistant` in services.ts. Every call re-reads the
+ * This is what gets plugged into `Deps.assistant` in services.ts for local mode. Every call re-reads the
  * environment and the settings file, so there is nothing to restart when the candidate
  * saves or removes a key.
  */

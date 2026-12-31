@@ -142,8 +142,9 @@ export interface Sandbox {
    * Bring files changed in the attempt's sandbox into the server's copy of the workspace.
    * Does nothing where they share the folder, or when the sandbox no longer exists. Rejects
    * when the sandbox cannot be reached, so that old files are never taken for new ones.
+   * False when it is known that there is no sandbox.
    */
-  pull(attemptId: string, opts?: PullOptions): Promise<void>;
+  pull(attemptId: string, opts?: PullOptions): Promise<boolean | void>;
   stop(attemptId: string): Promise<void>;
   status(attemptId: string): Promise<SandboxState>;
   /**

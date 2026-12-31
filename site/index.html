@@ -312,7 +312,7 @@ document.documentElement.classList.add("js");
       <li><span class="st works">Works</span><b>An assistant that can be wrong</b><span>Planted flaws in the untrusted round; the report shows what became of each</span></li>
       <li><span class="st works">Works</span><b>Session replay</b><span>Step through an ended attempt; feedback links to the moment</span></li>
       <li><span class="st works">Works</span><b>Written narrative of a report</b><span>Only when you ask, on your own key; never changes a score</span></li>
-      <li><span class="st next">Next</span><b>Rounds in the cloud</b><span>Hosted sandboxes such as E2B or Daytona; no Docker needed</span></li>
+      <li><span class="st next">Next</span><b>Rounds in the cloud</b><span>Built and tested, not online yet: a hosted sandbox instead of Docker, and an account that keeps your rounds</span></li>
       <li><span class="st later">Later</span><b>Graded explanations</b><span>Your answers are recorded today, not yet graded</span></li>
       <li><span class="st later">Later</span><b>Your own repo</b><span>Imported codebases, more stacks and more staged challenges</span></li>
     </ol>
@@ -323,25 +323,26 @@ document.documentElement.classList.add("js");
       <div class="soon-copy">
         <span class="soon-pill"><span class="soon-dot" aria-hidden="true"></span>Coming soon</span>
         <h2 id="cloud-h" class="reveal">Rehearse in the cloud.</h2>
-        <p class="sec-lede">Today every round runs in Docker on your machine. Next, a round will be able to run in a hosted sandbox from providers such as E2B or Daytona, so all you need is a browser.</p>
+        <p class="sec-lede">Today every round runs in Docker on your machine. The cloud version is built and tested, and not online yet: sign in with GitHub, and the round runs in a hosted E2B sandbox. All you need is a browser.</p>
         <ul class="soon-points">
           <li><b>No Docker, no setup</b><span>Open a link and start the round.</span></li>
-          <li><b>The same rules</b><span>A fresh, isolated sandbox for every attempt, and the same scoring.</span></li>
+          <li><b>Your rounds, on any computer</b><span>Go on with an open round, or read an old report again.</span></li>
+          <li><b>The same rules</b><span>A fresh, isolated sandbox for every round, and the same scoring.</span></li>
           <li><b>Local stays</b><span>Running everything on your own machine remains an option.</span></li>
         </ul>
       </div>
-      <figure class="soon-art" aria-label="Planned: your browser connects to a hosted sandbox from a provider such as E2B or Daytona, instead of Docker on your machine.">
+      <figure class="soon-art" aria-label="Not online yet: your browser shows the list of your rounds with their scores, and connects to a hosted E2B sandbox instead of Docker on your machine. Example rounds.">
         <div class="sa-node sa-browser" aria-hidden="true">
-          <div class="sa-bar"><i></i><i></i><i></i><span>rehearse · Movie Watchlist</span></div>
-          <div class="sa-lines"><i style="width:72%"></i><i style="width:54%"></i><i style="width:63%"></i></div>
+          <div class="sa-bar"><i></i><i></i><i></i><span>My rounds</span></div>
+          <ul class="sa-rounds"><li><b>Event Booking</b><span>In progress</span></li><li><b>Loan Service</b><span>5 of 6 fixed</span></li><li><b>Maze Solver</b><span>3 of 5 stages</span></li></ul>
           <span class="sa-label">Your browser</span>
         </div>
         <div class="sa-link" aria-hidden="true"><span class="sa-pulse"></span></div>
         <div class="sa-node sa-cloud" aria-hidden="true">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18.5h10.5a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.6 9.1 4.75 4.75 0 0 0 7 18.5z"/></svg>
           <b>Hosted sandbox</b>
-          <span class="sa-sub">Isolated · one per attempt</span>
-          <ul class="sa-providers"><li>E2B</li><li>Daytona</li><li>and more</li></ul>
+          <span class="sa-sub">Isolated · one per round</span>
+          <ul class="sa-providers"><li>E2B</li></ul>
         </div>
         <div class="sa-today" aria-hidden="true"><span class="st works">Today</span>Docker on your machine</div>
       </figure>
@@ -357,6 +358,10 @@ document.documentElement.classList.add("js");
       <details>
         <summary>What do I need to run it?</summary>
         <p>Node 22 and Docker. Setup downloads the sandbox image and dependencies once; after that, practice without the assistant runs offline.</p>
+      </details>
+      <details>
+        <summary>Do I need an account?</summary>
+        <p>Not on your own machine. The cloud version, which is not online yet, asks you to sign in with GitHub. It stores your name, email address and GitHub ID, your rounds, and your AI key in encrypted form if you save one. It gets no access to your repositories.</p>
       </details>
       <details>
         <summary>Do I need an API key?</summary>

@@ -1,4 +1,5 @@
 import { createApp } from "./app.js";
+import type { Deps } from "./attempts.js";
 import { config } from "./config.js";
 import { rearmDeadlines } from "./finish.js";
 import { createServices, readMode, type Mode } from "./services.js";
@@ -6,13 +7,14 @@ import { loadTemplates, TemplateError } from "./templates.js";
 import { attachTerminals } from "./terminal.js";
 
 let mode: Mode;
+let deps: Deps;
 try {
   mode = readMode();
+  deps = await createServices(mode);
 } catch (e) {
   console.error(`[mode] ${e instanceof Error ? e.message : e}`);
   process.exit(1);
 }
-const deps = await createServices(mode);
 
 // Every round template is checked before the server starts: one bad file stops it here,
 // with the file and the field named, rather than being skipped.
@@ -25,7 +27,7 @@ try {
 }
 
 // Read before the server answers, so a round started a moment later is never taken for an old one.
-const unfinished = (await deps.store.list()).filter((r) => r.status !== "ended").map((r) => r.id);
+const unfinished = (await deps.store.unfinished()).map((r) => r.id);
 
 const server = createApp(deps).listen(config.port, config.host, () => {
   console.log(`server listening on http://${config.host}:${config.port} (${mode} mode)`);
@@ -41,3 +43,4 @@ const server = createApp(deps).listen(config.port, config.host, () => {
 
 const terminals = attachTerminals(server, deps);
 deps.onAttemptEnd = (id) => terminals.closeAttempt(id);
+deps.onSignOut = (signIn) => terminals.closeSignIn(signIn);

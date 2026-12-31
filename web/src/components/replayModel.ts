@@ -11,15 +11,19 @@ export interface Route {
   attemptId: string | null;
   /** Set on the replay screen; `at` is null when the URL names no step. */
   replay: { at: number | null } | null;
+  /** "My rounds" of hosted mode. */
+  rounds?: true;
 }
 
-/** `#/attempt/<id>` or `#/attempt/<id>/replay[/<seq>]`. Anything else is the picker. */
+/** `#/attempt/<id>`, `#/attempt/<id>/replay[/<seq>]` or `#/rounds`. Anything else is the picker. */
 export function parseRoute(hash: string): Route {
   const m = /^#\/attempt\/([a-z0-9]+)(\/replay(?:\/(\d{1,9}))?)?$/.exec(hash);
+  if (hash === ROUNDS_HASH) return { attemptId: null, replay: null, rounds: true };
   if (!m) return { attemptId: null, replay: null };
   return { attemptId: m[1], replay: m[2] ? { at: m[3] === undefined ? null : Number(m[3]) } : null };
 }
 
+export const ROUNDS_HASH = "#/rounds";
 export const reportHash = (attemptId: string) => `#/attempt/${attemptId}`;
 export const replayHash = (attemptId: string, seq?: number) => `#/attempt/${attemptId}/replay${seq === undefined ? "" : `/${seq}`}`;
 

@@ -2,7 +2,6 @@ import { streamText } from "ai";
 import { z } from "zod";
 import { noProviderReason, ProviderUnavailableError, type AIProvider, type AssistantService, type ProviderId } from "../assistant/AIProvider.js";
 import { providerOf, recordedProvider } from "../assistant/attemptSettings.js";
-import { allKnownKeys } from "../assistant/credentials.js";
 import { classifyProviderError, logProviderError } from "../assistant/providerErrors.js";
 import { HttpError } from "../errors.js";
 import type { AreaKey } from "../grading/scorecard.js";
@@ -152,7 +151,7 @@ const DECLINED = "The model declined to write the narrative. Try again.";
 export async function writeNarrative({ service, rec, report, events, limits = NARRATIVE_LIMITS }: WriteInput): Promise<Narrative> {
   const choice = choose(service, rec);
   if (!choice) throw new HttpError(409, noProviderReason(service));
-  const secrets = allKnownKeys(service.config());
+  const secrets = service.keys.all();
   let chosen;
   try {
     chosen = choice.provider.model("strong", choice.recordedModel);
@@ -199,7 +198,7 @@ export async function writeNarrative({ service, rec, report, events, limits = NA
 
   if (controller.signal.aborted) failure = controller.signal.reason;
   if (failure !== undefined) {
-    const { kind, message } = classifyProviderError(failure, choice.provider.id, modelId);
+    const { kind, message } = classifyProviderError(failure, choice.provider.id, modelId, choice.provider.status().keySource);
     logProviderError(failure, kind, rec.id, secrets);
     throw new HttpError(kind === "timeout" ? 504 : 502, message, { kind });
   }

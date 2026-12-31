@@ -38,10 +38,29 @@ There are two modes, and they never mix. They share no rounds, and one is never 
 |---|---|---|
 | Start with | `npm run dev` | `npm run dev:hosted` |
 | Code runs in | Docker on this computer | a cloud sandbox at [E2B](https://e2b.dev) |
-| Needs | Docker | an E2B account and its key, no Docker |
-| Rounds are kept in | `attempts/` | `attempts-hosted/` |
+| Needs | Docker | accounts at E2B, a Postgres service and GitHub, no Docker |
+| Sign-in | none | with GitHub |
+| Rounds are kept in | `attempts/` | the database (`attempts-hosted/` holds working copies) |
+| AI keys | in `.env` or a file in your home folder | each account saves its own, encrypted in the database; the keys in `.env` are not used |
 
-Hosted mode is the start of an online version. For now you run it yourself, for yourself: it has no accounts yet, and the server still listens on this computer only. To use it, set `E2B_API_KEY` in `.env` (see `.env.example`). Then build the sandbox images, once and again after a challenge's packages change:
+Hosted mode is the start of an online version. For now you run it yourself: the server listens on this computer only.
+
+### Set up hosted mode
+
+You need three accounts of your own. All three have a free plan that is enough to try it, without a payment card. Copy `.env.example` to `.env` and put the values under "Hosted mode":
+
+1. **E2B** runs the code. Make a key at https://e2b.dev/dashboard: `E2B_API_KEY`.
+2. **A Postgres database** keeps accounts and rounds, for example at https://neon.tech. Copy its address with connection pooling switched off: `DATABASE_URL`.
+3. **GitHub** signs people in. Register an OAuth app at https://github.com/settings/developers with the homepage `http://localhost:5173` and the callback `http://localhost:5173/api/auth/callback/github`: `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`.
+4. **A secret of your own** protects sign-ins and saved AI keys: `REHEARSE_SECRET`. This makes one:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+```
+
+Keep the secret. When it changes, everybody has to sign in and save their AI keys again; no round is lost.
+
+Then build the sandbox images and prepare the database. Do this once, and again after a challenge's packages or this project change. It changes nothing that is up to date:
 
 ```bash
 npm run setup:hosted
@@ -51,9 +70,30 @@ npm run setup:hosted
 npm run dev:hosted
 ```
 
+Open http://localhost:5173/app and sign in with GitHub. If a setting is missing, the server stops and names it.
+
+### Accounts and rounds
+
+- **My rounds**, under your name at the top right, lists your rounds. An open one can be continued on any computer that uses the same database, and an ended one shows its report.
+- Another account cannot open your rounds, and is not told that they exist.
+- Signing out does not end a round, so a timer goes on.
+- For the assistant, save your own AI key in the assistant settings.
+- An account or a round cannot be deleted in the app yet.
+
+**What is stored where:**
+
+| Where | What |
+|---|---|
+| Database | your name, email address and GitHub ID; your rounds with their files, saved versions, session log, chat, results and reports; your AI key, encrypted |
+| E2B | the files of an open round, until it ends |
+| `attempts-hosted/` | working copies, which are made again when they are missing |
+| Browser | a sign-in cookie for 7 days, which pages cannot read, and your choices such as the theme |
+
+GitHub is asked only for your email address and your public profile. Its access key, your picture, your IP address and your browser are not stored. A round takes about 60 to 80 KB.
+
 **What is sent to E2B:** the files of your round (the repository with its bugs, its tests and your changes), what you type in the terminal and what it prints, the lists of packages for the images, and labels with random IDs. **What is not:** your AI key, your chat with the assistant, the session log, the solutions and the descriptions of the bugs. The sandbox has no internet access and cannot be reached from outside.
 
-**What it costs:** E2B gives a new account $100 of credit once, without a payment card. A sandbox costs about $0.13 for an hour of running, so a one-hour round with its test runs costs about $0.14. To save credit, a round that is not used for 10 minutes is paused, which costs nothing. Opening a file or pressing a key in the terminal continues it, with the programs that were running. In a long round the sandbox is refreshed after about 50 minutes, because the free plan allows no more than an hour at a time; this takes a second or two, and the terminal says so. E2B deletes a round that was paused for 7 days; it then goes on from the files on this computer.
+**What it costs:** E2B gives a new account $100 of credit once, without a payment card. A sandbox costs about $0.13 for an hour of running, so a one-hour round with its test runs costs about $0.14. To save credit, a round that is not used for 10 minutes is paused, which costs nothing. Opening a file or pressing a key in the terminal continues it, with the programs that were running. In a long round the sandbox is refreshed after about 50 minutes, because the free plan allows no more than an hour at a time; this takes a second or two, and the terminal says so. E2B deletes a round that was paused for 7 days; it then goes on from the last saved versions of the files.
 
 At most 4 sandboxes run at once, and one place is kept for test runs. So three rounds can be in use at the same time. `CLOUD_MAX_SANDBOXES` changes the number.
 
@@ -75,8 +115,8 @@ The assistant answers questions about the repository and guides you with explana
    - Gemini: Google AI Studio, https://aistudio.google.com/apikey
    - Claude: the Claude Console, https://platform.claude.com. There is no free tier: every request is billed to your Anthropic account.
 2. Give the app the key in one of two ways:
-   - In the app: open the assistant card on the challenge picker (or the settings icon in an attempt) and choose "Assistant settings", then paste the key in that provider's section and Save. Keys are stored in `~/.config/rehearse/credentials.json`, outside the repository, readable only by you. Remove one from the same screen; the other provider's key is not touched.
-   - In `.env`: copy `.env.example` to `.env` and set `GEMINI_API_KEY=` or `ANTHROPIC_API_KEY=`. A key set this way takes precedence for its provider and cannot be changed from the screen. Restart `npm run dev` after editing `.env`.
+   - In the app: open the assistant card on the challenge picker (or the settings icon in an attempt) and choose "Assistant settings", then paste the key in that provider's section and Save. Keys are stored in `~/.config/rehearse/credentials.json`, outside the repository, readable only by you. Remove one from the same screen; the other provider's key is not touched. In hosted mode the same screen saves the key encrypted in your account.
+   - In `.env`: copy `.env.example` to `.env` and set `GEMINI_API_KEY=` or `ANTHROPIC_API_KEY=`. A key set this way takes precedence for its provider and cannot be changed from the screen. This is for local mode only. Restart `npm run dev` after editing `.env`.
 3. Pick a round. In free practice, switch "AI assistant" on and choose the starting provider (when both have a key; the default is `ASSISTANT_PROVIDER`), what it can see (full repository or current file only), the model (strong or weak) and the message budget (10, 20, 40 or no limit); the other rounds fix these for you. With both keys saved you can switch provider, and model, for each prompt from the chat; the conversation carries over.
 
 During the attempt the chat shows what it can see, a model menu (you can switch model for the next prompt; the report lists which model gave each reply), the tokens used against the attempt's cap, and how full the model's context window was on the last reply.
@@ -99,7 +139,7 @@ During the attempt the chat shows what it can see, a model menu (you can switch 
 
 Before Claude was added, the Gemini model settings were called `ASSISTANT_MODEL_STRONG`, `ASSISTANT_MODEL_WEAK` and `ASSISTANT_CONTEXT_WINDOW`. Those names still work for Gemini, and the server prints a warning naming the new one.
 
-What leaves your machine: with the assistant on, your prompts, the open file or selection and the files the assistant reads are sent to the provider you chose (Google or Anthropic) through your key. The key stays on the server; it is not sent to the browser or written to the attempt folder, the session log or error messages. Asking for a written narrative of a report also sends its scores and a summary of that session's log, including your prompts and terminal commands, but no files. With the assistant off and no narrative asked for, nothing is sent anywhere.
+What leaves your machine: with the assistant on, your prompts, the open file or selection and the files the assistant reads are sent to the provider you chose (Google or Anthropic) through your key. The key stays on the server; it is not sent to the browser or written to the attempt folder, the session log or error messages. Hosted mode also sends the files of a round to E2B and keeps rounds in the database, as described above. Asking for a written narrative of a report also sends its scores and a summary of that session's log, including your prompts and terminal commands, but no files. In local mode, with the assistant off and no narrative asked for, nothing is sent anywhere.
 
 ## How scoring stays honest
 
@@ -115,7 +155,7 @@ In the app, open a finished attempt's report and choose **Replay**, or **Show in
 
 ## Narrative
 
-On a finished report, **Write the narrative** asks a model to describe the session: an overview and a paragraph per scored area, with citations that open the replay at that moment. It needs a saved API key, costs one call each time, and does not change any score. It is saved as `meta/narrative.md` in the attempt's folder.
+On a finished report, **Write the narrative** asks a model to describe the session: an overview and a paragraph per scored area, with citations that open the replay at that moment. It needs a saved API key, costs one call each time, and does not change any score. It is saved as `meta/narrative.md` in the attempt's folder, or in the database in hosted mode.
 
 ## Checks
 
@@ -129,11 +169,13 @@ npm run verify-challenges
 
 `npm test` runs the server's and the web app's tests; tests that need Docker are skipped with a notice when the engine is not running. The assistant is tested with a scripted fake model, so no key is needed. `npm run verify-challenges` proves that each challenge's solution passes its tests, that each bug in its pool breaks exactly the tests it declares without breaking the type check, and that bugs drawn together never interfere; for a staged challenge, that each stage's reference code passes every stage up to it and fails the next (it can take more than an hour for every version; `-- --problem <id>` checks one problem in all its stacks, `-- --challenge <id>` one version). `npm run compare-versions -- <problem>` sends the same requests to a problem's versions and compares the answers. `docs/authoring-bugs.md` explains how to add a bug, and `docs/authoring-stages.md` how to write a staged challenge.
 
-The tests that use E2B are skipped unless you ask for them, because they use some of your credit (about a cent). They need the key in `.env`, and Docker for comparing the scores of both modes. In a macOS or Linux shell, in `server/`:
+Accounts and the database are tested inside the test process, with a stand-in for GitHub. The tests that use the real E2B and the real database are skipped unless you ask for them, because they use some of your credit (a few cents). They need `E2B_API_KEY` and `DATABASE_URL` in `.env`, and Docker for comparing the scores of both modes. In the database they use a schema of their own and remove it afterwards. In a macOS or Linux shell, in `server/`:
 
 ```bash
-E2B_LIVE_TEST=1 npx vitest run live
+NEON_LIVE_TEST=1 E2B_LIVE_TEST=1 npx vitest run live
 ```
+
+Among them are the attacks of `PLAN.md` section 14 in hosted mode, made by a second account (`e2bIntegrity.live.test.ts`).
 
 With `npm run dev` running and a key set, `node scripts/assistant-live-check.mjs` checks the assistant against the real model: answers cite real files, it hints instead of fixing, it cannot read outside the workspace, current-file mode makes no tool calls, a used-up budget refuses prompts, and steering works. It spends about 15 prompts on your key.
 
@@ -145,6 +187,6 @@ With `npm run dev` running and a key set, `node scripts/assistant-live-check.mjs
 | `server/` | API server (Express) |
 | `sandbox/` | Image that runs challenge code |
 | `challenges/<id>/` | A challenge in one tech stack: `solution/`, `bugs/` or `stages/`, task text. `movie-watchlist-django` is the Django version of `movie-watchlist` |
-| `attempts/<id>/`, `attempts-hosted/<id>/` | One practice attempt of local or hosted mode (not committed): `workspace/` is what you edit, `baseline/` is the untouched starting copy, `meta/` holds the session log, snapshots and run results |
+| `attempts/<id>/`, `attempts-hosted/<id>/` | One practice attempt of local or hosted mode (not committed): `workspace/` is what you edit, `baseline/` is the untouched starting copy, `meta/` holds the session log, snapshots, run results and what the terminals printed. In hosted mode these are in the database instead |
 | `docs/findings/` | Results of the assumption checks behind the design |
 | `openspec/` | Specs and change history |

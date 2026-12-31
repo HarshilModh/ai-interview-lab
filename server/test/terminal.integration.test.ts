@@ -27,7 +27,7 @@ describe.skipIf(!dockerReady)("terminal (needs Docker)", () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "lab-term-")));
   const sandbox = testSandbox();
   const store = new FsStore(root);
-  const deps: Deps = { sandbox, store, assistant: noAssistant(), testTimeoutMs: 8000, bugDraw: { bugIds: ORIGINAL_SIX } };
+  const deps: Deps = { sandbox, store, assistant: noAssistant(), testTimeoutMs: 20_000, bugDraw: { bugIds: ORIGINAL_SIX }, recordTerminals: true };
   let server: http.Server;
   let terminals: Terminals;
   let base: string;

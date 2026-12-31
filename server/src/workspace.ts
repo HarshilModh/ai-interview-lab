@@ -19,6 +19,13 @@ function isInside(root: string, target: string): boolean {
 }
 
 /**
+ * Where a path really leads. Asked of the operating system, because Node's own fs.realpathSync
+ * shortens "folder/.." in a link's target before it looks whether that folder is a link itself:
+ * it can answer with a place inside the workspace while reading and writing go outside.
+ */
+export const realPath = (p: string): string => fs.realpathSync.native(p);
+
+/**
  * Path guard. Resolves a candidate-supplied relative path to an absolute path
  * inside the workspace, or throws. Symbolic links are followed, so a link that
  * points outside the workspace is rejected, as is a new file under such a link.
@@ -46,11 +53,11 @@ export function resolveInside(workspaceRoot: string, relPath: unknown): string {
   }
   let real: string;
   try {
-    real = fs.realpathSync(existing);
+    real = realPath(existing);
   } catch {
     throw new HttpError(400, "path is outside the workspace");
   }
-  if (!isInside(root, real)) {
+  if (!isInside(realPath(workspaceRoot), real)) {
     throw new HttpError(400, "path is outside the workspace");
   }
   for (const part of path.relative(root, target).split(path.sep)) {
@@ -142,9 +149,9 @@ export function checkWorkspaceWrite(workspaceRoot: string, relPath: unknown, con
   }
   let there = target;
   while (!fs.existsSync(there)) there = path.dirname(there);
-  const real = path.join(fs.realpathSync(there), path.relative(there, target));
+  const real = path.join(realPath(there), path.relative(there, target));
   return {
-    path: path.relative(fs.realpathSync(workspaceRoot), real).split(path.sep).join("/"),
+    path: path.relative(realPath(workspaceRoot), real).split(path.sep).join("/"),
     content,
     version: versionOf(content),
     overwroteChange,

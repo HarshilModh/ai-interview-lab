@@ -109,3 +109,21 @@ export function tmpSpec(deps: SandboxSpec["deps"] = []): SandboxSpec {
   fs.mkdirSync(workspaceDir);
   return { attemptId: rid(6), workspaceDir, deps };
 }
+
+/** Everything in a folder: what it is, whether it can be run, and its content or target. */
+export function treeOf(root: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  const walk = (rel: string) => {
+    for (const e of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
+      const p = rel ? `${rel}/${e.name}` : e.name;
+      const at = path.join(root, p);
+      if (e.isSymbolicLink()) out[p] = `link ${fs.readlinkSync(at)}`;
+      else if (e.isDirectory()) {
+        out[p] = "dir";
+        walk(p);
+      } else out[p] = `file ${fs.statSync(at).mode & 0o100 ? "x" : "-"} ${fs.readFileSync(at).toString("base64")}`;
+    }
+  };
+  walk("");
+  return out;
+}

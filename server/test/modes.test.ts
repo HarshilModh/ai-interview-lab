@@ -3,13 +3,19 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { PGlite } from "@electric-sql/pglite";
+import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadChallenge, packagesOf } from "../src/challenges.js";
 import { config, ROOT } from "../src/config.js";
 import { DockerSandbox } from "../src/sandbox/DockerSandbox.js";
+import { assistantFor } from "../src/assistant/AIProvider.js";
 import { createServices, readMode } from "../src/services.js";
-import type { AttemptRecord } from "../src/store/Store.js";
+import { databaseOn } from "../src/store/db.js";
+import { migrate } from "../src/store/migrate.js";
 import { rid } from "./helpers.js";
+import { pglitePool } from "./pglitePool.js";
+import { addOwners, record } from "./storeContract.js";
 
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "lab-modes-")));
 const saved = { attemptsDir: config.attemptsDir, hostedAttemptsDir: config.hostedAttemptsDir };
@@ -52,11 +58,51 @@ async function launch(env: Record<string, string>) {
   child.stderr.on("data", (d) => (out += d));
   const exit = new Promise<number | null>((r) => child.once("exit", r));
   const listening = async () => {
-    for (let i = 0; i < 400 && !/listening/.test(out); i++) await new Promise((r) => setTimeout(r, 50));
+    for (let i = 0; i < 400 && !/listening/.test(out) && child.exitCode === null; i++) await new Promise((r) => setTimeout(r, 50));
     expect(out).toMatch(/listening/);
   };
   return { port, exit, listening, out: () => out };
 }
+
+/** Every setting of hosted mode. The programs started here reach a Postgres in this test process. */
+const hostedEnv = (databasePort: number) => ({
+  DATABASE_URL: `postgresql://a-user:a-password@localhost:${databasePort}/a-name`, E2B_API_KEY: "e2b_made_up",
+  GITHUB_CLIENT_ID: "github-id", GITHUB_CLIENT_SECRET: "github-secret", REHEARSE_SECRET: "s".repeat(43),
+});
+let prepared: PGlite, empty: PGlite;
+const postgres: PGLiteSocketServer[] = [];
+let ports: { prepared: number; empty: number };
+beforeAll(async () => {
+  [prepared, empty] = [new PGlite(), new PGlite()];
+  await migrate(databaseOn(pglitePool(prepared)));
+  await addOwners(databaseOn(pglitePool(prepared)));
+  const listen = async (db: PGlite) => {
+    const port = await freePort();
+    const server = new PGLiteSocketServer({ db, port, host: "127.0.0.1", maxConnections: 10 });
+    await server.start();
+    postgres.push(server);
+    return port;
+  };
+  ports = { prepared: await listen(prepared), empty: await listen(empty) };
+});
+afterAll(async () => {
+  for (const s of postgres) await s.stop();
+  await prepared.close();
+  await empty.close();
+});
+/** Without a key for the cloud service, so that nothing is asked of the real one. */
+const hostedServices = () => createServices("hosted", { ...hostedEnv(1), E2B_API_KEY: "" }, { pool: pglitePool(prepared) });
+
+/** Makes a server write down which of the hosted libraries it loads. */
+const NOTE_LOADS = `data:text/javascript,${encodeURIComponent(`
+  import { registerHooks } from "node:module";
+  registerHooks({ resolve(name, context, next) {
+    const found = next(name, context);
+    const m = /node_modules\\/(e2b|pg|better-auth)\\//.exec(found.url);
+    if (m) console.error("loads " + m[1]);
+    return found;
+  } });`)}`;
+const loads = (out: string) => [...new Set(out.match(/loads \S+/g))].sort();
 
 describe("choosing the mode", () => {
   it("is local unless hosted is asked for", () => {
@@ -94,19 +140,60 @@ describe("local mode", () => {
     }
   });
 
-  it("loads nothing of the cloud service: no file imports it at the top", () => {
+  it("loads nothing of the cloud service, the database or the sign-in: no file imports them at the top", () => {
     const files = fs.readdirSync(path.join(ROOT, "server/src"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts"));
     expect(files.length).toBeGreaterThan(20);
-    const cloud = /^E2BSandbox\.ts$/; // the one file that may use the library
-    for (const f of files.filter((x) => !cloud.test(path.basename(x)))) {
-      expect(fs.readFileSync(path.join(ROOT, "server/src", f), "utf8"), f).not.toMatch(/^import (?!type).*["'](e2b|.*E2BSandbox\.js)["']/m);
+    const hosted = /^(E2BSandbox|db|PgStore|auth|accountKeys)\.ts$/; // the files that may use the libraries
+    for (const f of files.filter((x) => !hosted.test(path.basename(x)))) {
+      expect(fs.readFileSync(path.join(ROOT, "server/src", f), "utf8"), f).not.toMatch(/^import (?!type).*["'](e2b|pg|better-auth.*|.*\/(E2BSandbox|db|PgStore|auth|accountKeys)\.js)["']/m);
     }
   });
 });
 
+describe("local mode with every hosted setting in place", () => {
+  it("asks nobody to sign in, loads none of the hosted libraries and contacts no service", async () => {
+    let contacted = 0;
+    const database = net.createServer((c) => (contacted++, c.destroy())).listen(0, "127.0.0.1");
+    await new Promise((r) => database.once("listening", r));
+    const settings = hostedEnv((database.address() as net.AddressInfo).port);
+    const s = await launch({ ...settings, NODE_OPTIONS: `--import ${NOTE_LOADS}` });
+    await s.listening();
+    expect(s.out()).toMatch(/local mode/);
+    expect(await (await fetch(`http://127.0.0.1:${s.port}/api/me`)).json()).toEqual({ mode: "local" });
+    expect((await fetch(`http://127.0.0.1:${s.port}/api/challenges`)).status).toBe(200);
+    expect((await fetch(`http://127.0.0.1:${s.port}/api/auth/get-session`)).status).toBe(404);
+    expect(loads(s.out())).toEqual([]);
+    expect(contacted).toBe(0);
+    database.close();
+  });
+});
+
 describe("hosted mode", () => {
+  it.each(["DATABASE_URL", "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "REHEARSE_SECRET"])("does not start without %s, and says so", async (name) => {
+    const s = await launch({ ...hostedEnv(ports.prepared), [name]: "", REHEARSE_MODE: "hosted" });
+    expect(await s.exit).toBe(1);
+    expect(s.out()).toContain(`Hosted mode needs ${name} in .env. See "Hosted mode" in .env.example`);
+    expect(s.out()).not.toMatch(/listening|a-password|github-secret|sssss|    at /);
+  });
+
+  it("does not start on a database that is not prepared, names the command, and changes nothing in it", async () => {
+    const s = await launch({ ...hostedEnv(ports.empty), REHEARSE_MODE: "hosted" });
+    expect(await s.exit).toBe(1);
+    expect(s.out()).toMatch(/The database is not prepared yet.*npm run setup:hosted/);
+    expect(s.out()).not.toMatch(/listening|    at /);
+    expect((await empty.query("select 1 from information_schema.tables where table_schema = 'public'")).rows).toEqual([]);
+  });
+
+  it("does not start when the database does not answer, and does not show its address", async () => {
+    const s = await launch({ ...hostedEnv(await freePort()), REHEARSE_MODE: "hosted" });
+    expect(await s.exit).toBe(1);
+    expect(s.out()).toMatch(/\[database\] ECONNREFUSED/);
+    expect(s.out()).toMatch(/Check DATABASE_URL in \.env/);
+    expect(s.out()).not.toMatch(/listening|a-user|a-password|a-name|localhost|    at /);
+  });
+
   it("runs code at E2B and uses no Docker: without a key it says which setting is missing", async () => {
-    const { sandbox } = await createServices("hosted", {});
+    const { sandbox } = await hostedServices();
     expect(sandbox.constructor.name).toBe("E2BSandbox");
     const a = await sandbox.available();
     expect(a.engine).toBe(false);
@@ -118,17 +205,18 @@ describe("hosted mode", () => {
   });
 
   it("offers connections by API key only", async () => {
-    const { assistant } = await createServices("hosted", {});
+    const assistant = await assistantFor(await hostedServices(), "account-a");
     expect(assistant.providers().map((p) => p.id)).toEqual(["gemini", "claude"]);
   });
 
   it("starts without Docker, and answers on this computer only", async () => {
     // As on a computer whose Docker is stopped, or that has none.
-    const s = await launch({ REHEARSE_MODE: "hosted", E2B_API_KEY: "", PATH: path.join(tmp, "no-programs"), DOCKER_HOST: "unix:///nowhere.sock" });
+    const s = await launch({ ...hostedEnv(ports.prepared), E2B_API_KEY: "", NODE_OPTIONS: `--import ${NOTE_LOADS}`, REHEARSE_MODE: "hosted", PATH: path.join(tmp, "no-programs"), DOCKER_HOST: "unix:///nowhere.sock" });
     await s.listening();
     expect(s.out()).toMatch(/hosted mode/);
-    const health = await (await fetch(`http://127.0.0.1:${s.port}/api/health`)).json();
-    expect(health).toMatchObject({ ready: false, title: "Add your E2B key" });
+    expect(await (await fetch(`http://127.0.0.1:${s.port}/api/me`)).json()).toEqual({ mode: "hosted", user: null });
+    expect((await fetch(`http://127.0.0.1:${s.port}/api/health`)).status).toBe(401);
+    expect(loads(s.out()), "the check in local mode sees what is loaded").toEqual(["loads better-auth", "loads e2b", "loads pg"]);
     const other = Object.values(os.networkInterfaces()).flat().find((n) => n && n.family === "IPv4" && !n.internal);
     if (!other) return; // a computer without a network has no other address to try
     const answer = await new Promise((resolve) => {
@@ -144,15 +232,16 @@ describe("hosted mode", () => {
 it("each mode has only its own rounds, and leaves the other's alone", async () => {
   config.attemptsDir = path.join(tmp, "local");
   config.hostedAttemptsDir = path.join(tmp, "hosted");
-  const [local, hosted] = [await createServices("local"), await createServices("hosted", {})];
-  const rec = (id: string) => ({ id, challengeId: "x", bugIds: [], targetTests: [], status: "active", createdAt: new Date().toISOString(), endedAt: null, lastScore: null }) as unknown as AttemptRecord;
-  await local.store.create(rec("localround"));
-  await hosted.store.create(rec("hostedround"));
-  expect((await local.store.list()).map((r) => r.id)).toEqual(["localround"]);
-  expect((await hosted.store.list()).map((r) => r.id)).toEqual(["hostedround"]);
+  const [local, hosted] = [await createServices("local"), await hostedServices()];
+  await local.store.create(record("localround"));
+  await hosted.store.create(record("hostedround"));
+  expect((await local.store.unfinished()).map((r) => r.id)).toEqual(["localround"]);
+  expect((await hosted.store.unfinished()).map((r) => r.id)).toEqual(["hostedround"]);
   expect(await hosted.store.get("localround")).toBeNull();
   await hosted.sandbox.cleanupOrphans(["hostedround"]);
   expect((await local.store.get("localround"))?.status).toBe("active");
+  expect([local.accounts, local.onSignOut]).toEqual([undefined, undefined]);
+  expect(fs.existsSync(path.join(tmp, "hosted")), "no round is a file").toBe(false);
 });
 
 it("git ignores the rounds of both modes", () => {

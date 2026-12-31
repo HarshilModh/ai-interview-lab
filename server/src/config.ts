@@ -1,3 +1,4 @@
+import { hkdfSync } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -36,7 +37,7 @@ if (!process.env.VITEST || process.env.ASSISTANT_LIVE_TEST === "1") {
 }
 
 export const config = {
-  /** This computer only, in both modes: there are no accounts yet that could tell people apart. */
+  /** This computer only, in both modes: hosted mode has no limits per person yet (see PLAN.md). */
   host: "127.0.0.1",
   port: Number(process.env.API_PORT ?? 4310),
   /** What the sandbox images are made from. */
@@ -46,7 +47,7 @@ export const config = {
   templatesDir: process.env.TEMPLATES_DIR ?? path.join(ROOT, "templates"),
   /** Rounds of local mode. */
   attemptsDir: process.env.ATTEMPTS_DIR ?? path.join(ROOT, "attempts"),
-  /** Rounds of hosted mode. Not a setting, so the two can never be the same folder by mistake. */
+  /** Working copies of hosted mode's rounds, which are kept in the database. Not a setting, so the two can never be the same folder by mistake. */
   hostedAttemptsDir: path.join(ROOT, "attempts-hosted"),
   image: process.env.SANDBOX_IMAGE ?? "interview-sandbox",
   /** Label on every container we create; orphan cleanup removes by this label only. */
@@ -176,6 +177,51 @@ export function maxCloudSandboxes(env: Env = process.env): number {
 function nonEmpty(value: string | undefined): string | undefined {
   const v = value?.trim();
   return v ? v : undefined;
+}
+
+/** What hosted mode needs for its database and for signing in. */
+export interface HostedSettings {
+  databaseUrl: string;
+  github: { clientId: string; clientSecret: string };
+  /** One random value; `secretFor` makes the secrets that are used from it. */
+  secret: string;
+  /** The one address of the app, without a slash at the end. */
+  publicUrl: string;
+}
+
+/** How to make a value for REHEARSE_SECRET. The quotes work in every shell. */
+export const MAKE_SECRET = `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`;
+
+/** Hosted mode's settings. Throws when one is missing or cannot be right, with its name and never its value. */
+export function readHostedSettings(env: Env = process.env): HostedSettings {
+  const names = ["DATABASE_URL", "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "REHEARSE_SECRET"] as const;
+  const missing = names.filter((n) => !nonEmpty(env[n]));
+  if (missing.length > 0) {
+    throw new Error(`Hosted mode needs ${missing.join(", ")} in .env. See "Hosted mode" in .env.example for what ${missing.length === 1 ? "it is" : "they are"}.`);
+  }
+  const [databaseUrl, clientId, clientSecret, secret] = names.map((n) => nonEmpty(env[n])!);
+  if (!/^postgres(ql)?:$/.test(urlOf(databaseUrl)?.protocol ?? "")) {
+    throw new Error("DATABASE_URL in .env is not the address of a Postgres database (postgresql://...).");
+  }
+  if (secret.length < 32) {
+    throw new Error(`REHEARSE_SECRET in .env is too short. Make one with: ${MAKE_SECRET}`);
+  }
+  const url = urlOf(nonEmpty(env.PUBLIC_URL) ?? "http://localhost:5173");
+  // Without https anybody on the way could read the sign-in, except on this computer.
+  const safe = url?.protocol === "https:" || (url?.protocol === "http:" && url.hostname === "localhost");
+  if (!url || !safe || url.href !== `${url.origin}/`) {
+    throw new Error("PUBLIC_URL in .env must be an address like https://example.com, or http://localhost with a port, and nothing after it.");
+  }
+  return { databaseUrl, github: { clientId, clientSecret }, secret, publicUrl: url.origin };
+}
+
+function urlOf(value: string): URL | null {
+  return URL.canParse(value) ? new URL(value) : null;
+}
+
+/** A secret for one purpose, made from REHEARSE_SECRET. Whoever knows one of them learns nothing about the others. */
+export function secretFor(purpose: "sessions" | "ai keys", secret: string): string {
+  return Buffer.from(hkdfSync("sha256", secret, "", `rehearse ${purpose}`, 32)).toString("base64url");
 }
 
 // Reads a setting that must be one of a few words (like "low", "medium", "high").

@@ -1,5 +1,3 @@
-import fs from "node:fs/promises";
-import path from "node:path";
 import { baselineDir, logEvent, requireAttempt, stagesOf, workspaceDir, changedManifest, type Deps } from "./attempts.js";
 import { turnInProgress } from "./assistant/attemptSettings.js";
 import { textFiles } from "./assistant/fallible.js";
@@ -12,8 +10,9 @@ import { classifyFlaws, gatherFlawInputs, isFallibleLog } from "./grading/flaws.
 import { explainKeys, finalRunMissing, resolveBugTests } from "./grading/outcome.js";
 import { buildReport, renderMarkdown, type Report } from "./grading/report.js";
 import { feedbackLinks, type FeedbackLinks } from "./replay/links.js";
-import { isRunning, OUTPUT_FILE, requireSandboxReady, RESULT_FILE, runDirOf, runTests, type RunEvent, type RunResult } from "./runner.js";
+import { isRunning, requireSandboxReady, runTests, type RunEvent, type RunResult } from "./runner.js";
 import { pullLastFiles, stopSandbox, takeLastFiles } from "./sandbox/sync.js";
+import { sandboxAnswered } from "./workingCopy.js";
 import type { AttemptRecord } from "./store/Store.js";
 
 export const EXPLANATION_LIMIT = 600;
@@ -92,7 +91,7 @@ async function afterFinalRun(deps: Deps, rec: AttemptRecord, c: Challenge): Prom
  * longer correct them and the round would never finish. The report says so.
  */
 const collectAndStop = ({ sandbox, store }: Deps, id: string): Promise<void> =>
-  takeLastFiles(sandbox, id, (reason) => logEvent(store, id, "files-left", { reason }));
+  takeLastFiles(sandbox, id, (reason) => logEvent(store, id, "files-left", { reason }), (there) => sandboxAnswered(store, id, there));
 
 /**
  * Finish: freeze the attempt, remove its sandbox and terminals, run the tests
@@ -117,7 +116,7 @@ export async function finishAttempt(
     // not wait for them: the attempt is frozen anyway, and resumeFinalRun does the rest later.
     if (trigger === "candidate") {
       await requireSandboxReady(deps);
-      await pullLastFiles(sandbox, rec.id);
+      await sandboxAnswered(store, rec.id, await pullLastFiles(sandbox, rec.id));
     }
     disarmDeadline(rec.id);
     const frozen = await store.update(rec.id, { status: "finishing" });
@@ -181,7 +180,7 @@ export function armDeadline(deps: Deps, rec: AttemptRecord): void {
 /** When the server starts: a timer for every active timed attempt (at once when already due). */
 export async function rearmDeadlines(deps: Deps): Promise<number> {
   let n = 0;
-  for (const rec of await deps.store.list()) {
+  for (const rec of await deps.store.unfinished()) {
     if (rec.status === "active" && rec.deadline) {
       armDeadline(deps, rec);
       n++;
@@ -257,13 +256,8 @@ export async function finalRunOf(deps: Deps, rec: AttemptRecord): Promise<{ resu
   const finishAt = events.findIndex((e) => e.type === "finish");
   const run = finishAt === -1 ? undefined : events.slice(finishAt).find((e) => e.type === "test-run")?.data.run;
   if (typeof run !== "number") return null;
-  const dir = runDirOf(deps, rec.id, run);
-  try {
-    const result = JSON.parse(await fs.readFile(path.join(dir, RESULT_FILE), "utf8")) as RunResult;
-    return { result, output: await fs.readFile(path.join(dir, OUTPUT_FILE), "utf8").catch(() => "") };
-  } catch {
-    return null;
-  }
+  const stored = await deps.store.getRun(rec.id, run);
+  return stored?.result ? { result: stored.result as RunResult, output: stored.output } : null;
 }
 
 /** Submit or skip the explanations, then produce the report and end the attempt. */
@@ -296,7 +290,7 @@ export async function submitExplanations(deps: Deps, rec: AttemptRecord, c: Chal
 export async function abandonAttempt(deps: Deps, rec: AttemptRecord, c: Challenge): Promise<AttemptRecord> {
   if (rec.status === "ended") throw new HttpError(409, "this attempt has ended");
   if (busy(rec.id)) throw new HttpError(409, "A test run is in progress. Wait for it to finish, then end the attempt.");
-  await pullLastFiles(deps.sandbox, rec.id); // the report shows the final files
+  await sandboxAnswered(deps.store, rec.id, await pullLastFiles(deps.sandbox, rec.id)); // the report shows the final files
   await logEvent(deps.store, rec.id, "abandon", { score: rec.lastScore });
   return closeAttempt(deps, rec, c, "abandoned");
 }

@@ -1,5 +1,6 @@
 import type { Attempt } from "../api";
 import type { ThemeName } from "../theme/tokens";
+import { AccountMenu, type Account } from "./AccountMenu";
 import { ChatIcon, ClockIcon, SlidersIcon } from "./Icons";
 import { countdownState, formatCountdown, scoreWords } from "./rounds";
 import { Logo } from "./Logo";
@@ -15,13 +16,17 @@ interface Props {
   running: boolean;
   theme: ThemeName;
   onToggleTheme: () => void;
+  /** Who plays, in hosted mode. */
+  account?: Account | null;
+  /** Asked before a link of the account menu leaves the round. */
+  mayLeave?: () => boolean;
   onRun: () => void;
   onFinish: () => void;
   onBack: () => void;
   onOpenSettings: () => void;
 }
 
-export function TopBar({ attempt, secondsLeft, timeUp, engineUp, running, theme, onToggleTheme, onRun, onFinish, onBack, onOpenSettings }: Props) {
+export function TopBar({ attempt, secondsLeft, timeUp, engineUp, running, theme, onToggleTheme, account, mayLeave, onRun, onFinish, onBack, onOpenSettings }: Props) {
   const ended = attempt.status === "ended";
   const finishing = attempt.status === "finishing";
   const frozen = ended || finishing;
@@ -111,6 +116,7 @@ export function TopBar({ attempt, secondsLeft, timeUp, engineUp, running, theme,
             </button>
           </>
         )}
+        {account && <AccountMenu account={account} mayLeave={mayLeave} short />}
       </div>
     </header>
   );

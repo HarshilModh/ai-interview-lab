@@ -245,6 +245,9 @@ export function buildReport(input: ReportInput): Report {
   if (events.some((e) => e.type === "files-left")) {
     notes.push("The last files could not be taken from the sandbox, because the workspace was over a limit or held a name that cannot be used. The final score and this report use the files as they were before that.");
   }
+  if (events.some((e) => e.type === "files-restored")) {
+    notes.push("During the round the server lost its copy of the files, and the sandbox was gone too. The files were restored from the last saved versions, without later changes made in the terminal.");
+  }
   if (input.outcome === "abandoned") notes.push("This attempt was abandoned. The report is built from what was logged, with no final run and no explanations.");
   if (finalRun?.note) notes.push(finalRun.note);
   if (!signals.logComplete) notes.push("The session log starts partway through this attempt, so areas that need the early history are not scored.");

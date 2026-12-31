@@ -3,7 +3,7 @@ import path from "node:path";
 import type { AssistantConfig, ProviderName } from "../config.js";
 
 /**
- * WHERE THE API KEYS COME FROM, AND HOW THEY ARE SAVED.
+ * WHERE THE API KEYS COME FROM, AND HOW THEY ARE SAVED, IN LOCAL MODE.
  *
  * Each provider (Gemini, Claude) has its own key, and each key can live in one of
  * two places:
@@ -32,7 +32,9 @@ import type { AssistantConfig, ProviderName } from "../config.js";
  */
 
 // Where a key came from. The browser is told this, and only this, about a key.
-export type KeySource = "environment" | "settings-file";
+// "account": saved by an account of hosted mode (accounts/accountKeys.ts), which uses nothing else here
+// but `invalidKeyReason`.
+export type KeySource = "environment" | "settings-file" | "account";
 
 // A key together with where it came from. Stays on the server.
 export interface ProviderKey {

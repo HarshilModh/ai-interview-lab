@@ -48,7 +48,15 @@ describe("choosing the tech stack", () => {
     expect(html).toContain('role="radiogroup"');
     expect(html).toContain('aria-label="Tech stack"');
     expect(html.match(/aria-checked="true"/g)).toHaveLength(1);
-    expect(html).toMatch(/aria-checked="true" tabindex="0">Django</i);
+    expect(html.replace(/<svg.*?<\/svg>/g, "")).toMatch(/aria-checked="true" tabindex="0">Django</i);
     expect(html.match(/tabindex="-1"/gi)).toHaveLength(2);
+  });
+
+  it("has a logo for every stack that ships, hidden from screen readers, and only the name for another one", () => {
+    const html = (names: string[]) => renderToStaticMarkup(createElement(StackChoice, { names, chosen: names[0], onChoose: () => {} }));
+    const shipped = stackNames([movies]);
+    expect(html(shipped).match(/<svg aria-hidden="true"/g)).toHaveLength(shipped.length);
+    expect(html(["Rails"])).not.toContain("<svg");
+    expect(html(["Rails"])).toContain(">Rails<");
   });
 });

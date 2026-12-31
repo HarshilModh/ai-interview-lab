@@ -84,6 +84,8 @@ const pairs: Pair[] = [
   ["pass", "sunken", NON_TEXT, "sandbox status dot"],
   ["brand-gemini", "surface", NON_TEXT, "Gemini logo"],
   ["brand-claude", "surface", NON_TEXT, "Claude logo"],
+  ["brand-django", "surface", NON_TEXT, "Django logo"],
+  ["brand-spring", "surface", NON_TEXT, "Spring Boot logo"],
 ];
 
 describe.each(["light", "dark"] as ThemeName[])("contrast in the %s theme", (theme) => {

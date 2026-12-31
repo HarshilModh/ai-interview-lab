@@ -19,7 +19,7 @@ export const SANDBOX_TIME_UP = "This round has used all of its sandbox time, so 
 const usedSeconds = ({ cloudUsage }: AttemptRecord) => (cloudUsage?.round?.seconds ?? 0) + (cloudUsage?.runs?.seconds ?? 0);
 
 export const isSandboxTimeUp = ({ limits }: Pick<Deps, "limits">, rec: AttemptRecord): boolean =>
-  rec.sandboxTimeUp !== undefined || (!!limits && usedSeconds(rec) >= limits.settings.roundHours * 3600);
+  rec.sandboxTimeUp !== undefined || (!!limits && !rec.noLimits && usedSeconds(rec) >= limits.settings.roundHours * 3600);
 
 /** Refuse what needs the round's sandbox once its time is used up. */
 export function requireSandboxTime(deps: Pick<Deps, "limits">, rec: AttemptRecord): void {

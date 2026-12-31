@@ -216,6 +216,10 @@ The same three steps. Make the new value first, and delete the old one at Neon, 
 
 `SIGN_UPS=closed` or `open`, with the same three steps. People who have an account can always sign in.
 
+### Play without limits yourself
+
+`LIMIT_NOT_FOR=` with the number of your GitHub account, with the same three steps. `https://api.github.com/users/YOUR-NAME` shows it as `id`. That account can always start a round, also after the last day, and its rounds have no limit of sandbox time. What it uses still counts for the hours that everybody shares, and it costs credit at E2B.
+
 ### Update the system
 
 Once a month, on the server. It is away for about a minute.

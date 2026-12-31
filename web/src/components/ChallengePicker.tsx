@@ -281,7 +281,7 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, account
       <div className="picker-side">
       <div className="picker-section-head">
         <h2 className="picker-section-label">Round</h2>
-        {limits && !refusal && <span className="rounds-left">{roundsLeftText(limits.roundsLeft)}</span>}
+        {limits && limits.roundsLeft !== null && !refusal && <span className="rounds-left">{roundsLeftText(limits.roundsLeft)}</span>}
       </div>
       <section className="round-pick" aria-labelledby="round-pick-h">
         <h2 id="round-pick-h" className="sr-only">Round format</h2>

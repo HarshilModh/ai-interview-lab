@@ -19,6 +19,8 @@ import type { AttemptRecord } from "./store/Store.js";
 // Those per person and of everybody are counted in the table daily_use, inside the transactions that store a round and
 // its sandbox time. So they hold for requests at the same moment and after a restart. A day is a day
 // in UTC. Requests per minute are in requests.ts.
+//
+// The accounts in LIMIT_NOT_FOR can always start a round, and its sandboxes may run for any time. Their use is counted all the same.
 
 /** Any fixed number: starts of one person wait for each other. */
 const LOCK = 7_346_202;
@@ -51,7 +53,8 @@ export interface Refusal {
 /** What the start screen says about the limits. */
 export interface Standing {
   roundsPerDay: number;
-  roundsLeft: number;
+  /** Null: there is no limit for this person. */
+  roundsLeft: number | null;
   /** Why no round can be started now. */
   refusal: Refusal | null;
   /** Until when rounds can be started (ISO 8601), once that is near. */
@@ -64,16 +67,19 @@ export class Limits {
 
   constructor(readonly settings: LimitSettings, private readonly secret: string) {}
 
-  private async personOf(query: Query, owner: string): Promise<string> {
+  private async personOf(query: Query, owner: string): Promise<{ person: string; free: boolean }> {
     const [account] = await query<{ number: string }>(
       `select "accountId" as number from "account" where "userId" = $1 and "providerId" = 'github'`, [owner],
     );
-    return createHmac("sha256", this.secret).update(account ? `github ${account.number}` : `user ${owner}`).digest("base64url");
+    const person = createHmac("sha256", this.secret).update(account ? `github ${account.number}` : `user ${owner}`).digest("base64url");
+    return { person, free: !!account && this.settings.notFor.includes(account.number) };
   }
 
   /** For the start screen. The start itself checks again. */
   async standing(db: Db, owner: string): Promise<Standing> {
-    return this.look(db.query, owner, await this.personOf(db.query, owner), clock.now());
+    const { person, free } = await this.personOf(db.query, owner);
+    if (free) return { roundsPerDay: this.settings.roundsPerDay, roundsLeft: null, refusal: null, until: null };
+    return this.look(db.query, owner, person, clock.now());
   }
 
   private async look(query: Query, owner: string, person: string, now: number): Promise<Standing> {
@@ -105,23 +111,24 @@ export class Limits {
     return { roundsPerDay, roundsLeft: Math.max(0, roundsPerDay - started), refusal, until };
   }
 
-  /** Count a round that is being stored in this transaction. Throws when it may not be started. */
-  async admit(query: Query, { owner, createdAt }: AttemptRecord): Promise<void> {
-    if (!owner) return;
-    const person = await this.personOf(query, owner);
+  /** Count a round that is being stored in this transaction. Throws when it may not be started. Returns whether it is one without limits. */
+  async admit(query: Query, { owner, createdAt }: AttemptRecord): Promise<boolean> {
+    if (!owner) return false;
+    const { person, free } = await this.personOf(query, owner);
     await query("select pg_advisory_xact_lock($1, hashtext($2))", [LOCK, person]);
-    const { refusal } = await this.look(query, owner, person, Date.parse(createdAt));
+    const refusal = free ? null : (await this.look(query, owner, person, Date.parse(createdAt))).refusal;
     if (refusal) throw new HttpError(refusal.limit === "open" ? 409 : refusal.limit === "ended" ? 403 : 429, refusal.message, { limit: refusal.limit, again: refusal.again });
     await query(
       "insert into daily_use (day, person, rounds) values ($1, $2, 1) on conflict (day, person) do update set rounds = daily_use.rounds + 1",
       [createdAt.slice(0, 10), person],
     );
+    return free;
   }
 
   /** The round did not start, so it does not count. */
   async giveBack(query: Query, { owner, createdAt }: AttemptRecord): Promise<void> {
     if (!owner) return;
-    await query("update daily_use set rounds = rounds - 1 where day = $1 and person = $2 and rounds > 0", [createdAt.slice(0, 10), await this.personOf(query, owner)]);
+    await query("update daily_use set rounds = rounds - 1 where day = $1 and person = $2 and rounds > 0", [createdAt.slice(0, 10), (await this.personOf(query, owner)).person]);
   }
 
   /** Sandboxes of the service ran from one moment to the other. Each day gets its own part. */

@@ -50,12 +50,12 @@ export class PgStore implements Store {
 
   async create(record: AttemptRecord, start?: Buffer): Promise<void> {
     this.attemptDir(record.id); // refuses an id that no store would find again
-    const put = (query: Query) => query("insert into rounds (id, record) values ($1, $2::jsonb)", [record.id, recordJson(record)]);
+    const put = (query: Query, rec = record) => query("insert into rounds (id, record) values ($1, $2::jsonb)", [rec.id, recordJson(rec)]);
     if (!start && !this.limits) return void (await put(this.db.query));
     const archive = start && (await gzip(start));
     await this.db.transaction(async (query) => {
-      await this.limits?.admit(query, record);
-      await put(query);
+      const free = await this.limits?.admit(query, record);
+      await put(query, free ? { ...record, noLimits: true } : record);
       if (archive) await query(PUT_START, [record.id, archive]);
     });
     this.limits?.tidyLater(this.db);

@@ -76,8 +76,6 @@ header.scrolled{box-shadow:none;border-bottom-color:var(--line-strong) !importan
 .hero h1{margin:0;font:600 clamp(40px,5.4vw,72px)/1.04 Geist,system-ui,sans-serif;letter-spacing:-0.045em;text-wrap:balance;max-width:11.5em}
 .hero-side{padding-bottom:6px}
 .lede{margin:0;font-size:18px;line-height:1.5;letter-spacing:-0.1px;color:var(--text-2);max-width:32em}
-.cta-note{margin:10px 0 0;font-size:13px;color:var(--muted)}
-.cta-note code{font-family:"Geist Mono",monospace;color:var(--text-2)}
 
 .round{margin-top:72px}
 .strip{position:relative;padding:0 2px}
@@ -995,7 +993,8 @@ main{overflow-x:clip}
 .hero-row{display:grid;grid-template-columns:minmax(0,1fr) 452px;gap:56px;align-items:start}
 .hero .lede{max-width:35em;font-size:15.5px;line-height:1.55;color:var(--muted)}
 .hero-actions{display:flex;flex-wrap:wrap;gap:8px}
-.hero-cta .cta-note{max-width:46ch;line-height:1.5}
+.cta-note{display:grid;gap:4px;margin:14px 0 0;padding:0;list-style:none;font-size:14px;line-height:1.5;color:var(--text-2)}
+.cta-note b{font-weight:540;color:var(--ink)}
 .scene-hero{width:min(1240px,100vw - 48px);left:50%;margin-top:52px;transform:translateX(-50%)}
 .scene-hero.rise{animation-name:scene-in}
 @keyframes scene-in{from{opacity:0;transform:translate(-50%,18px)}to{opacity:1;transform:translateX(-50%)}}

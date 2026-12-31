@@ -1,0 +1,23 @@
+# Only what is named here gets into the image, so a new file with secrets or rounds cannot slip in.
+*
+!package.json
+!package-lock.json
+!server/package.json
+!server/tsconfig.json
+!server/src
+!web/package.json
+!web/index.html
+!web/tsconfig.json
+!web/vite.config.ts
+!web/src
+!web/public
+!challenges
+!templates
+!site
+!sandbox
+**/.env*
+**/.DS_Store
+**/node_modules
+**/*.log
+web/src/**/*.test.ts
+web/src/**/*.test.tsx

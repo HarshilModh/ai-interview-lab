@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Db } from "./db.js";
 
-/** The structure of the database: numbered files, each applied once, in order. An applied file is never changed. */
+/** The structure of the database: numbered files, each applied once, in order. An applied file is never changed, and none takes away what a version before it uses. */
 const SQL_DIR = path.join(import.meta.dirname, "sql");
 /** Any fixed number: two that prepare the same database at once wait for each other. */
 const LOCK = 7_346_201;
@@ -30,16 +30,15 @@ async function versionOf(query: Db["query"]): Promise<number> {
   return version;
 }
 
-const TOO_NEW = "The database was prepared by a newer version of Rehearse. Update this copy, then start it again.";
-
-/** Apply what is missing. Returns the names of the files applied. A file that fails leaves nothing behind. */
+/**
+ * Apply what is missing. A structure that is newer than this version is left as it is: files only ever
+ * add to it, so that the version before still works after an update that is taken back. Returns the names of the files applied. A file that fails leaves nothing behind. */
 export async function migrate(db: Db, all = migrationsIn()): Promise<string[]> {
   const applied: string[] = [];
   for (;;) {
     const done = await db.transaction(async (query) => {
       await query("select pg_advisory_xact_lock($1)", [LOCK]);
       const version = await versionOf(query);
-      if (version > all.length) throw new Error(TOO_NEW);
       const next = all[version];
       if (!next) return null;
       if (version === 0) {
@@ -54,10 +53,9 @@ export async function migrate(db: Db, all = migrationsIn()): Promise<string[]> {
   }
 }
 
-/** For the start of the server, which never changes the structure: throws unless it is the one this version needs. */
+/** For the start of the server, which never changes the structure: throws unless it has all that this version needs. */
 export async function checkVersion(db: Db, all = migrationsIn()): Promise<void> {
   const version = await versionOf(db.query);
-  if (version > all.length) throw new Error(TOO_NEW);
   if (version < all.length) {
     const state = version === 0 ? "is not prepared yet" : `is at step ${version}, and this version needs ${all.length}`;
     throw new Error(`The database ${state}. Run \`npm run setup:hosted\`, then start again.`);

@@ -249,7 +249,7 @@ export function ChatPanel({ attemptId, active, assistant, openPath, selectionLin
           clean = false;
           restore(text); // the prompt was not answered: give the text back
         }
-        if (e.type === "done" && e.endReason === "stopped") clean = false;
+        if (e.type === "done" && (e.endReason === "stopped" || e.endReason === "restart")) clean = false;
         handle(key, e);
       });
     } catch (e: any) {

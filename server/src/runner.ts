@@ -11,9 +11,10 @@ import { buildStaging, diffProtected, type FileChange } from "./protected.js";
 import { reportParsers, type TestResult } from "./reportParsers.js";
 import { computeScore, computeStageScore } from "./score.js";
 import { addStageToBaseline, loadStage } from "./stages.js";
+import { SandboxError } from "./sandbox/Sandbox.js";
 import { pullFiles } from "./sandbox/sync.js";
 import { packFolder } from "./startingFiles.js";
-import type { AttemptRecord, Score } from "./store/Store.js";
+import { RoundGone, type AttemptRecord, type Score } from "./store/Store.js";
 
 export type RunEvent =
   | { type: "output"; chunk: string }
@@ -35,10 +36,15 @@ export type RunEvent =
 
 export type RunResult = Extract<RunEvent, { type: "result" }>;
 
-const running = new Set<string>();
+const running = new Map<string, AbortController>();
 
 export function isRunning(attemptId: string): boolean {
   return running.has(attemptId);
+}
+
+/** End a run without a result: its round is being deleted. */
+export function cancelRun(attemptId: string): void {
+  running.get(attemptId)?.abort(new SandboxError("This round was deleted."));
 }
 
 /** Refuse with a 503 unless the sandbox engine is up and its image is current. Used before any run (including the final one). */
@@ -65,16 +71,20 @@ export async function runTests(
   const timeoutMs = deps.testTimeoutMs ?? config.testTimeoutMs;
   if (running.has(rec.id)) throw new HttpError(409, "a test run is already in progress");
   // Counted as running before anything is waited for, so a second request cannot slip in.
-  running.add(rec.id);
-  const { store } = deps;
+  const control = new AbortController();
+  running.set(rec.id, control);
+  const { store, work: serverWork } = deps;
+  const over = serverWork?.begin();
   let n: number;
   try {
     await requireSandboxReady(deps);
     // Before the final run the files were brought in step when the attempt was finished.
     if (rec.status === "active") await pullFiles(deps.sandbox, rec.id);
     n = (await store.lastRun(rec.id)) + 1;
+    if (store.isShut(rec.id)) throw new RoundGone();
   } catch (e) {
     running.delete(rec.id);
+    over?.();
     throw e;
   }
   const started = Date.now();
@@ -94,11 +104,12 @@ export async function runTests(
     // attaches "the latest test output". Taken from here, never from the browser.
     const keep = ASSISTANT_LIMITS.testOutputChars;
     let output = "";
-    const res = await deps.sandbox.runOnce(
+    const run = deps.sandbox.runOnce(
       { attemptId: rec.id, runId: String(n), workDir: work, outDir: out, deps: [packagesOf(challenge)], waits: rec.status !== "active" },
       ["sh", "-lc", challenge.testCmd],
       {
         timeoutMs,
+        signal: control.signal,
         onOutput: (chunk) => {
           output += chunk;
           if (output.length > keep * 2) output = output.slice(-keep); // trim now and then, not on every chunk
@@ -106,6 +117,8 @@ export async function runTests(
         },
       },
     );
+    const cancelled = new Promise<never>((_, reject) => control.signal.addEventListener("abort", () => reject(control.signal.reason)));
+    const res = await Promise.race([serverWork?.unlessInterrupted(run) ?? run, cancelled]);
 
     const finish = async (
       status: "scored" | "errored" | "timeout",
@@ -180,6 +193,7 @@ export async function runTests(
     // The staging copy is only needed while the run is alive; the result file is kept.
     fs.rmSync(work, { recursive: true, force: true });
     running.delete(rec.id);
+    over?.();
   }
 }
 

@@ -119,19 +119,6 @@ function e2b(apiKey: string): Service {
   };
 }
 
-/** Bring the structure of the database up to date. */
-async function prepareDatabase(url: string, log: (line: string) => void): Promise<void> {
-  const { databaseOn, openPool, secretsOf } = await import("../server/src/store/db.js");
-  const { migrate } = await import("../server/src/store/migrate.js");
-  const pool = openPool(url);
-  try {
-    const applied = await migrate(databaseOn(pool, secretsOf(url)));
-    log(applied.length === 0 ? "==> database: up to date" : `==> database: applied ${applied.join(", ")}`);
-  } finally {
-    await pool.end();
-  }
-}
-
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const apiKey = process.env.E2B_API_KEY?.trim();
   if (!apiKey) {
@@ -141,7 +128,7 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import
   try {
     const built = await buildMissing(imagePlans(), e2b(apiKey), console.log);
     const database = process.env.DATABASE_URL?.trim();
-    if (database) await prepareDatabase(database, console.log);
+    if (database) await (await import("../server/src/prepare.js")).prepareDatabase(database, console.log);
     else console.log("==> database: skipped, because DATABASE_URL is not set");
     if (!process.env.REHEARSE_SECRET?.trim()) console.log(`==> REHEARSE_SECRET is not set. Hosted mode needs it: put the result of this in .env\n    ${MAKE_SECRET}`);
     console.log(`==> Setup complete (${built.length === 0 ? "nothing to build" : `${built.length} built`})`);

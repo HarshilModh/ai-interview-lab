@@ -1,3 +1,4 @@
+import { HttpError } from "../errors.js";
 import { createHash } from "node:crypto";
 import type { Tier } from "../config.js";
 
@@ -69,6 +70,10 @@ export interface AttemptRecord {
   deadline?: string;
   /** Hosted mode: when the files were made again without the sandbox, so from saved versions only (ISO 8601). */
   filesRestored?: string;
+  /** Hosted mode: when the round had used all of its sandbox time, and its sandbox was removed (ISO 8601). */
+  sandboxTimeUp?: string;
+  /** Hosted mode: when the first version of a file was not stored, because the round has reached its limit (ISO 8601). */
+  storageFull?: string;
   /** Hosted mode: what the attempt's cloud sandboxes used. Not shown to the candidate. */
   cloudUsage?: { round?: CloudUse; runs?: CloudUse };
 }
@@ -182,6 +187,13 @@ export const PAGE = 50;
  *
  * test/storeContract.ts says what every store must do.
  */
+/** Something wanted to store more of a round that is deleted. Nobody needs to hear of it. */
+export class RoundGone extends HttpError {
+  constructor() {
+    super(404, "attempt not found");
+  }
+}
+
 export interface Store {
   /** `start` is what `packFolder` makes of the starting files. Both are stored, or nothing. */
   create(record: AttemptRecord, start?: Buffer): Promise<void>;
@@ -193,9 +205,17 @@ export interface Store {
   update(id: string, patch: Partial<AttemptRecord>, start?: Buffer): Promise<AttemptRecord>;
   /** The starting files, or null where the folders on this disk are the only copy. */
   getStart(id: string): Promise<Buffer | null>;
-  /** Remove an attempt that could not be started, with all that belongs to it. */
+  /** Remove an attempt that could not be started, with all that belongs to it. It then does not count for the day. */
   remove(id: string): Promise<void>;
-  /** Add to the attempt's `cloudUsage`. Does nothing for an attempt that does not exist. */
+  /**
+   * A round is about to be deleted: from now on nothing more is stored of it, and whatever tries
+   * gets RoundGone. Call the result when it goes on after all.
+   */
+  shut(id: string): () => void;
+  isShut(id: string): boolean;
+  /** Delete a round for good, with all that is stored of it. It goes on counting for its day. */
+  erase(id: string): Promise<void>;
+  /** Add to the attempt's `cloudUsage`. For an attempt that does not exist, nothing is stored of it. */
   addCloudUse(id: string, kind: "round" | "runs", ran: Parameters<typeof addUse>[1]): Promise<void>;
   /** The attempts of everyone that have not ended. For the start of the server. */
   unfinished(): Promise<AttemptRecord[]>;
@@ -204,11 +224,11 @@ export interface Store {
   /** Host folder holding this attempt's workspace/, baseline/ and meta/. */
   attemptDir(id: string): string;
 
-  /** Entries are stored in the order of the calls, each with the time of its call. */
+  /** Entries are stored in the order of the calls, each with the time of its call. See `BULK` in PgStore.ts for what a limit leaves out. */
   appendEvent(id: string, type: string, data: Record<string, unknown>): Promise<LabEvent>;
   /** The whole log. Waits for entries that are still being stored. */
   readEvents(id: string): Promise<LabEvent[]>;
-  /** Store content under its `contentHash`, which is returned. Identical content is stored once. */
+  /** Store content under its `contentHash`, which is returned. Identical content is stored once. Hosted mode stores none once a round has reached its limit. */
   putSnapshot(id: string, content: string | Buffer): Promise<string>;
   getSnapshot(id: string, hash: string): Promise<Buffer | null>;
 

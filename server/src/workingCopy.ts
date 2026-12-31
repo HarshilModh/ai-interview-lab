@@ -11,7 +11,7 @@ import type { SandboxSpec } from "./sandbox/Sandbox.js";
 import { ensureSandbox, pullFiles, pullLastFiles } from "./sandbox/sync.js";
 import { addStageFiles } from "./stages.js";
 import { unpackInto } from "./startingFiles.js";
-import type { AttemptRecord, LabEvent, Store } from "./store/Store.js";
+import { RoundGone, type AttemptRecord, type LabEvent, type Store } from "./store/Store.js";
 import { lookInWorkspace, placeInWorkspace, removeFromWorkspace } from "./workspace.js";
 
 // ======================================================================
@@ -71,6 +71,7 @@ async function makeFolders(deps: Uses, rec: AttemptRecord, c: Challenge): Promis
   const [baseline, workspace] = [baselineDir(store, rec.id), workspaceDir(store, rec.id)];
   if (!fs.existsSync(baseline) || !fs.existsSync(workspace)) {
     const start = await store.getStart(rec.id);
+    if (store.isShut(rec.id)) throw new RoundGone(); // or a deleted round would get its folder back
     if (!start) {
       if (!fs.existsSync(baseline)) await baselineFromChallenge(store, rec, c);
       return false;
@@ -84,12 +85,15 @@ async function makeFolders(deps: Uses, rec: AttemptRecord, c: Challenge): Promis
     }
     if (!fs.existsSync(workspace)) {
       const events = await store.readEvents(rec.id);
-      const goesOn = rec.status === "active" || (rec.status === "finishing" && finalRunMissing(events));
+      // Without a sandbox the saved versions are all there is.
+      const goesOn = !rec.sandboxTimeUp && (rec.status === "active" || (rec.status === "finishing" && finalRunMissing(events)));
+      let complete = true;
       await buildBeside(workspace, async (tmp) => {
         unpackStart(start, tmp, rec.id);
-        await addSavedVersions(store, rec.id, events, tmp);
+        complete = await addSavedVersions(store, rec.id, events, tmp);
         if (goesOn) fs.writeFileSync(uncheckedFile(store, rec.id), "");
       });
+      if (!complete && rec.status === "active" && rec.sandboxTimeUp) return noteLoss(store, rec.id);
     }
   }
   return isUnchecked(store, rec.id) ? askSandbox(deps, rec) : false;
@@ -118,8 +122,8 @@ function unpackStart(start: Buffer, dir: string, id: string): void {
   }
 }
 
-/** Bring the starting files to where the log ends. What the log could not keep (over 1 MB, a link) stays as it was at the start. */
-async function addSavedVersions(store: Store, id: string, events: LabEvent[], dir: string): Promise<void> {
+/** Bring the starting files to where the log ends. What the log could not keep (over 1 MB, a link) stays as it was at the start. False when a version is missing. */
+async function addSavedVersions(store: Store, id: string, events: LabEvent[], dir: string): Promise<boolean> {
   // At its end a round lists its files once more, like a test run does.
   const log = events.map((e) => (e.type === "attempt-end" ? { ...e, type: "test-run" } : e));
   const latest = [...sourcesAt(log, Infinity)];
@@ -138,6 +142,7 @@ async function addSavedVersions(store: Store, id: string, events: LabEvent[], di
     // The log does not say which files can be run, so one that could stays so.
     if (content) attempt(p, () => placeInWorkspace(dir, p, content, ((lookInWorkspace(dir, p)?.stat.mode ?? 0) & 0o100) !== 0));
   });
+  return latest.every(([, s], i) => s.kind !== "content" || contents[i] !== null);
 }
 
 /**
@@ -163,12 +168,15 @@ async function askSandbox({ sandbox, store }: Uses, rec: AttemptRecord): Promise
 export async function sandboxAnswered(store: Store, id: string, there: boolean | void): Promise<boolean> {
   if (!isUnchecked(store, id)) return false;
   const lost = there === false;
-  if (lost) {
-    await store.update(id, { filesRestored: new Date(clock.now()).toISOString() });
-    await logEvent(store, id, "files-restored", {});
-  }
+  if (lost) await noteLoss(store, id);
   fs.rmSync(uncheckedFile(store, id), { force: true });
   return lost;
+}
+
+async function noteLoss(store: Store, id: string): Promise<true> {
+  await store.update(id, { filesRestored: new Date(clock.now()).toISOString() });
+  await logEvent(store, id, "files-restored", {});
+  return true;
 }
 
 /**
@@ -179,7 +187,9 @@ export async function ensureRoundSandbox({ sandbox, store }: Uses, spec: Sandbox
   if (isUnchecked(store, spec.attemptId) && (await sandbox.status(spec.attemptId)) === "missing") {
     throw new HttpError(503, "The sandbox could not be reached. Try again in a moment.");
   }
-  await ensureSandbox(sandbox, spec);
+  await ensureSandbox(sandbox, spec, () => {
+    if (store.isShut(spec.attemptId)) throw new RoundGone();
+  });
 }
 
 /**

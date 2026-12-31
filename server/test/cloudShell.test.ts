@@ -292,7 +292,8 @@ describe("the terminal of a round", () => {
 describe("the shell's start file", () => {
   // The real one, in this computer's bash when it is new enough (macOS has 3.2, without PS0).
   const run = (env: Record<string, string>) => new Promise<string>((resolve) => {
-    const p = spawn("bash", ["--noprofile", "--rcfile", path.join(ROOT, "sandbox/bashrc"), "-i"], { env: { PATH: process.env.PATH, ...env } as any });
+    // Together with the error output, where bash prints PS0. In a terminal both are the screen.
+    const p = spawn("bash", ["-c", 'exec bash --noprofile --rcfile "$0" -i 2>&1', path.join(ROOT, "sandbox/bashrc")], { env: { PATH: process.env.PATH, ...env } as any });
     let out = "";
     p.stdout.on("data", (d) => (out += d));
     p.once("close", () => resolve(out));

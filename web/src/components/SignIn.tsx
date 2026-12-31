@@ -46,9 +46,11 @@ function Frame({ theme, onToggleTheme, title, children }: FrameProps) {
 }
 
 /** Hosted mode without a sign-in. The address that was asked for is opened afterwards. */
-export function SignInScreen({ theme, onToggleTheme, error: failed, tab = false, go = false }: Omit<FrameProps, "title" | "children"> & {
+export function SignInScreen({ theme, onToggleTheme, error: failed, deleted = false, tab = false, go = false }: Omit<FrameProps, "title" | "children"> & {
   /** Why the last try did not work. */
   error: string | null;
+  /** The account was deleted a moment ago. */
+  deleted?: boolean;
   /** This tab was opened from a round in another one, and is not needed afterwards. */
   tab?: boolean;
   /** Go to GitHub without waiting for the button. */
@@ -77,11 +79,13 @@ export function SignInScreen({ theme, onToggleTheme, error: failed, tab = false,
       <p className="lede">
         {tab ? "Your round stays open in the other tab." : "Fix realistic bugs against the clock, then read how you worked. Your rounds and reports are kept in your account."}
       </p>
+      {deleted && !busy && <p className="signin-done" role="status">Your account is deleted, with all its rounds.</p>}
       {error && <p className="signin-error" role="alert">{error}</p>}
       <button className="primary signin-button" onClick={signIn} disabled={busy}>
         <GitHubIcon width={18} height={18} /> {busy ? "Opening GitHub…" : "Continue with GitHub"}
       </button>
       <p className="signin-note">We store your name, your email address and your GitHub ID. We get no access to your repositories.</p>
+      <p className="signin-note">By signing in you accept the <a href="/terms">terms</a>. The <a href="/privacy">privacy policy</a> says what is stored, why and for how long.</p>
     </Frame>
   );
 }

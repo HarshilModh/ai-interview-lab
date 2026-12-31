@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { api, type RoundEntry, type AssistantContext, type AssistantSettings, type AssistantStart, type ChallengeInfo, type TemplateInfo, type Tier } from "../api";
+import { api, type RoundEntry, type AssistantContext, type AssistantSettings, type AssistantStart, type ChallengeInfo, type Limits, type TemplateInfo, type Tier } from "../api";
 import type { ThemeName } from "../theme/tokens";
 import { AccountMenu, type Account } from "./AccountMenu";
 import { Disclosure } from "./Disclosure";
 import { ArrowIcon, ChatIcon, CheckIcon, ClockIcon, CloseIcon, EyeIcon, GaugeIcon, LockIcon, ProviderIcon, SlidersIcon, WarnIcon } from "./Icons";
 import { Wordmark } from "./Logo";
+import { EndRoundDialog, LastDayNotice, LIMIT_NOTICE_ID, LimitNotice, roundsLeftText } from "./Limits";
 import { ContinueRound, roundToContinue } from "./MyRounds";
 import { StackChoice } from "./StackChoice";
 import { ThemeToggle } from "./ThemeToggle";
@@ -130,13 +131,28 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, account
 
   // Hosted mode: the newest round that can still be played. undefined while it is looked up, so the list does not move under the pointer.
   const [open, setOpen] = useState<RoundEntry | null | undefined>(account ? undefined : null);
+  const [limits, setLimits] = useState<Limits | null>(null);
+  const [ending, setEnding] = useState(false);
+  /** Look up both. Returns why no round can be started, if so. */
+  const look = async () => {
+    const [rounds, now] = await Promise.all([api.rounds().then((r) => r.rounds, () => []), api.limits().catch(() => null)]);
+    // The one that is in the way of a new round goes first.
+    setOpen((now?.refusal?.limit === "open" && rounds.find((r) => r.opens && r.state === "open")) || roundToContinue(rounds));
+    setLimits(now);
+    return now?.refusal ?? null;
+  };
   useEffect(() => {
-    if (!account) return;
-    api.rounds().then(
-      ({ rounds }) => setOpen(roundToContinue(rounds)),
-      () => setOpen(null),
-    );
+    if (account) void look();
   }, []);
+  const refusal = limits?.refusal ?? null;
+  // The page may stay open until the limit is over, also in a computer that sleeps.
+  const again = refusal?.again ?? limits?.until;
+  useEffect(() => {
+    if (!again) return;
+    const check = () => Date.now() >= Date.parse(again) && void look();
+    const t = setInterval(check, 30_000);
+    return () => clearInterval(t);
+  }, [again]);
 
   // Rounds that wait for a key say so once, above the list.
   const needsKey = (t: TemplateInfo) =>
@@ -156,7 +172,8 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, account
         : { enabled: on, context, ...(on && provider ? { provider: provider.id } : {}), tier, messageBudget: budget };
       await onStart(id, template.id, assistant);
     } catch (e: any) {
-      setError(e.message);
+      // A limit that was reached meanwhile, in another window for example, is said where the page says it.
+      if (!e.limited || !(await look())) setError(e.message);
     } finally {
       setStarting(null);
     }
@@ -207,13 +224,15 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, account
         <p className="lede">You get a repository, a test suite, and either seeded bugs to fix or a feature to build in stages. Your report shows <mark>how you worked</mark>.</p>
       </section>
       {error && <div className="error-banner">{error}</div>}
-      {open && <ContinueRound round={open} />}
+      {open && <ContinueRound round={open} onEnd={() => setEnding(true)} />}
       <div className="picker-grid">
       <div className="picker-main">
       <div className="picker-section-head">
         <h2 className="picker-section-label">Challenges{challenges ? <span className="count">{problems?.length}</span> : null}</h2>
         {stacks.length > 1 && <StackChoice names={stacks} chosen={stack!} onChoose={chooseStack} />}
       </div>
+      {limits?.until && <LastDayNotice until={limits.until} />}
+      {refusal && <LimitNotice refusal={refusal} />}
       {(challenges === null || open === undefined) && !error && (
         <div className="skeleton-card" role="status" aria-label="Loading challenges">
           <span className="skeleton w60" />
@@ -247,8 +266,8 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, account
             </p>
             <button
               className="primary"
-              disabled={disabled || starting !== null || !template || unfit !== null}
-              aria-describedby={unfit ? `unfit-${c.id}` : undefined}
+              disabled={disabled || starting !== null || !template || unfit !== null || refusal !== null}
+              aria-describedby={refusal ? LIMIT_NOTICE_ID : unfit ? `unfit-${c.id}` : undefined}
               aria-label={p.versions.length > 1 && starting !== c.id ? `Start ${c.title} in ${c.stackName}` : undefined}
               onClick={() => start(c.id)}
             >
@@ -260,7 +279,10 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, account
       </ul>
       </div>
       <div className="picker-side">
-      <h2 className="picker-section-label">Round</h2>
+      <div className="picker-section-head">
+        <h2 className="picker-section-label">Round</h2>
+        {limits && !refusal && <span className="rounds-left">{roundsLeftText(limits.roundsLeft)}</span>}
+      </div>
       <section className="round-pick" aria-labelledby="round-pick-h">
         <h2 id="round-pick-h" className="sr-only">Round format</h2>
         {templates === null && !error && (
@@ -512,6 +534,17 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, account
         </div>
       </dl>
     </main>
+    {ending && open && (
+      <EndRoundDialog
+        round={open}
+        onClose={() => setEnding(false)}
+        onEnd={async () => {
+          await api.abandonAttempt(open.id);
+          await look();
+          setEnding(false);
+        }}
+      />
+    )}
     </>
   );
 }

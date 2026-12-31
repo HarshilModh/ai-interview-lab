@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, ApiError, PASTE_MATCH_CHARS, SIGNED_IN_EVENT, TIME_UP_EVENT, type AssistantStart, type AssistantView, type Attempt, type Health, type Report as ReportData, type RunResult, type TreeNode } from "./api";
+import { api, ApiError, PASTE_MATCH_CHARS, SANDBOX_TIME_UP_EVENT, SIGNED_IN_EVENT, TIME_UP_EVENT, type AssistantStart, type AssistantView, type Attempt, type Health, type Report as ReportData, type RunResult, type TreeNode } from "./api";
 import type { Account } from "./components/AccountMenu";
 import { AssistantSettings } from "./components/AssistantSettings";
 import { BlockingNotice } from "./components/BlockingNotice";
@@ -14,6 +14,7 @@ import { MyRounds } from "./components/MyRounds";
 import { Replay } from "./components/Replay";
 import { parseRoute, reportHash } from "./components/replayModel";
 import { Report } from "./components/Report";
+import { whenBack } from "./components/reconnect";
 import { TaskPanel } from "./components/TaskPanel";
 import { TopBar } from "./components/TopBar";
 import { secondsLeftAt, stageNews } from "./components/rounds";
@@ -66,6 +67,8 @@ export function App({ theme, onToggleTheme: toggleTheme, account }: Props) {
   const [notice, setNotice] = useState<string | null>(null);
   /** The `filesRestored` the candidate has read about. */
   const [knowsRestored, setKnowsRestored] = useState<string | null>(null);
+  /** The attempt whose full storage the candidate has read about. */
+  const [knowsFull, setKnowsFull] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [output, setOutput] = useState("");
   const [result, setResult] = useState<RunResult | null>(null);
@@ -201,6 +204,17 @@ export function App({ theme, onToggleTheme: toggleTheme, account }: Props) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engineUp]);
+
+  // Hosted mode: a round can reach a limit while it is played. The server says so in the attempt.
+  const hosted = !!account;
+  const lookAgain = useCallback(() => {
+    const id = attemptIdRef.current;
+    if (hosted && id) api.attempt(id).then((a) => attemptIdRef.current === id && setAttempt(a), () => {});
+  }, [hosted]);
+  useEffect(() => {
+    window.addEventListener(SANDBOX_TIME_UP_EVENT, lookAgain);
+    return () => window.removeEventListener(SANDBOX_TIME_UP_EVENT, lookAgain);
+  }, [lookAgain]);
 
   // --- the countdown of a timed round. The server says how many seconds are left; the page
   // counts down from the moment that answer arrived, so a reload shows the right time.
@@ -422,7 +436,8 @@ export function App({ theme, onToggleTheme: toggleTheme, account }: Props) {
         if (!b || (b.current === b.saved && !force)) continue;
         const content = b.current;
         try {
-          const { version } = await api.writeFile(attemptId, path, content, b.version, force);
+          const { version, storageFull } = await api.writeFile(attemptId, path, content, b.version, force);
+          if (storageFull) setAttempt((a) => (a ? { ...a, storageFull } : a));
           patchBuffer(path, { saved: content, version, changedOnDisk: false });
           setNotice(null);
         } catch (e: any) {
@@ -505,6 +520,7 @@ export function App({ theme, onToggleTheme: toggleTheme, account }: Props) {
       setResult(r);
       setAttempt((a) => (a ? { ...a, score: r.score, sandbox: "running" } : a));
       if (attempt?.stages) await showStages(stageNews(r, attempt));
+      else lookAgain();
     } catch (e: any) {
       setRunError(e.message);
     } finally {
@@ -553,8 +569,9 @@ export function App({ theme, onToggleTheme: toggleTheme, account }: Props) {
       setRunning(false);
     }
     // The server decides what comes next: the explain step, or the report when there is nothing to explain.
+    // If it was restarted during the final run, it does that run again by itself.
     try {
-      setAttempt(await api.attempt(attemptId));
+      setAttempt(await whenBack(() => api.attempt(attemptId)));
       setTree(await api.tree(attemptId));
     } catch (e: any) {
       setNotice(e.message);
@@ -696,6 +713,19 @@ export function App({ theme, onToggleTheme: toggleTheme, account }: Props) {
           </button>
         </div>
       )}
+      {attempt.sandboxTimeUp && (
+        <div className="warn-banner" role="status">
+          This round has used all of its sandbox time, so the terminal and test runs have stopped. You can still edit files. Finish the round for the final test run and your report.
+        </div>
+      )}
+      {attempt.storageFull && !ended && knowsFull !== attempt.id && (
+        <div className="warn-banner" role="status">
+          This round has reached its storage limit, so the replay will miss later versions of your files. Your files and your score are not affected.{" "}
+          <button className="small" onClick={() => setKnowsFull(attempt.id)}>
+            Dismiss
+          </button>
+        </div>
+      )}
       {healthError && !ended && (
         <div className="warn-banner" role="status">
           {healthError} Your edits stay in the editor; saving and tests will work again when the server is back.
@@ -764,6 +794,8 @@ export function App({ theme, onToggleTheme: toggleTheme, account }: Props) {
             runError={runError}
             showTestsSignal={showTestsSignal}
             onTerminalCommand={scheduleRefresh}
+            sandboxTimeUp={!!attempt.sandboxTimeUp}
+            onTerminalClosed={lookAgain}
             theme={theme}
           />
         </div>

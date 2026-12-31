@@ -64,6 +64,17 @@ export function storeContract(name: string, open: () => Promise<{ store: Store; 
       expect((await store.get(other))!.id).toBe(other);
       expect(await store.readEvents(other)).toHaveLength(1);
     });
+    it("erases a round, and no other; one that was only shut goes on", async () => {
+      const [id, other] = [await round(), await round()];
+      for (const r of [id, other]) await store.appendEvent(r, "a", {});
+      store.shut(id)(); // it went on after all
+      await store.appendEvent(id, "b", {});
+      expect(await store.readEvents(id)).toHaveLength(2);
+      await store.erase(id);
+      await store.erase("../etc");
+      expect([await store.get(id), await store.readEvents(id)]).toEqual([null, []]);
+      expect(await store.readEvents(other)).toHaveLength(1);
+    });
     it("makes no folder name of an id that is not one", () => {
       expect(() => store.attemptDir("../etc")).toThrow("invalid");
       expect(store.attemptDir("aaaaaa1")).toMatch(/aaaaaa1$/);

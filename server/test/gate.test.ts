@@ -16,6 +16,7 @@ import { databaseOn, type Db } from "../src/store/db.js";
 import { migrate } from "../src/store/migrate.js";
 import { attachTerminals } from "../src/terminal.js";
 import { noAssistant, stubSandbox } from "./helpers.js";
+import { NO_LIMITS } from "./hostedApp.js";
 import { Browser, standIn, TOKEN, URL_, type AtGitHub } from "./people.js";
 import { pglitePool } from "./pglitePool.js";
 
@@ -56,8 +57,9 @@ beforeAll(async () => {
     },
   } as any;
   deps = {
-    ...(await createServices("hosted", env, { pool: counted })),
+    ...(await createServices("hosted", { ...env, SIGN_UPS: "open", ...NO_LIMITS }, { pool: counted })),
     assistant: noAssistant(),
+    requests: undefined,
     sandbox: {
       ...stubSandbox(),
       start: async (spec) => void box.started.push(spec.attemptId),
@@ -197,14 +199,14 @@ describe("signing in at the server", () => {
 const routes = () => (app._router.stack as any[]).filter((l) => l.route).flatMap((l) =>
   // `app.all` lists every method there is; one that changes something stands for them.
   (Object.keys(l.route.methods).length > 5 ? ["post"] : Object.keys(l.route.methods)).map((m) => [m.toUpperCase(), l.route.path as string] as const));
-const OPEN = ["/api/me", "/api/auth/*"];
+const OPEN = ["/api/me", "/api/auth/*", "/api/health/live"];
 
 describe("every route", () => {
   it("is refused without a sign-in, with the same words", async () => {
     const id = await start(await signedIn(ONE));
     const closed = routes().filter(([, p]) => !OPEN.includes(p));
     expect(closed.length).toBeGreaterThan(25);
-    expect(routes().length - closed.length, "only the two exceptions are open").toBe(OPEN.length);
+    expect(routes().length - closed.length, "only these exceptions are open").toBe(OPEN.length);
     const before = await rounds();
     for (const [method, p] of [...closed, ["GET", "/api/does-not-exist"], ["POST", "/api/ATTEMPTS"], ["GET", "/API/attempts/:id"]] as const) {
       expect(p).toMatch(/^\/api\//i);
@@ -384,7 +386,7 @@ it("nothing is sent to the database while nobody asks for anything", async () =>
 describe("the settings", () => {
   const good = { ...env };
   it("are read, with one address by default", () => {
-    expect(readHostedSettings(good)).toEqual({ databaseUrl: env.DATABASE_URL, github: { clientId: "github-id", clientSecret: "github-secret" }, secret: env.REHEARSE_SECRET, publicUrl: "http://localhost:5173" });
+    expect(readHostedSettings(good)).toEqual({ databaseUrl: env.DATABASE_URL, github: { clientId: "github-id", clientSecret: "github-secret" }, secret: env.REHEARSE_SECRET, publicUrl: "http://localhost:5173", publicService: false, signUps: false });
     expect(readHostedSettings({ ...good, PUBLIC_URL: "https://app.example/" }).publicUrl).toBe("https://app.example");
   });
   it.each(Object.keys(env))("%s is missed by its name", (name) => {

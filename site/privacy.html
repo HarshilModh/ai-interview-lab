@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy policy | Rehearse</title>
+<meta name="description" content="What Rehearse stores about you, why, for how long, who receives it and how to delete it.">
+<meta name="theme-color" content="#08090A">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preload" href="fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+<script>
+document.documentElement.classList.add("js");
+// Set the theme before first paint: dark by default, or the visitor's remembered choice.
+(function () {
+  var t = "dark";
+  try { var v = localStorage.getItem("rehearse.theme"); if (v === "light" || v === "dark") t = v; } catch (e) {}
+  document.documentElement.dataset.theme = t;
+})();
+</script>
+</head>
+<body>
+  <header class="top">
+    <nav aria-label="Main" class="nav">
+      <a href="/" aria-label="Rehearse, to the start page" class="brand"><svg aria-hidden="true" width="32" height="32" viewBox="0 0 64 64"><path class="logo-line" d="M12.9 14.1H35A8.9 8.9 0 0 0 41.29 11.49L46.06 6.73L51.86 12.53L47.09 17.29A17.1 17.1 0 0 1 35 22.3H29.5A8 8 0 1 0 34.56 24.1H35A18.9 18.9 0 0 0 43.47 22.1A16.2 16.2 0 0 1 29.5 46.5A16.2 16.2 0 0 1 13.3 30.3H12.9Z"/><path class="logo-letter" d="M4.5 14.1H13.3V61H4.5ZM30.74 48.26A18 18 0 0 0 40.3 44.7L54.6 61H41.4Z"/><path class="logo-tip" d="M55.75 1.75A0.9 0.9 0 0 1 56.83 2.83L53.3 17.68A0.9 0.9 0 0 1 51.79 18.11L40.47 6.8A0.9 0.9 0 0 1 40.9 5.29Z"/></svg><span>Rehearse</span></a>
+      <div class="nav-end">
+        <button type="button" id="theme-toggle" class="icon-btn" aria-label="Switch to dark theme" title="Switch to dark theme">
+        <svg class="icon-sun" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="12" r="4.25"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>
+        <svg class="icon-moon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/></svg>
+      </button>
+        <a href="/app/" class="btn-primary">Open the app</a>
+      </div>
+    </nav>
+  </header>
+  <main class="legal">
+    <div class="legal-head">
+      <h1>Privacy policy</h1>
+      <p>What Rehearse stores about you, why, for how long, who receives it, and how you delete it.</p>
+      <p class="legal-date">Last changed on 31 December 2026</p>
+    </div>
+    <nav class="legal-nav" aria-label="On this page">
+      <ul>
+        <li><a href="#short">In short</a></li>
+        <li><a href="#who">Who is responsible</a></li>
+        <li><a href="#stored">What is stored</a></li>
+        <li><a href="#browser">In your browser</a></li>
+        <li><a href="#receivers">Who receives data</a></li>
+        <li><a href="#delete">Deleting your data</a></li>
+        <li><a href="#rights">Your rights</a></li>
+        <li><a href="#children">Age</a></li>
+        <li><a href="#changes">Changes</a></li>
+      </ul>
+    </nav>
+    <div class="legal-text">
+      <section id="short" aria-labelledby="short-h">
+        <h2 id="short-h">In short</h2>
+        <ul>
+          <li>We store what is needed to run your rounds and show you your reports, and nothing else.</li>
+          <li>There are no advertisements, no tracking and no statistics about visitors. We do not sell data.</li>
+          <li>You can delete a round or your whole account yourself, in the app, at any time.</li>
+        </ul>
+      </section>
+      <section id="who" aria-labelledby="who-h">
+        <h2 id="who-h">Who is responsible</h2>
+        <p>Rehearse is run by one person as a student project, not by a company: <mark class="open">[name of the person responsible]</mark>. For questions about your data write to <mark class="open">[contact address]</mark>.</p>
+      </section>
+      <section id="stored" aria-labelledby="stored-h">
+        <h2 id="stored-h">What is stored</h2>
+        <div class="legal-table" tabindex="0" role="region" aria-labelledby="stored-h">
+        <table>
+          <thead><tr><th scope="col">What</th><th scope="col">Why</th><th scope="col">For how long</th></tr></thead>
+          <tbody>
+            <tr id="kept-person"><th scope="row">Your name, your email address and your GitHub ID</th><td>To know your account again and to show you which one is open</td><td>Until you delete your account</td></tr>
+            <tr id="kept-sign-in"><th scope="row">Your sign-ins: a random code and its times</th><td>So that you stay signed in</td><td>A sign-in is valid for 7 days after your last visit. Signing out removes it</td></tr>
+            <tr id="kept-attempt"><th scope="row">A sign-in at GitHub that has begun: a random code and the page you came from</th><td>So that nobody else can finish it</td><td>A few minutes. It is removed at one of the next sign-ins</td></tr>
+            <tr id="kept-rounds"><th scope="row">Your rounds: files and saved versions, a log of what you did and when, commands and their output, test runs, your chat with the assistant, your explanations, reports</th><td>To go on with a round, to score it and to show your report and replay</td><td>Until you delete the round or your account</td></tr>
+            <tr id="kept-keys"><th scope="row">Your AI keys, if you save any. They are encrypted</th><td>To answer you in the assistant</td><td>Until you remove the key or delete your account</td></tr>
+            <tr id="kept-use"><th scope="row">How many rounds you started on a day, under a code made from your GitHub ID</th><td>To keep the limits, also when an account is deleted and made again</td><td>At most two days, also after your account is deleted</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <p>From GitHub we get your public profile and your email address. We get no access to your repositories, and we do not keep GitHub's access key or your picture.</p>
+        <p>Your IP address is used for about a minute, in the server's memory only, to count requests and hold off abuse. It is not stored. The server also writes a log of its own errors, without names, email addresses or IP addresses. It is kept for 14 days.</p>
+        <p>We send you no emails.</p>
+      </section>
+      <section id="browser" aria-labelledby="browser-h">
+        <h2 id="browser-h">In your browser</h2>
+        <p>Signing in sets cookies that are needed for it: one keeps you signed in for up to 7 days, one is a copy that saves work for 5 minutes, and one exists only while you are at GitHub. Pages cannot read them. Your browser also remembers your theme, the sizes of the panels and the last tech stack you chose. None of this follows you to other websites.</p>
+      </section>
+      <section id="receivers" aria-labelledby="receivers-h">
+        <h2 id="receivers-h">Who receives data</h2>
+        <p>These companies work for us or with us, and each gets only what its part needs. They may process it in the United States and in other countries.</p>
+        <dl>
+          <div><dt>GitHub</dt><dd>Signs you in, and so learns that you use Rehearse.</dd></div>
+          <div><dt>Amazon Web Services</dt><dd>Runs the website in the United States. All requests pass through it, with your IP address.</dd></div>
+          <div><dt>Neon</dt><dd>Keeps the database, in the United States: everything in the table above.</dd></div>
+          <div><dt>E2B</dt><dd>Runs your code. It gets the files of your round, what you type in the terminal and what it prints. It does not get your name, your email address, your chat or your AI key.</dd></div>
+          <div><dt>Google (Gemini) or Anthropic (Claude)</dt><dd>Only if you save a key of your own for one of them. The company you choose gets your messages to the assistant and the files and output it reads for its answers. If you ask for the written summary of a report, it gets the report and the log of that round.</dd></div>
+        </dl>
+        <p>We give data to nobody else, unless the law makes us.</p>
+      </section>
+      <section id="delete" aria-labelledby="delete-h">
+        <h2 id="delete-h">Deleting your data</h2>
+        <ul>
+          <li><strong>A round:</strong> open My rounds and choose the bin beside it. A round that is still open has to be ended first.</li>
+          <li><strong>Your account:</strong> open the menu under your name and choose Delete account. This removes your name, email address, GitHub ID, AI keys, sign-ins and all your rounds, also one that is open.</li>
+        </ul>
+        <p>Both take effect at once and cannot be undone. The files of a round are removed at E2B as well. If E2B does not answer at that moment, we try again.</p>
+        <p>The database keeps a history of up to 6 hours, for repairs after a mistake. After that the last copy is gone. What the companies above keep for themselves, such as the messages an AI company received with your key, follows their own rules.</p>
+      </section>
+      <section id="rights" aria-labelledby="rights-h">
+        <h2 id="rights-h">Your rights</h2>
+        <p>You can ask us which data we have about you, get a copy of it, and have it corrected or deleted. Write to <mark class="open">[contact address]</mark>. Depending on where you live, you can also complain to a data protection authority.</p>
+      </section>
+      <section id="children" aria-labelledby="children-h">
+        <h2 id="children-h">Age</h2>
+        <p>Rehearse is for people who are at least 16 years old. If we learn that somebody younger has an account, we delete it.</p>
+      </section>
+      <section id="changes" aria-labelledby="changes-h">
+        <h2 id="changes-h">Changes</h2>
+        <p>When we store something new or give data to another company, we change this page first. The date at the top says when it was last changed.</p>
+      </section>
+    </div>
+  </main>
+  <footer class="foot">
+    <div class="foot-in">
+      <a href="/" aria-label="Rehearse, to the start page" class="brand"><svg aria-hidden="true" width="32" height="32" viewBox="0 0 64 64"><path class="logo-line" d="M12.9 14.1H35A8.9 8.9 0 0 0 41.29 11.49L46.06 6.73L51.86 12.53L47.09 17.29A17.1 17.1 0 0 1 35 22.3H29.5A8 8 0 1 0 34.56 24.1H35A18.9 18.9 0 0 0 43.47 22.1A16.2 16.2 0 0 1 29.5 46.5A16.2 16.2 0 0 1 13.3 30.3H12.9Z"/><path class="logo-letter" d="M4.5 14.1H13.3V61H4.5ZM30.74 48.26A18 18 0 0 0 40.3 44.7L54.6 61H41.4Z"/><path class="logo-tip" d="M55.75 1.75A0.9 0.9 0 0 1 56.83 2.83L53.3 17.68A0.9 0.9 0 0 1 51.79 18.11L40.47 6.8A0.9 0.9 0 0 1 40.9 5.29Z"/></svg><span>Rehearse</span></a>
+      <p>Practice for AI-assisted coding rounds.</p>
+      <nav aria-label="Footer" class="foot-links"><a href="/terms">Terms</a><a href="/app/">Open the app</a></nav>
+    </div>
+  </footer>
+<script src="script.js"></script>
+</body>
+</html>

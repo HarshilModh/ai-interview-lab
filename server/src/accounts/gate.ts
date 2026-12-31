@@ -1,5 +1,6 @@
 import type http from "node:http";
 import { HttpError } from "../errors.js";
+import type { RequestLimit } from "../requests.js";
 import type { Store } from "../store/Store.js";
 
 /**
@@ -23,6 +24,12 @@ export interface Accounts {
   handle(req: http.IncomingMessage, res: http.ServerResponse): Promise<void>;
   /** Who sent a request, or null. `res` gets the cookies that extend the sign-in. */
   whoIs(req: http.IncomingMessage, res?: http.ServerResponse): Promise<Person | null>;
+  /**
+   * Delete an account with everything that belongs to it, after `first` is done. From the beginning
+   * the person is nobody, in every browser; when it fails, they are signed in as before. Returns the
+   * ids of the rounds that were deleted with it.
+   */
+  remove(id: string, first: () => Promise<void>): Promise<string[]>;
 }
 
 const LOCAL_HOSTS = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/;
@@ -38,9 +45,16 @@ export function isOwnPage(accounts: Accounts | undefined, origin: string | undef
   return !!origin && URL.canParse(origin) && LOCAL_HOSTS.test(new URL(origin).host);
 }
 
-/** The person who sent the request. Throws when nobody is signed in. */
-export async function requirePerson(accounts: Accounts, req: http.IncomingMessage, res?: http.ServerResponse): Promise<Person> {
+/** Who sent a request, if anybody is signed in. Refused after too many from them, or from the address of a stranger. */
+export async function whoAsks(accounts: Accounts, requests: RequestLimit | undefined, req: http.IncomingMessage, res?: http.ServerResponse): Promise<Person | null> {
+  requests?.signIn(req);
   const person = await accounts.whoIs(req, res);
+  if (person) requests?.person(person.id);
+  else requests?.stranger(req);
+  return person;
+}
+
+export function signedIn(person: Person | null): Person {
   if (!person) throw new HttpError(401, "Sign in to continue.");
   return person;
 }
@@ -57,6 +71,11 @@ export async function requireOwner(store: Store, id: string, person: Person): Pr
     if (rec) known.set(id, rec.owner);
   }
   if (known.get(id) !== person.id) throw new HttpError(404, NO_ROUND);
+}
+
+/** The round was deleted. */
+export function forgetOwner(store: Store, id: string): void {
+  owners.get(store)?.delete(id);
 }
 
 export const NO_ROUND = "attempt not found";

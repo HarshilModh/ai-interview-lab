@@ -13,9 +13,10 @@ import { finishAttempt, writeReport } from "../src/finish.js";
 import { getHealth } from "../src/health.js";
 import { imageName } from "../src/sandbox/cloudImage.js";
 import { E2BSandbox, type E2BSandboxOptions } from "../src/sandbox/E2BSandbox.js";
-import type { SandboxSpec } from "../src/sandbox/Sandbox.js";
+import { SandboxError, type SandboxSpec } from "../src/sandbox/Sandbox.js";
 import { ensureSandbox, glanceAtFiles, pullFiles, withFiles } from "../src/sandbox/sync.js";
 import { FsStore } from "../src/store/FsStore.js";
+import { forgetAlerts } from "../src/alert.js";
 import { fakeE2B } from "./fakeE2B.js";
 import { noAssistant } from "./helpers.js";
 
@@ -37,6 +38,7 @@ beforeEach(() => {
   fs.mkdirSync(here("src"), { recursive: true });
   fs.writeFileSync(here("src/a.js"), "one\n");
   cloud = fakeE2B();
+  forgetAlerts();
   sandbox = make();
   log = vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -266,6 +268,25 @@ describe("a sandbox that is lost", () => {
   });
 });
 
+it("a sandbox that could not be removed is tried again", async () => {
+  await sandbox.start(spec);
+  for (const broken of ["kill", "list"] as const) {
+    const server = broken === "kill" ? sandbox : make(); // a new server has to look for it first
+    cloud.fail[broken] = offline();
+    await server.stop(ID);
+    expect(cloud.alive()).toHaveLength(1);
+    cloud.fail[broken] = undefined;
+    await server.tend();
+    expect(cloud.alive(), "not at once").toHaveLength(1);
+    const at = clock.now() + 31_000;
+    clock.now = () => at;
+    await server.tend();
+    clock.now = () => Date.now();
+    expect(cloud.alive()).toEqual([]);
+    await make().start(spec);
+  }
+});
+
 describe("a scored run", () => {
   let outDir: string;
   const run = (script: string, timeoutMs = 20_000, onOutput?: (t: string) => void) =>
@@ -290,6 +311,18 @@ describe("a scored run", () => {
     expect(await run("echo begun; sleep 30", 700)).toEqual({ exitCode: null, timedOut: true, output: "begun\n" });
     expect(Date.now() - started).toBeLessThan(5000);
     expect(cloud.alive()).toEqual([]);
+  });
+
+  it("is ended at once when it is cancelled, also before its machine is there", async () => {
+    for (const wait of [300, 0]) {
+      const control = new AbortController();
+      const started = Date.now();
+      const running = sandbox.runOnce({ attemptId: ID, runId: "r", workDir: spec.workspaceDir, outDir, deps: [packages] }, ["sleep", "30"], { signal: control.signal });
+      setTimeout(() => control.abort(new SandboxError("cancelled")), wait);
+      await expect(running).rejects.toThrow("cancelled");
+      expect(Date.now() - started).toBeLessThan(5000);
+      expect(cloud.alive()).toEqual([]);
+    }
   });
 
   it("arguments arrive as they are", async () => {
@@ -637,6 +670,7 @@ describe("limits", () => {
     await sandbox.start(spec);
     cloud.fail.create = cloud.fail.connect = cloud.fail.pause = cloud.fail.extend = blocked();
     await expect(sandbox.start({ ...spec, attemptId: "new1" })).rejects.toThrow(/its credit is used up/);
+    expect(log.mock.calls.flat().filter((l: unknown) => String(l).startsWith("[alert]")), "the owner is told, once").toEqual([expect.stringContaining("E2B runs no more sandboxes")]);
     const now = Date.now() + 11 * 60_000;
     vi.spyOn(clock, "now").mockImplementation(() => now);
     await sandbox.tend();

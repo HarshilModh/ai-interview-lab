@@ -18,6 +18,7 @@ export function Root() {
   const [down, setDown] = useState<string | null>(null);
   /** The sign-in ended while a round is open: the round stays on the page, under the question to sign in. */
   const [ended, setEnded] = useState(false);
+  const [deleted, setDeleted] = useState(false);
   const [{ step, error }] = useState(() => signInStep(window.location.search));
   const person = me?.mode === "hosted" ? me.user : null;
   const personRef = useRef(person);
@@ -75,24 +76,35 @@ export function Root() {
     wasEnded.current = ended;
   }, [ended]);
 
-  const signOut = async () => {
-    await api.signOut();
+  const leave = () => {
     // The next person at this browser starts at the beginning.
     window.history.replaceState(null, "", window.location.pathname);
     setMe({ mode: "hosted", user: null });
+    setEnded(false);
+  };
+  const signOut = async () => {
+    await api.signOut();
+    leave();
+  };
+  const deleteAccount = async () => {
+    await api.deleteAccount();
+    // Only the cookies of this browser are left, and they open nothing any more.
+    await api.signOut().catch(() => {});
+    leave();
+    setDeleted(true);
   };
 
   if (!me) return down ? <BlockingNotice health={null} error={down} /> : null;
   if (me.mode === "local") return <App {...theme} account={null} />;
   if (!person) {
     const tab = step === "again" || step === "again-failed" || step === "done";
-    return <SignInScreen {...theme} error={error} tab={tab} go={step === "again"} />;
+    return <SignInScreen {...theme} error={deleted ? null : error} deleted={deleted} tab={tab} go={step === "again"} />;
   }
   if (step === "again" || step === "done") return <SignedInTab {...theme} />;
   return (
     <>
       <div className="page" {...(ended ? { inert: "" } : {})}>
-        <App key={person.email} {...theme} account={{ person, onSignOut: signOut }} />
+        <App key={person.email} {...theme} account={{ person, onSignOut: signOut, onDelete: deleteAccount }} />
       </div>
       {ended && <SignInAgain />}
     </>

@@ -32,7 +32,8 @@ export function TopBar({ attempt, secondsLeft, timeUp, engineUp, running, theme,
   const frozen = ended || finishing;
   const score = attempt.score;
   const sandboxUp = !frozen && engineUp && attempt.sandbox === "running";
-  const sandboxLabel = frozen ? "Sandbox removed" : sandboxUp ? "Sandbox running" : "Sandbox not running";
+  const timeUsed = !frozen && !!attempt.sandboxTimeUp;
+  const sandboxLabel = frozen ? "Sandbox removed" : timeUsed ? "Sandbox time used up" : sandboxUp ? "Sandbox running" : "Sandbox not running";
   const { passed, total, unit, spoken } = scoreWords(attempt);
   const assistant = attempt.assistant;
   const clock = secondsLeft === null ? null : timeUp ? "up" : countdownState(secondsLeft);
@@ -47,7 +48,7 @@ export function TopBar({ attempt, secondsLeft, timeUp, engineUp, running, theme,
       </div>
       <div className="topbar-right">
         <span className="status" title={sandboxLabel}>
-          <span className={`dot ${sandboxUp ? "ok" : frozen ? "off" : "bad"}`} aria-hidden />
+          <span className={`dot ${sandboxUp ? "ok" : frozen || timeUsed ? "off" : "bad"}`} aria-hidden />
           <span className="status-label">{sandboxLabel}</span>
         </span>
         {clock && !frozen && (
@@ -108,7 +109,7 @@ export function TopBar({ attempt, secondsLeft, timeUp, engineUp, running, theme,
           <span className="muted">Explain step</span>
         ) : (
           <>
-            <button className="primary" onClick={onRun} disabled={running || !engineUp || timeUp}>
+            <button className="primary" onClick={onRun} disabled={running || !engineUp || timeUp || timeUsed}>
               {running ? "Running…" : "Run tests"}
             </button>
             <button onClick={onFinish} disabled={running || !engineUp || timeUp}>

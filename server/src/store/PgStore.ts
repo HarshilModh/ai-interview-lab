@@ -3,7 +3,8 @@ import { promisify } from "node:util";
 import { gunzip as gunzipCb, gzip as gzipCb } from "node:zlib";
 import { ASK_FOR_MS, DatabaseError, whileAway, type Db, type Query } from "./db.js";
 import { MAX_STARTING_BYTES } from "../startingFiles.js";
-import { addUse, contentHash, ID_RE, PAGE, type AttemptRecord, type LabEvent, type Store, type StoredRun } from "./Store.js";
+import type { Limits } from "../limits.js";
+import { addUse, contentHash, ID_RE, PAGE, type AttemptRecord, RoundGone, type LabEvent, type Store, type StoredRun } from "./Store.js";
 
 const gzip = promisify(gzipCb);
 const gunzip = promisify(gunzipCb);
@@ -17,15 +18,30 @@ const recordJson = (value: unknown): string => JSON.stringify(value, (_key, v) =
 
 const PUT_START = "insert into round_start (round, archive) values ($1, $2) on conflict (round) do update set archive = excluded.archive";
 
+/**
+ * How much of a round's limit its log and file versions may take. File versions stop first, because the
+ * log says how the round was played. At the end of the limit, the kinds of entries that a program could
+ * make without end stop too. What scoring needs is always stored.
+ */
+const VERSIONS_SHARE = 0.75;
+const BULK = new Set(["terminal-cmd", "file-open", "paste", "file-save"]);
+/** About what an entry takes besides its data. */
+const ENTRY_BYTES = 100;
+
 /** Stores rounds in Postgres (see sql/). The folder is only where the server keeps its working copies. */
 export class PgStore implements Store {
   /** What is still to be stored, per round, one at a time and in order. */
   private queues = new Map<string, Promise<unknown>>();
   private nextSeq = new Map<string, number>();
+  /** Rounds that are deleted or being deleted. */
+  private readonly gone = new Set<string>();
   /** When the database last did not answer, or 0 once it did again. */
   private failedAt = 0;
 
-  constructor(private readonly db: Db, private readonly root: string) {}
+  /** About how many bytes of log and file versions are stored, for rounds that were written to. */
+  private stored = new Map<string, number>();
+
+  constructor(private readonly db: Db, private readonly root: string, private readonly limits?: Limits) {}
 
   attemptDir(id: string): string {
     if (!ID_RE.test(id)) throw new Error(`invalid attempt id: ${id}`);
@@ -35,12 +51,15 @@ export class PgStore implements Store {
   async create(record: AttemptRecord, start?: Buffer): Promise<void> {
     this.attemptDir(record.id); // refuses an id that no store would find again
     const put = (query: Query) => query("insert into rounds (id, record) values ($1, $2::jsonb)", [record.id, recordJson(record)]);
-    if (!start) return void (await put(this.db.query));
-    const archive = await gzip(start);
+    if (!start && !this.limits) return void (await put(this.db.query));
+    const archive = start && (await gzip(start));
     await this.db.transaction(async (query) => {
+      await this.limits?.admit(query, record);
       await put(query);
-      await query(PUT_START, [record.id, archive]);
+      if (archive) await query(PUT_START, [record.id, archive]);
     });
+    this.limits?.tidyLater(this.db);
+    void this.limits?.checkSize(this.db);
   }
 
   async getStart(id: string): Promise<Buffer | null> {
@@ -50,7 +69,39 @@ export class PgStore implements Store {
   }
 
   async remove(id: string): Promise<void> {
-    if (ID_RE.test(id)) await this.ask("delete from rounds where id = $1", [id]);
+    if (!ID_RE.test(id)) return;
+    await this.retry(() => this.db.transaction(async (query) => {
+      const [row] = await query<{ record: AttemptRecord }>("delete from rounds where id = $1 returning record", [id]);
+      if (row) await this.limits?.giveBack(query, row.record);
+    }), Date.now() + ASK_FOR_MS);
+  }
+
+  shut(id: string): () => void {
+    this.gone.add(id);
+    return () => void this.gone.delete(id);
+  }
+
+  isShut(id: string): boolean {
+    return this.gone.has(id);
+  }
+
+  private notGone(id: string): void {
+    if (this.gone.has(id)) throw new RoundGone();
+  }
+
+  /** The other tables follow by themselves. */
+  async erase(id: string): Promise<void> {
+    if (!ID_RE.test(id)) return;
+    const goesOn = this.shut(id);
+    try {
+      await this.queues.get(id); // of what waits there, only the sandbox time is still counted
+      await this.ask("delete from rounds where id = $1", [id]);
+    } catch (e) {
+      goesOn();
+      throw e;
+    }
+    this.nextSeq.delete(id);
+    this.stored.delete(id);
   }
 
   async get(id: string): Promise<AttemptRecord | null> {
@@ -60,6 +111,7 @@ export class PgStore implements Store {
   }
 
   async update(id: string, patch: Partial<AttemptRecord>, start?: Buffer): Promise<AttemptRecord> {
+    this.notGone(id);
     const { id: _id, owner: _owner, ...fields } = patch;
     const removed = Object.entries(fields).filter(([, v]) => v === undefined).map(([k]) => k);
     // One statement, so that two updates at the same moment both count.
@@ -84,10 +136,14 @@ export class PgStore implements Store {
       const [row] = await query<{ usage: AttemptRecord["cloudUsage"] | null }>(
         "select record -> 'cloudUsage' as usage from rounds where id = $1 for update", [id],
       );
-      if (!row) return;
-      const cloudUsage = { ...row.usage, [kind]: addUse(row.usage?.[kind], ran) };
+      // The round was deleted meanwhile. A scored run is told once and whole, so it still counts for everybody.
+      if (!row) return void (kind === "runs" && (await this.limits?.ran(query, ran.from, ran.to)));
+      const counted = row.usage?.[kind];
+      const cloudUsage = { ...row.usage, [kind]: addUse(counted, ran) };
       await query("update rounds set record = record || $2::jsonb where id = $1", [id, recordJson({ cloudUsage })]);
-    })); // may be told twice, see addUse
+      await this.limits?.ran(query, Math.max(ran.from, counted ? Date.parse(counted.until) : 0), ran.to);
+    }), true); // may be told twice, see addUse
+    this.limits?.tidyLater(this.db);
   }
 
   async unfinished(): Promise<AttemptRecord[]> {
@@ -109,28 +165,72 @@ export class PgStore implements Store {
   async putSnapshot(id: string, content: string | Buffer): Promise<string> {
     const hash = contentHash(content);
     await this.enqueue(id, async () => {
-      await this.db.query("insert into round_contents (round, hash, content) values ($1, $2, $3) on conflict do nothing", [id, hash, await gzip(content)]);
+      const packed = await gzip(content);
+      if (!(await this.fits(id, packed.length, VERSIONS_SHARE))) {
+        const [known] = await this.db.query("select 1 as yes from round_contents where round = $1 and hash = $2", [id, hash]);
+        return known ? undefined : this.noteFull(id);
+      }
+      const added = await this.db.query("insert into round_contents (round, hash, content) values ($1, $2, $3) on conflict do nothing returning 1 as yes", [id, hash, packed]);
+      if (added.length > 0) this.grew(id, packed.length);
     });
     return hash;
+  }
+
+  /** Whether that many bytes more are inside the round's limit. */
+  private async fits(id: string, bytes: number, share: number): Promise<boolean> {
+    if (!this.limits) return true;
+    let stored = this.stored.get(id);
+    if (stored === undefined) {
+      const [{ sum }] = await this.db.query<{ sum: number }>(
+        `select ((select coalesce(sum(octet_length(content)), 0) from round_contents where round = $1)
+               + (select coalesce(sum(octet_length(data::text) + ${ENTRY_BYTES}), 0) from round_events where round = $1))::float8 as sum`, [id],
+      );
+      this.stored.set(id, (stored = sum));
+    }
+    return stored + bytes <= this.limits.settings.roundStorageBytes * share;
+  }
+
+  private grew(id: string, bytes: number): void {
+    const stored = this.stored.get(id);
+    if (stored !== undefined) this.stored.set(id, stored + bytes);
+  }
+
+  /** From now on the page and the report say that something is missing. */
+  private async noteFull(id: string): Promise<void> {
+    await this.db.query(
+      "update rounds set record = record || $2::jsonb where id = $1 and record -> 'storageFull' is null", [id, recordJson({ storageFull: new Date().toISOString() })],
+    );
   }
 
   appendEvent(id: string, type: string, data: Record<string, unknown>): Promise<LabEvent> {
     const entry = { ts: new Date().toISOString(), type, data };
     const json = JSON.stringify(data);
-    return this.enqueue(id, async () => ({ seq: await this.insertEntry(id, entry, json), ...entry }));
+    const bytes = Buffer.byteLength(json) + ENTRY_BYTES;
+    return this.enqueue(id, async () => {
+      if (BULK.has(type) && !(await this.fits(id, bytes, 1))) {
+        await this.noteFull(id);
+        return { seq: 0, ...entry }; // nobody asks for the number of one of these
+      }
+      const seq = await this.insertEntry(id, entry, json);
+      this.grew(id, bytes);
+      return { seq, ...entry };
+    });
   }
 
   /**
    * Do one thing after another for a round. While the database does not answer, each is tried again in
    * its place in the queue, so the order stays right.
    */
-  private enqueue<T>(id: string, work: () => Promise<T>): Promise<T> {
+  private enqueue<T>(id: string, work: () => Promise<T>, evenGone = false): Promise<T> {
     this.attemptDir(id); // validates the id before anything is queued
     const at = Date.now();
     const run = () => {
       // It waited behind others that could not be stored for longer than it may be tried itself.
       if (Date.now() >= at + STORE_FOR_MS && this.failedAt > at) throw new DatabaseError(true);
-      return this.retry(work, at + STORE_FOR_MS);
+      return this.retry(async () => {
+        if (!evenGone) this.notGone(id);
+        return work();
+      }, at + STORE_FOR_MS);
     };
     const prev = this.queues.get(id) ?? Promise.resolve();
     const next = prev.then(run);
@@ -139,6 +239,11 @@ export class PgStore implements Store {
     });
     this.queues.set(id, settled);
     return next;
+  }
+
+  /** Wait until nothing is left to be stored. This ends, because each thing is given up in the end. */
+  async flush(): Promise<void> {
+    while (this.queues.size > 0) await Promise.all(this.queues.values());
   }
 
   private retry<T>(work: () => Promise<T>, until: number): Promise<T> {
@@ -196,6 +301,7 @@ export class PgStore implements Store {
   }
 
   async putRun(id: string, run: number, { output, result }: StoredRun): Promise<void> {
+    this.notGone(id);
     await this.ask(
       `insert into round_runs (round, run, output, result) values ($1, $2, $3, $4::json)
        on conflict (round, run) do update set output = excluded.output, result = excluded.result`,
@@ -215,6 +321,7 @@ export class PgStore implements Store {
   getNarrative = (id: string) => this.getDocument(id, "narrative");
 
   private async putDocument(id: string, kind: string, value: unknown, markdown: string): Promise<void> {
+    this.notGone(id);
     await this.ask(
       `insert into round_documents (round, kind, content, markdown) values ($1, $2, $3::json, $4)
        on conflict (round, kind) do update set content = excluded.content, markdown = excluded.markdown`,

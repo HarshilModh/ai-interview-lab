@@ -3,6 +3,7 @@ import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { useEffect, useRef, useState } from "react";
 import { api, SIGNED_IN_EVENT } from "../api";
+import { reconnectDelay } from "./reconnect";
 import { ansi, editorColors, type ThemeName } from "../theme/tokens";
 
 function xtermTheme(name: ThemeName) {
@@ -23,20 +24,27 @@ interface Props {
   visible: boolean;
   /** Called when a command finishes in the shell (files may have changed). */
   onCommand: () => void;
+  /** Called when the terminal is closed and does not connect again by itself. */
+  onClosed: () => void;
+  canReconnect: boolean;
   theme: ThemeName;
 }
 
-type State = { kind: "connecting" } | { kind: "open" } | { kind: "closed"; message: string };
+type State = { kind: "connecting"; again?: boolean } | { kind: "open" } | { kind: "closed"; message: string };
 
-export function TerminalPanel({ attemptId, visible, onCommand, theme }: Props) {
+export function TerminalPanel({ attemptId, visible, onCommand, onClosed, canReconnect, theme }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const onCommandRef = useRef(onCommand);
   onCommandRef.current = onCommand;
+  const onClosedRef = useRef(onClosed);
+  onClosedRef.current = onClosed;
   const [state, setState] = useState<State>({ kind: "connecting" });
   const [generation, setGeneration] = useState(0); // bump to reconnect
+  /** The connection was lost, and it is being made again without anybody asking. */
+  const lost = useRef<{ at: number; tries: number } | null>(null);
 
   // The terminal widget lives as long as the component.
   useEffect(() => {
@@ -79,7 +87,8 @@ export function TerminalPanel({ attemptId, visible, onCommand, theme }: Props) {
     const term = termRef.current;
     if (!term) return;
     if (host.current && host.current.offsetWidth > 0) fitRef.current?.fit();
-    setState({ kind: "connecting" });
+    setState({ kind: "connecting", again: lost.current !== null });
+    let retry: number | undefined;
     const ws = new WebSocket(api.terminalUrl(attemptId, term.cols, term.rows));
     ws.binaryType = "arraybuffer";
     wsRef.current = ws;
@@ -87,6 +96,9 @@ export function TerminalPanel({ attemptId, visible, onCommand, theme }: Props) {
     ws.onopen = () => setState({ kind: "open" });
     ws.onmessage = (ev) => {
       if (typeof ev.data !== "string") {
+        // Only now is there a shell: a connection that opens may still be refused.
+        if (lost.current) term.write("\r\n\x1b[2m[Connected again. This is a new shell, and your files are as they were.]\x1b[0m\r\n");
+        lost.current = null;
         term.write(new Uint8Array(ev.data as ArrayBuffer));
         return;
       }
@@ -98,11 +110,22 @@ export function TerminalPanel({ attemptId, visible, onCommand, theme }: Props) {
         /* not a control message */
       }
     };
-    ws.onclose = () => {
+    ws.onclose = ({ code }) => {
       if (wsRef.current === ws) wsRef.current = null;
+      const { at, tries } = lost.current ?? { at: Date.now(), tries: 0 };
+      const wait = reconnectDelay(code, tries, Date.now() - at);
+      if (wait !== null) {
+        lost.current = { at, tries: tries + 1 };
+        setState({ kind: "connecting", again: true });
+        retry = window.setTimeout(() => setGeneration((g) => g + 1), wait);
+        return;
+      }
+      lost.current = null;
       setState({ kind: "closed", message: message ?? "The terminal was disconnected." });
+      onClosedRef.current();
     };
     return () => {
+      clearTimeout(retry);
       ws.onclose = null;
       ws.close();
       if (wsRef.current === ws) wsRef.current = null;
@@ -134,12 +157,16 @@ export function TerminalPanel({ attemptId, visible, onCommand, theme }: Props) {
       {state.kind === "closed" && (
         <div className="terminal-closed" role="status">
           <span>{state.message}</span>
-          <button className="small" onClick={() => setGeneration((g) => g + 1)}>
-            Reconnect
-          </button>
+          {canReconnect && (
+            <button className="small" onClick={() => setGeneration((g) => g + 1)}>
+              Reconnect
+            </button>
+          )}
         </div>
       )}
-      {state.kind === "connecting" && <div className="terminal-closed">Connecting…</div>}
+      {state.kind === "connecting" && (
+        <div className="terminal-closed" role="status">{state.again ? "The connection was lost. Connecting again…" : "Connecting…"}</div>
+      )}
     </div>
   );
 }

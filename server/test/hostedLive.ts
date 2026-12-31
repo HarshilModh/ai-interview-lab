@@ -12,6 +12,7 @@ import { databaseOn, openPool, secretsOf } from "../src/store/db.js";
 import { migrate } from "../src/store/migrate.js";
 import { attachTerminals } from "../src/terminal.js";
 import { liveKey } from "./e2bLive.js";
+import { NO_LIMITS } from "./hostedApp.js";
 import { Browser, standIn } from "./people.js";
 
 /** Whether the tests run that use the real database and E2B: `NEON_LIVE_TEST=1 E2B_LIVE_TEST=1`. */
@@ -27,7 +28,7 @@ export async function hostedServer(more: Partial<Deps> = {}) {
   const schema = `rehearse_test_${process.pid}_${Date.now().toString(36)}`;
   const pool = openPool(url, { options: `-c search_path=${schema}` });
   const db = databaseOn(pool, secretsOf(url));
-  const env = { DATABASE_URL: url, E2B_API_KEY: liveKey, GITHUB_CLIENT_ID: "x", GITHUB_CLIENT_SECRET: "x", REHEARSE_SECRET: "s".repeat(43), CLOUD_MAX_SANDBOXES: "8" };
+  const env = { DATABASE_URL: url, E2B_API_KEY: liveKey, GITHUB_CLIENT_ID: "x", GITHUB_CLIENT_SECRET: "x", REHEARSE_SECRET: "s".repeat(43), SIGN_UPS: "open", CLOUD_MAX_SANDBOXES: "8", ...NO_LIMITS };
   const saved = config.hostedAttemptsDir;
   config.hostedAttemptsDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "lab-live-")));
   const undo: (() => unknown)[] = [
@@ -42,7 +43,7 @@ export async function hostedServer(more: Partial<Deps> = {}) {
     await db.query(`create schema ${schema}`);
     const notPrepared = await createServices("hosted", env, { pool }).then(() => "it started", (e: Error) => e.message);
     await migrate(db);
-    const deps: Deps = { ...(await createServices("hosted", env, { pool })), ...more };
+    const deps: Deps = { ...(await createServices("hosted", env, { pool })), requests: undefined, ...more };
     const server = createApp(deps).listen(0, "127.0.0.1");
     await new Promise((r) => server.once("listening", r));
     const terminals = attachTerminals(server, deps);

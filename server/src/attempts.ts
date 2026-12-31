@@ -19,9 +19,15 @@ import type { Sandbox, SandboxSpec, WorkspaceChange } from "./sandbox/Sandbox.js
 import { withFiles } from "./sandbox/sync.js";
 import { explainKeys, finalRunMissing } from "./grading/outcome.js";
 import { addStageFiles, loadStage, matchBaselineToStages, stageFiles, stageTask, type StagedSource } from "./stages.js";
-import { contentHash, type AttemptRecord, type Score, type StageProgress, type Store } from "./store/Store.js";
+import { contentHash, RoundGone, type AttemptRecord, type Score, type StageProgress, type Store } from "./store/Store.js";
 import { packFolder } from "./startingFiles.js";
 import { ensureFolders, ensureRoundSandbox, makeReadOnly, OUTDATED } from "./workingCopy.js";
+import type { LimitSettings } from "./config.js";
+import type { Standing } from "./limits.js";
+import type { Pages } from "./pages.js";
+import type { RequestLimit } from "./requests.js";
+import { endSandboxTime, isSandboxTimeUp } from "./sandboxTime.js";
+import type { Work } from "./work.js";
 import { placeInWorkspace } from "./workspace.js";
 
 export interface Deps {
@@ -37,6 +43,12 @@ export interface Deps {
   onAttemptEnd?: (attemptId: string) => Promise<void> | void;
   /** Hosted mode only: with it, every request needs a sign-in (see accounts/gate.ts). */
   accounts?: Accounts;
+  /** Close an attempt's terminals and say why, while the attempt goes on. */
+  closeTerminals?: (attemptId: string, message: string) => Promise<void>;
+  /** Hosted mode only: how much people may use (limits.ts). */
+  limits?: { settings: LimitSettings; standing(owner: string): Promise<Standing>; tidy(): Promise<void> };
+  /** Hosted mode only: requests per minute. */
+  requests?: RequestLimit;
   /** Called when a person signed out, so the terminals of that sign-in can be closed. */
   onSignOut?: (session: string) => Promise<void> | void;
   /**
@@ -46,6 +58,12 @@ export interface Deps {
   bugDraw?: { seed?: number; bugIds?: string[] };
   /** Keep everything the terminals print, in files next to the round. Only where the disk is the player's own. */
   recordTerminals?: boolean;
+  /** Hosted mode's pages. In local mode, and while developing, Vite serves them. */
+  pages?: Pages;
+  /** What is running, so that the server can stop in good order. Absent: it just ends. */
+  work?: Work;
+  /** Wait until everything that waits for the database is stored. */
+  flush?: () => Promise<void>;
   /** The round templates, checked when the server starts. The shipped folder when absent. */
   templates?: Template[];
 }
@@ -98,6 +116,10 @@ export interface AttemptView {
    * the server's copy and the sandbox were both gone. Later changes made in the terminal are lost.
    */
   filesRestored: string | null;
+  /** The round has used all of its sandbox time: no terminal and no test run, but it can be edited and finished. */
+  sandboxTimeUp: boolean;
+  /** The round has reached its storage limit: later versions of files are missing from the replay. */
+  storageFull: boolean;
   /** On or off, messages left and tokens used. Never a credential. */
   assistant: AssistantView;
 }
@@ -128,6 +150,7 @@ export async function logEvent(store: Store, id: string, type: string, data: Rec
   let timer: NodeJS.Timeout | undefined;
   try {
     const stored = store.appendEvent(id, type, data).then(() => {}, (e) => {
+      if (e instanceof RoundGone) return;
       console.error(`[session-log] could not record ${type} for attempt ${id}:`, e instanceof Error ? e.message : e);
     });
     await Promise.race([stored, new Promise<void>((r) => (timer = setTimeout(r, LOG_WAIT_MS)))]);
@@ -356,15 +379,18 @@ export async function startAttempt(
     ...(template?.timeLimitMin ? { deadline: new Date(createdMs + template.timeLimitMin * 60_000).toISOString() } : {}),
   };
   const dir = store.attemptDir(id);
+  let begun = false;
   try {
     fs.mkdirSync(dir, { recursive: true });
     await buildStartingRepo(challenge, rec.bugIds, baselineDir(store, id));
     fs.cpSync(baselineDir(store, id), workspaceDir(store, id), { recursive: true, verbatimSymlinks: true });
     makeReadOnly(baselineDir(store, id));
     await store.create(rec, packFolder(baselineDir(store, id)));
+    begun = true;
     await sandbox.start(specFor(store, rec, challenge));
+    if (store.isShut(id)) throw new RoundGone(); // the account was deleted at this moment
   } catch (e) {
-    await sandbox.stop(id).catch(() => {});
+    if (begun) await sandbox.stop(id).catch(() => {});
     await store.remove(id).catch((x) => console.error(`[attempts] could not remove ${id}, which did not start:`, x instanceof Error ? x.message : x));
     fs.rmSync(dir, { recursive: true, force: true });
     throw e;
@@ -393,9 +419,12 @@ function stagesView(rec: AttemptRecord, stages: StageProgress, c: Challenge): At
   };
 }
 
-export async function viewAttempt({ sandbox, store }: Deps, rec: AttemptRecord, c: Challenge): Promise<AttemptView> {
+export async function viewAttempt(deps: Deps, rec: AttemptRecord, c: Challenge): Promise<AttemptView> {
+  const { sandbox, store } = deps;
   let state: "running" | "missing" = "missing";
-  if (rec.status === "active" && !pastDeadline(rec.deadline)) {
+  const timeUp = isSandboxTimeUp(deps, rec);
+  if (timeUp && rec.status === "active" && !rec.sandboxTimeUp) void endSandboxTime(deps, rec.id);
+  if (!timeUp && rec.status === "active" && !pastDeadline(rec.deadline)) {
     // Recovery: an active attempt whose sandbox vanished gets a new one when possible.
     state = await sandbox.status(rec.id);
     if (state === "missing" && (await sandbox.available()).image === "current") {
@@ -433,6 +462,8 @@ export async function viewAttempt({ sandbox, store }: Deps, rec: AttemptRecord, 
     finalRunPending,
     timeRanOut,
     filesRestored: rec.status === "ended" ? null : (rec.filesRestored ?? null),
+    sandboxTimeUp: rec.status === "active" && timeUp,
+    storageFull: rec.storageFull !== undefined,
     assistant: assistantView(rec),
   };
 }

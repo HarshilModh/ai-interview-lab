@@ -5,6 +5,7 @@ dist/
 # Bug drafts made by `npm run make-bug`
 .bug-drafts/
 .env
+.env.online
 .DS_Store
 *.log
 

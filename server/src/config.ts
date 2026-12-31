@@ -37,8 +37,6 @@ if (!process.env.VITEST || process.env.ASSISTANT_LIVE_TEST === "1") {
 }
 
 export const config = {
-  /** This computer only, in both modes: hosted mode has no limits per person yet (see PLAN.md). */
-  host: "127.0.0.1",
   port: Number(process.env.API_PORT ?? 4310),
   /** What the sandbox images are made from. */
   sandboxDir: path.join(ROOT, "sandbox"),
@@ -49,6 +47,9 @@ export const config = {
   attemptsDir: process.env.ATTEMPTS_DIR ?? path.join(ROOT, "attempts"),
   /** Working copies of hosted mode's rounds, which are kept in the database. Not a setting, so the two can never be the same folder by mistake. */
   hostedAttemptsDir: path.join(ROOT, "attempts-hosted"),
+  /** The app's page as `npm run build -w web` makes it, and the landing page. Hosted mode serves them itself. */
+  appDir: path.join(ROOT, "web", "dist"),
+  siteDir: path.join(ROOT, "site"),
   image: process.env.SANDBOX_IMAGE ?? "interview-sandbox",
   /** Label on every container we create; orphan cleanup removes by this label only. */
   label: process.env.SANDBOX_LABEL ?? "ai-interview-lab=1",
@@ -187,6 +188,55 @@ export interface HostedSettings {
   secret: string;
   /** The one address of the app, without a slash at the end. */
   publicUrl: string;
+  /** Other computers may connect (PUBLIC_SERVICE). */
+  publicService: boolean;
+  /** People without an account can make one (SIGN_UPS). */
+  signUps: boolean;
+}
+
+/** The limits of hosted mode. See limits.ts. */
+export interface LimitSettings {
+  /** Rounds one person may start on a day (in UTC). */
+  roundsPerDay: number;
+  /** Rounds one person may have open at a time. */
+  openRounds: number;
+  /** How long the sandboxes of one round may run. */
+  roundHours: number;
+  /** How long all sandboxes may run on one day, together. */
+  serviceHoursPerDay: number;
+  /** What may be stored of one round, compressed. */
+  roundStorageBytes: number;
+  /** How big the database may get. Nothing is refused at this size: the owner is told before. */
+  databaseBytes: number;
+  /** From when on no round can be started any more (in ms). Null: there is no last day. */
+  roundsEndAt: number | null;
+}
+
+/** Hosted mode's limits. Throws when one cannot be right, with its name: a mistake must not switch a limit off. */
+export function readLimits(env: Env = process.env): LimitSettings {
+  const read = (name: string, fallback: number, whole: boolean): number => {
+    const text = nonEmpty(env[name]);
+    const n = text === undefined ? fallback : Number(text);
+    if (!(n > 0 && n <= 1000) || (whole && !Number.isInteger(n))) {
+      throw new Error(`${name} in .env must be a ${whole ? "whole number from 1 to" : "number above 0 and up to"} 1000.`);
+    }
+    return n;
+  };
+  const lastDay = nonEmpty(env.ROUNDS_UNTIL);
+  const lastDayAt = lastDay === undefined ? null : Date.parse(`${lastDay}T00:00:00.000Z`);
+  // A day that does not exist, such as February 30, is not taken for another one.
+  if (lastDayAt !== null && (Number.isNaN(lastDayAt) || new Date(lastDayAt).toISOString().slice(0, 10) !== lastDay)) {
+    throw new Error("ROUNDS_UNTIL in .env must be a day like 2027-01-31, or empty.");
+  }
+  return {
+    roundsPerDay: read("LIMIT_ROUNDS_PER_DAY", 2, true),
+    openRounds: read("LIMIT_OPEN_ROUNDS", 1, true),
+    roundHours: read("LIMIT_ROUND_HOURS", 3, false),
+    serviceHoursPerDay: read("LIMIT_SERVICE_HOURS_PER_DAY", 20, false),
+    roundStorageBytes: read("LIMIT_ROUND_STORAGE_MB", 20, false) * 1024 * 1024,
+    databaseBytes: read("LIMIT_DATABASE_MB", 1000, false) * 1024 * 1024,
+    roundsEndAt: lastDayAt === null ? null : lastDayAt + 24 * 3600_000,
+  };
 }
 
 /** How to make a value for REHEARSE_SECRET. The quotes work in every shell. */
@@ -212,7 +262,19 @@ export function readHostedSettings(env: Env = process.env): HostedSettings {
   if (!url || !safe || url.href !== `${url.origin}/`) {
     throw new Error("PUBLIC_URL in .env must be an address like https://example.com, or http://localhost with a port, and nothing after it.");
   }
-  return { databaseUrl, github: { clientId, clientSecret }, secret, publicUrl: url.origin };
+  const publicService = nonEmpty(env.PUBLIC_SERVICE) ?? "off";
+  if (publicService !== "on" && publicService !== "off") throw new Error('PUBLIC_SERVICE must be "on" or "off".');
+  if (publicService === "on" && url.protocol !== "https:") {
+    throw new Error("PUBLIC_SERVICE is on, but PUBLIC_URL is not an https address. Set PUBLIC_URL to the address people open, or remove PUBLIC_SERVICE.");
+  }
+  const signUps = nonEmpty(env.SIGN_UPS) ?? "closed";
+  if (signUps !== "open" && signUps !== "closed") throw new Error('SIGN_UPS must be "open" or "closed".');
+  return { databaseUrl, github: { clientId, clientSecret }, secret, publicUrl: url.origin, publicService: publicService === "on", signUps: signUps === "open" };
+}
+
+/** Where the server listens: this computer only, unless it is a public service. Local mode does not look at the setting. */
+export function listenHost(mode: "local" | "hosted", env: Env = process.env): string {
+  return mode === "hosted" && readHostedSettings(env).publicService ? "0.0.0.0" : "127.0.0.1";
 }
 
 function urlOf(value: string): URL | null {
@@ -220,7 +282,7 @@ function urlOf(value: string): URL | null {
 }
 
 /** A secret for one purpose, made from REHEARSE_SECRET. Whoever knows one of them learns nothing about the others. */
-export function secretFor(purpose: "sessions" | "ai keys", secret: string): string {
+export function secretFor(purpose: "sessions" | "ai keys" | "daily use", secret: string): string {
   return Buffer.from(hkdfSync("sha256", secret, "", `rehearse ${purpose}`, 32)).toString("base64url");
 }
 

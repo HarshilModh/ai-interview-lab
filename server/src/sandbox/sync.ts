@@ -87,10 +87,14 @@ export function withFiles<T>(sandbox: Sandbox, attemptId: string, work: (files: 
 
 /**
  * Start the sandbox if it is not running. A new one starts from the server's copy, so nothing may
- * be written there meanwhile: the old file would come back with the next pull.
+ * be written there meanwhile: the old file would come back with the next pull. `check` throws when
+ * there must be none any more. It runs once everything before it is done, a removal for example.
  */
-export const ensureSandbox = (sandbox: Sandbox, spec: SandboxSpec): Promise<void> =>
-  inLine(sandbox, spec.attemptId, () => sandbox.ensure(spec)).result;
+export const ensureSandbox = (sandbox: Sandbox, spec: SandboxSpec, check: () => void = () => {}): Promise<void> =>
+  inLine(sandbox, spec.attemptId, async () => {
+    check();
+    await sandbox.ensure(spec);
+  }).result;
 
 /** Remove the sandbox once nothing is using its files. */
 export const stopSandbox = (sandbox: Sandbox, attemptId: string): Promise<void> =>

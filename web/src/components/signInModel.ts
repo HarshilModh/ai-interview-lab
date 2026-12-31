@@ -18,6 +18,7 @@ export function signInStep(search: string): { step: SignInStep | null; error: st
 /** Our words for a refused sign-in. What the address says is never shown. */
 function failure(code: string | null): string {
   if (code === "access_denied") return "You did not allow the sign-in at GitHub, so nothing was changed.";
+  if (code === "signup_disabled") return "New accounts are closed at the moment, so nothing was stored. People who have an account can sign in.";
   if (code === "unable_to_create_user" || code === "account_not_linked" || code === "email_not_verified") {
     return "GitHub has not confirmed your email address, so you were not signed in. Confirm it in your GitHub settings under Emails, then try again.";
   }

@@ -135,6 +135,8 @@ export interface ReportInput {
     assistant?: AssistantSettings;
     /** The round template, or null/absent for an attempt started without one. */
     template?: { id: string; name: string; timeLimitMin: number | null } | null;
+    /** Set when not every version of the files was stored. */
+    storageFull?: string;
   };
   facts: ChallengeFacts;
   events: LabEvent[];
@@ -248,6 +250,10 @@ export function buildReport(input: ReportInput): Report {
   if (events.some((e) => e.type === "files-restored")) {
     notes.push("During the round the server lost its copy of the files, and the sandbox was gone too. The files were restored from the last saved versions, without later changes made in the terminal.");
   }
+  if (events.some((e) => e.type === "sandbox-time-up")) {
+    notes.push("The round used all of its sandbox time, so from then on there was no terminal and no test run before the final one.");
+  }
+  if (record.storageFull) notes.push("The round reached its storage limit, so later versions of files are missing from the replay. The final score uses the files as they were at the end.");
   if (input.outcome === "abandoned") notes.push("This attempt was abandoned. The report is built from what was logged, with no final run and no explanations.");
   if (finalRun?.note) notes.push(finalRun.note);
   if (!signals.logComplete) notes.push("The session log starts partway through this attempt, so areas that need the early history are not scored.");

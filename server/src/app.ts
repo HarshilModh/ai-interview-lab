@@ -11,26 +11,26 @@ import { conversationFromEvents } from "./assistant/conversation.js";
 import { removeKey, saveKey, settingsView } from "./assistant/keySettings.js";
 import { runTurn, steerTurn, stopTurn } from "./assistant/turn.js";
 import { listChallenges, toPublic } from "./challenges.js";
-import { isKnownHost, isOwnPage, requireOwner, requirePerson, type Person } from "./accounts/gate.js";
+import { isKnownHost, isOwnPage, requireOwner, signedIn, whoAsks, type Person } from "./accounts/gate.js";
 import { ASSISTANT_LIMITS } from "./config.js";
 import { HttpError } from "./errors.js";
 import { abandonAttempt, armDeadline, finishAttempt, finalRunOf, finishForTimeUp, reportFor, resumeFinalRun, submitExplanations } from "./finish.js";
 import { getHealth } from "./health.js";
+import { deleteAccount, deleteRound } from "./removal.js";
 import { narrativeFor, writeNarrativeFor } from "./narrative/service.js";
 import { fileAtStep, filesAtStep, timelineFor } from "./replay/read.js";
 import { roundsOf } from "./rounds.js";
 import { isRunning, runTests, type RunEvent } from "./runner.js";
 import { SandboxError } from "./sandbox/Sandbox.js";
+import { requireSandboxTime } from "./sandboxTime.js";
+import { protectingHeaders, servePages } from "./pages.js";
 import { glanceAtFiles, pullFiles, withFiles } from "./sandbox/sync.js";
-import { contentHash, type AttemptRecord } from "./store/Store.js";
+import { contentHash, RoundGone, type AttemptRecord } from "./store/Store.js";
+import { RESTARTING } from "./work.js";
 import { isUnchecked } from "./workingCopy.js";
 import { checkWorkspaceWrite, readTree, readWorkspaceFile, resolveInside } from "./workspace.js";
 
 type Handler = (req: Request, res: Response) => Promise<unknown>;
-const wrap = (h: Handler) => (req: Request, res: Response, next: NextFunction) => {
-  h(req, res).catch(next);
-};
-
 /** A check in front of routes: they run only when it does not throw. */
 const wrapNext = (check: Handler) => (req: Request, res: Response, next: NextFunction) => {
   check(req, res).then(() => next(), next);
@@ -48,24 +48,75 @@ function allowClientEvent(attemptId: string): boolean {
   return ++w.count <= 30;
 }
 
+/**
+ * How long an answer may be silent. The way to the server gives up on one that says nothing for too
+ * long. The first sign comes only after this time, so an early error is still a normal JSON answer.
+ */
+export const SIGN_OF_LIFE_MS = 15_000;
+
 /** Server-sent events written lazily, so an error before the first event can still be a normal JSON error. */
 function sseWriter(res: Response) {
   let open = false;
+  let quiet: NodeJS.Timeout;
+  const waitAgain = () => {
+    clearTimeout(quiet);
+    quiet = setTimeout(() => write(": still working\n\n"), SIGN_OF_LIFE_MS); // a comment: the page ignores it
+  };
+  waitAgain();
+  res.on("close", () => clearTimeout(quiet));
+  const write = (text: string) => {
+    if (res.destroyed || res.writableEnded) return;
+    if (!open) {
+      res.writeHead(200, {
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-cache, no-transform",
+        Connection: "keep-alive",
+        "X-Accel-Buffering": "no",
+      });
+      open = true;
+    }
+    res.write(text);
+    waitAgain();
+  };
   return {
     opened: () => open,
-    send(event: string, data: unknown) {
-      if (!open) {
-        res.writeHead(200, {
-          "Content-Type": "text/event-stream",
-          "Cache-Control": "no-cache, no-transform",
-          Connection: "keep-alive",
-          "X-Accel-Buffering": "no",
-        });
-        open = true;
-      }
-      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-    },
+    send: (event: string, data: unknown) => write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`),
   };
+}
+
+/** What the page is told about an error. */
+function answerFor(err: unknown): { status: number; body: Record<string, unknown> } {
+  if (err instanceof HttpError) return { status: err.status, body: { error: err.message, ...err.extra } };
+  if (err instanceof SandboxError) return { status: 503, body: { error: err.message } };
+  if (err instanceof SyntaxError) return { status: 400, body: { error: "request body is not valid JSON" } };
+  console.error(err);
+  return { status: 500, body: { error: "internal error" } };
+}
+
+/**
+ * A JSON answer that may take minutes. While it is silent, spaces are sent in front of it, which
+ * JSON allows. An error after the first one can no longer have a status of its own, so it is inside
+ * the answer as `failed`.
+ */
+async function slowJson(res: Response, work: Promise<unknown>) {
+  let open = false;
+  const timer = setInterval(() => {
+    if (res.destroyed) return;
+    if (!open) res.writeHead(200, { "Content-Type": "application/json" });
+    open = true;
+    res.write(" ");
+  }, SIGN_OF_LIFE_MS);
+  try {
+    const answer = await work;
+    if (open) res.end(JSON.stringify(answer));
+    else res.json(answer);
+  } catch (e) {
+    if (!open) throw e;
+    const { status, body } = answerFor(e);
+    res.end(JSON.stringify({ ...body, failed: status }));
+  } finally {
+    clearInterval(timer);
+  }
 }
 
 /**
@@ -86,7 +137,17 @@ async function streamRun(res: Response, failMessage: string, run: (emit: (e: Run
 export function createApp(deps: Deps) {
   const app = express();
   app.disable("x-powered-by");
-  const { accounts } = deps;
+  const { accounts, work } = deps;
+  const wrap = (h: Handler) => (req: Request, res: Response, next: NextFunction) => {
+    const handling = h(req, res);
+    work?.track(handling); // it may go on after the browser has left
+    handling.catch(next);
+  };
+
+  if (accounts) {
+    const headers = protectingHeaders(accounts.publicUrl, deps.pages);
+    app.use((_req, res, next) => (res.set(headers), next()));
+  }
 
   // Refuse requests addressed to any other host name, which blocks a web page
   // from reaching this server through DNS rebinding.
@@ -97,6 +158,17 @@ export function createApp(deps: Deps) {
     }
     next();
   });
+
+  if (accounts && deps.pages) app.use(servePages(deps.pages, accounts.publicUrl));
+
+  // The server is being stopped: what has begun may finish, and nothing new begins.
+  app.use("/api", (_req, res, next) => {
+    if (work?.stopping) return void res.status(503).set({ Connection: "close", "Cache-Control": "no-store" }).json({ error: RESTARTING, restarting: true });
+    if (work) res.on("close", work.begin());
+    next();
+  });
+  // For whoever watches the server. It asks the database nothing, which can then sleep while nobody plays.
+  app.get("/api/health/live", (_req, res) => void res.set("Cache-Control", "no-store").json({ ok: true }));
 
   // ---------------- THE GATE OF HOSTED MODE ----------------
   // Everything registered below it needs a sign-in, so a new route is closed until it is moved
@@ -109,18 +181,19 @@ export function createApp(deps: Deps) {
       next();
     });
     app.all("/api/auth/*", wrap(async (req, res) => {
+      deps.requests?.stranger(req); // signing in and out is rare, also for those who are signed in
       const leaving = req.path === "/api/auth/sign-out" ? await accounts.whoIs(req) : null;
       await accounts.handle(req, res);
       if (leaving && res.statusCode < 400) await deps.onSignOut?.(leaving.session);
     }));
   }
   app.get("/api/me", wrap(async (req, res) => {
-    const person = await accounts?.whoIs(req, res);
+    const person = accounts && (await whoAsks(accounts, deps.requests, req, res));
     res.json(accounts ? { mode: "hosted", user: person ? { name: person.name, email: person.email } : null } : { mode: "local" });
   }));
   if (accounts) {
     app.use("/api", wrapNext(async (req, res) => {
-      res.locals.person = await requirePerson(accounts, req, res);
+      res.locals.person = signedIn(await whoAsks(accounts, deps.requests, req, res));
     }));
     app.use("/api/attempts/:id", wrapNext((req, res) => requireOwner(deps.store, req.params.id, res.locals.person as Person)));
   }
@@ -182,6 +255,19 @@ export function createApp(deps: Deps) {
     app.get("/api/attempts", wrap(async (req, res) => {
       const { before } = req.query;
       res.json(await roundsOf(deps.store, personId(res)!, typeof before === "string" ? before : undefined));
+    }));
+    // For good, unlike the DELETE below, which only ends a round.
+    app.delete("/api/attempts/:id/record", wrap(async (req, res) => {
+      await deleteRound(deps, req.params.id);
+      res.json({ deleted: true });
+    }));
+    app.delete("/api/account", wrap(async (_req, res) => {
+      await deleteAccount(deps, personId(res)!);
+      res.json({ deleted: true });
+    }));
+    // Whether a round can be started now, and if not, why and from when on.
+    app.get("/api/limits", wrap(async (_req, res) => {
+      res.json((await deps.limits?.standing(personId(res)!)) ?? null);
     }));
   }
 
@@ -256,7 +342,7 @@ export function createApp(deps: Deps) {
 
   app.post("/api/attempts/:id/narrative", wrap(async (req, res) => {
     const { rec, challenge } = await attemptFor(req.params.id);
-    res.json(await writeNarrativeFor(deps, rec, challenge));
+    await slowJson(res, writeNarrativeFor(deps, rec, challenge));
   }));
 
   app.get("/api/attempts/:id/tree", wrap(async (req, res) => {
@@ -276,7 +362,11 @@ export function createApp(deps: Deps) {
     const content = req.body?.content;
     const baseVersion = req.body?.baseVersion;
     // The round may have been finished while the save waited for something.
-    const stillActive = async () => requireActive((await deps.store.get(rec.id)) ?? rec);
+    const stillActive = async () => {
+      const now = await deps.store.get(rec.id);
+      if (!now || deps.store.isShut(rec.id)) throw new RoundGone();
+      requireActive(now);
+    };
     // One save at a time, and none while the sandbox's files are being brought here.
     const save = await withFiles(deps.sandbox, rec.id, async (files) => {
       await stillActive();
@@ -302,7 +392,7 @@ export function createApp(deps: Deps) {
       });
       return checked;
     });
-    res.json({ ok: true, version: save.version });
+    res.json({ ok: true, version: save.version, storageFull: rec.storageFull !== undefined });
   }));
 
   // Events the browser reports. Only these two types are accepted from it;
@@ -343,6 +433,7 @@ export function createApp(deps: Deps) {
   app.post("/api/attempts/:id/test-runs", wrap(async (req, res) => {
     const { rec, challenge } = await attemptFor(req.params.id);
     requireActive(rec);
+    requireSandboxTime(deps, rec);
     if (isRunning(rec.id)) throw new HttpError(409, "a test run is already in progress");
     await streamRun(res, "the test run failed unexpectedly", (emit) => runTests(deps, rec, challenge, emit));
   }));
@@ -410,20 +501,9 @@ export function createApp(deps: Deps) {
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
-    if (err instanceof HttpError) {
-      res.status(err.status).json({ error: err.message, ...err.extra });
-      return;
-    }
-    if (err instanceof SandboxError) {
-      res.status(503).json({ error: err.message });
-      return;
-    }
-    if (err instanceof SyntaxError) {
-      res.status(400).json({ error: "request body is not valid JSON" });
-      return;
-    }
-    console.error(err);
-    res.status(500).json({ error: "internal error" });
+    const { status, body } = answerFor(err);
+    if (typeof body.waitSeconds === "number") res.set("Retry-After", String(body.waitSeconds));
+    res.status(status).json(body);
   });
 
   return app;

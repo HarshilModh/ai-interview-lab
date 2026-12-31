@@ -141,6 +141,8 @@ export interface WriteInput {
   report: Report;
   events: LabEvent[];
   limits?: typeof NARRATIVE_LIMITS;
+  /** Ends the call; its reason is thrown. */
+  signal?: AbortSignal;
 }
 
 const BAD_REPLY = "The narrative could not be written: the model's reply was not in the expected form. Try again.";
@@ -148,7 +150,7 @@ const CUT_OFF = "The narrative could not be written: the model's reply was cut o
 const DECLINED = "The model declined to write the narrative. Try again.";
 
 /** Ask the model once. Returns a checked narrative, or throws an HttpError in words for the candidate. */
-export async function writeNarrative({ service, rec, report, events, limits = NARRATIVE_LIMITS }: WriteInput): Promise<Narrative> {
+export async function writeNarrative({ service, rec, report, events, limits = NARRATIVE_LIMITS, signal }: WriteInput): Promise<Narrative> {
   const choice = choose(service, rec);
   if (!choice) throw new HttpError(409, noProviderReason(service));
   const secrets = service.keys.all();
@@ -175,7 +177,7 @@ export async function writeNarrative({ service, rec, report, events, limits = NA
       ...(providerOptions ? { providerOptions } : {}),
       maxOutputTokens: limits.maxOutputTokens,
       maxRetries: 0, // a failed call is reported; the candidate can ask again
-      abortSignal: controller.signal,
+      abortSignal: signal ? AbortSignal.any([controller.signal, signal]) : controller.signal,
       // Keeps the SDK from printing the raw error, which is logged below, redacted.
       onError: ({ error }) => {
         failure ??= error;
@@ -196,6 +198,7 @@ export async function writeNarrative({ service, rec, report, events, limits = NA
     clearTimeout(timer);
   }
 
+  signal?.throwIfAborted();
   if (controller.signal.aborted) failure = controller.signal.reason;
   if (failure !== undefined) {
     const { kind, message } = classifyProviderError(failure, choice.provider.id, modelId, choice.provider.status().keySource);

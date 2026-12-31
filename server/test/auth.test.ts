@@ -17,7 +17,7 @@ describe("sign-in", () => {
   let db: PGlite, s: AuthSettings, auth: ReturnType<typeof makeAuth>;
   beforeEach(async () => {
     db = new PGlite();
-    s = { pool: pglitePool(db), secret: "a".repeat(40), publicUrl: URL_, github: { clientId: "github-id", clientSecret: "x" } };
+    s = { pool: pglitePool(db), secret: "a".repeat(40), publicUrl: URL_, github: { clientId: "github-id", clientSecret: "x" }, signUps: true };
     await migrate(databaseOn(s.pool));
     auth = makeAuth(s);
   });
@@ -37,6 +37,23 @@ describe("sign-in", () => {
     expect(location).toBe("/app/#/attempt/abc123");
     expect((await b.me())!.user).toMatchObject({ email: "one@example.com" });
     expect(await new Browser(auth).me()).toBeNull();
+  });
+  it("while sign-ups are closed, a new person gets no account and the page is told why; one who has an account signs in", async () => {
+    standIn({ github: { id: 1, email: "one@example.com", verified: true } });
+    await new Browser(auth).signIn("github");
+    const closed = makeAuth({ ...s, signUps: false });
+    const again = new Browser(closed);
+    expect((await again.signIn("github")).location).toBe("/app/#/attempt/abc123");
+    expect((await again.me())!.user.email).toBe("one@example.com");
+    const before = [await count("user"), await count("account"), await count("session")];
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    standIn({ github: { id: 2, email: "two@example.com", verified: true } });
+    const b = new Browser(closed);
+    expect(new URL((await b.signIn("github")).location, URL_).searchParams.get("error")).toBe("signup_disabled");
+    expect(await b.me()).toBeNull();
+    expect([await count("user"), await count("account"), await count("session")]).toEqual(before);
+    expect(JSON.stringify(quiet.mock.calls)).not.toContain("two@");
+    quiet.mockRestore();
   });
   it("does not accept a changed cookie", async () => {
     standIn({ github: { id: 1, email: "one@example.com", verified: true } });

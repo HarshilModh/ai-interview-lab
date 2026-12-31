@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The AWS trial explained</title>
+<meta name="claude:search" content="An explainer of a small AWS trial: one server hidden behind CloudFront, with a private path between them. Pick a journey in the interactive architecture diagram and watch a request travel, then read each build step, the settings and why they were chosen, and the measured results. White with a painted sky, near-black at night, one orange.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#08090a);--ink:light-dark(#0b1b36,#f7f8f8);--mute:light-dark(#4a5872,#a2a7b0);--panel:light-dark(#fff,#111214);--sunk:light-dark(#f3f7fd,#0c0d0f);--line:light-dark(#d9e2f0,#26282c);--edge:light-dark(#8fa0bd,#565b65);--hot:light-dark(#d93c14,#ff5630);--fill:#ff5630;--quiet:light-dark(#9fb6d8,#4a4f59)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+main{max-width:1160px;margin:auto;padding:clamp(28px,5vw,64px) max(20px,3vw)}
+h1,h2,h3,p,ol,figure{margin:0}ol{padding:0;list-style:none}
+h1{font-size:clamp(32px,5vw,46px);line-height:1.06;letter-spacing:-.03em;font-weight:560;max-width:17em;text-wrap:balance}
+h2{font-size:clamp(25px,3.4vw,32px);line-height:1.12;letter-spacing:-.022em;font-weight:560;text-wrap:balance}
+h3{font-size:18px;line-height:1.3;letter-spacing:-.01em;font-weight:560}
+p{max-width:66ch}.mute,figcaption{color:var(--mute)}
+section{padding-top:clamp(56px,8vw,96px)}section>h2+p{margin-top:12px;color:var(--mute)}
+header p{margin-top:16px;font-size:17px;color:var(--mute)}
+
+.sky{margin-top:clamp(24px,4vw,40px);padding:clamp(12px,3.6vw,44px);border-radius:20px;background:light-dark(#5b9ce0,#0c0d0f);position:relative;overflow:hidden}
+.sky::before{content:"";position:absolute;inset:0;background:url(sky.webp) 50% 40%/cover}
+:root[data-theme=dark] .sky::before{display:none}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .sky::before{display:none}}
+.win{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:0 24px 50px -28px rgb(8 27 60/.55);container-type:inline-size}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;padding:10px;border-bottom:1px solid var(--line);background:var(--sunk)}
+button{font:inherit;font-size:14px;font-weight:500;line-height:1.2;min-height:44px;padding:0 14px;border-radius:9px;border:1px solid transparent;background:none;color:var(--mute);cursor:pointer}
+button:hover{color:var(--ink)}button[aria-pressed=true]{background:var(--panel);border-color:var(--line);color:var(--ink)}
+button:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+.map{padding:14px}.map svg{display:block;width:100%;height:auto;margin:auto}
+.tell{padding:20px;border-top:1px solid var(--line)}
+.tell ol{display:grid;gap:12px;margin-top:14px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.tell li{color:var(--mute);font-size:15px;line-height:1.45;padding-top:10px;border-top:2px solid var(--line);transition:color .2s,border-color .2s}
+.tell li.on{color:var(--ink);border-color:var(--fill)}
+.tell p{font-size:15px;margin-top:4px}
+@container(min-width:600px) and (max-width:859px){.body{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)}.tell{border-top:0;border-left:1px solid var(--line)}.tell ol{grid-template-columns:1fr}}
+svg text{font-family:Geist,system-ui,sans-serif;fill:var(--ink)}svg .s{fill:var(--mute)}
+
+.steps{margin-top:32px;display:grid;gap:36px 28px;grid-template-columns:repeat(auto-fit,minmax(min(100%,470px),1fr))}
+.steps li{display:grid;gap:18px;grid-template-columns:minmax(0,200px) minmax(0,1fr);align-items:start}
+.steps svg{width:100%;height:auto;background:var(--sunk);border-radius:12px;display:block}
+.steps p{margin-top:6px;font-size:15px}
+@media(max-width:520px){.steps li{grid-template-columns:1fr}.steps svg{max-width:300px}}
+
+table{width:100%;border-collapse:collapse;margin-top:26px;font-size:15px}
+th{text-align:start;font-weight:500;color:var(--mute);font-size:14px}th,td{padding:13px 16px 13px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td:first-child{font-weight:540;width:23%}td:nth-child(2){width:27%}td:nth-child(3){color:var(--mute)}
+
+.two{display:grid;gap:44px 56px;margin-top:32px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
+.bars{display:grid;gap:16px;margin-top:20px;font-size:15px}
+.row span{display:flex;justify-content:space-between;gap:12px;margin-bottom:6px}.row b{font-weight:560;white-space:nowrap}
+.track{height:14px;border-radius:4px;background:var(--sunk);position:relative}
+.track i{display:block;height:100%;border-radius:4px;background:var(--quiet);min-width:3px}.track i.hot{background:var(--fill)}
+.track u{position:absolute;top:0;bottom:0;width:2px;background:var(--panel)}
+.idle{margin-top:4px}.idle td,.idle td:first-child{width:auto;font-weight:400;color:var(--ink);padding:10px 0}.idle td:last-child{font-weight:560;text-align:end}.idle tr:last-child td{border-bottom:0}.two .mute{font-size:15px;margin-top:16px}
+.cost{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:26px 32px;margin-top:30px}
+.cost b{display:block;font-size:30px;line-height:1.1;letter-spacing:-.025em;font-weight:560}.cost div>span{display:block;font-weight:540;margin-top:8px}.cost p{color:var(--mute);font-size:15px;margin-top:2px}
+.gone{margin-top:26px;counter-reset:g;display:grid;gap:0}
+.gone li{counter-increment:g;display:grid;grid-template-columns:32px minmax(0,1fr);padding:13px 0;border-bottom:1px solid var(--line)}.gone li::before{content:counter(g);color:var(--hot);font-weight:560}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:block;padding:14px 0;border-bottom:1px solid var(--line)}.stack td{display:block;border:0;padding:2px 0;width:auto!important}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>One closed server, and one safe way in</h1>
+<p>You built a small trial at AWS to see if Rehearse can run there. The server is shut to the internet. Visitors reach it only through CloudFront, which gives the site its https address. Pick a journey to see how.</p>
+</header>
+
+<div class="sky"><div class="win">
+<div class="tabs" id="tabs" role="group" aria-label="Journeys"></div>
+<div class="body"><div class="map" id="map"></div>
+<div class="tell"><h3 id="jt"></h3><p class="mute" id="jr"></p><ol id="js"></ol></div></div>
+</div></div>
+
+<section>
+<h2>What you built, in order</h2>
+<p>Four parts. Each one only makes sense because of the one before it.</p>
+<ol class="steps" id="steps"></ol>
+</section>
+
+<section>
+<h2>The settings you chose, and why</h2>
+<table class="stack"><thead><tr><th>Setting</th><th>Your choice</th><th>Why</th></tr></thead><tbody id="set"></tbody></table>
+</section>
+
+<section>
+<h2>What the trial showed</h2>
+<p>Measured on the running trial, on 30 December 2026.</p>
+<div class="two">
+<figure><h3>Typing stays quick, and the database is next door</h3>
+<div class="bars" id="speed"></div>
+<figcaption class="mute">There and back, middle value. The full width is 150 ms, our limit for a key in the terminal. The server is in Ohio because the database is there too.</figcaption></figure>
+<figure><h3>CloudFront hangs up on a silent server</h3>
+<div class="bars" id="quiet"></div>
+<figcaption class="mute">A slow test run can print nothing for minutes. And you may read code for a while without typing. So the real server will send small signs of life in both cases.</figcaption></figure>
+</div>
+</section>
+
+<section>
+<h2>What the real site will cost a month</h2>
+<p>About $5 to $6 in total, taken from your AWS credit.</p>
+<div class="cost">
+<div><b>$0</b><span>Server</span><p>t4g.small, in AWS’s free trial until 31 December 2027</p></div>
+<div><b>$3.65</b><span>Public address</span><p>The server needs it to reach E2B, Neon and the AI services</p></div>
+<div><b>$1.60</b><span>Disk, 20 GB</span><p>Holds the system and the app, no user data</p></div>
+<div><b>$0</b><span>CloudFront</span><p>As long as we stay inside its free monthly use</p></div>
+</div>
+</section>
+
+<section>
+<h2>Take the trial down in this order</h2>
+<p>All checks are done, so nothing needs to keep running. Each part is still in use by the one above it, so start at the top.</p>
+<ol class="gone">
+<li><span><strong>Distribution.</strong> Disable it, wait until it is deployed, then delete it.</span></li>
+<li><span><strong>VPC origin.</strong> Delete it once no distribution uses it.</span></li>
+<li><span><strong>Server.</strong> Terminate it in EC2. Its disk and public address go with it.</span></li>
+<li><span><strong>Security group.</strong> Delete the one you made for the trial. The default network can stay, it is free.</span></li>
+</ol>
+</section>
+</main>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const J=[
+ {n:'Open the site',t:'A visitor opens the site',r:'This is the everyday path.',p:['you','cf','srv','cf','you'],s:['The browser connects to CloudFront over https, so nobody on the way can read it.','CloudFront passes the request along a private path. The firewall knows CloudFront and lets it in.','The server answers, and the answer goes back the same way.'],m:[0,1,2,2]},
+ {n:'Type in the terminal',t:'A visitor presses a key in the terminal',r:'107 ms there and back in the trial. Our limit is 150 ms.',p:['you','cf','srv','e2b','srv','cf','you'],s:['The key travels over a connection that stays open for the whole round.','The server passes it to that person’s own sandbox at E2B, where the code runs. Nobody’s code runs on our server.','The sandbox answers, and the letter appears on the screen.'],m:[0,0,1,2,2,2]},
+ {n:'Load a saved report',t:'A visitor opens an old report',r:'Server to database and back takes about 1 ms.',p:['you','cf','srv','db','srv','cf','you'],s:['The browser asks for the report, together with its sign-in cookie.','The server checks who is asking and reads the report from the Neon database.','The page appears. Both machines are in Ohio, so the database adds almost no waiting.'],m:[0,0,1,2,2,2]},
+ {n:'Go around CloudFront',t:'Someone tries the server’s own address',r:'We tried ports 22, 80, 443 and 8080. None of them answered.',p:['you','wall'],bad:1,s:['The server does have a public address, and somebody could find it.','The firewall has one rule: port 8080, only from CloudFront. Everything else is dropped without a reply.'],m:[0]}
+];
+const mq=matchMedia('(prefers-reduced-motion:reduce)');
+let cur=0,raf=0,wide=null;
+const L={
+ w:{vb:[1060,410],you:[90,150],cf:[335,150],srv:[640,150],db:[950,85],e2b:[950,245],wall:[497,335],vpc:[500,40,262,350],door:[500,150],turn:'M90 188V335H458'},
+ t:{vb:[380,650],you:[190,50],cf:[190,185],srv:[190,395],db:[98,592],e2b:[282,592],wall:[42,432],vpc:[44,300,292,190],door:[190,300],turn:'M118 50H13V432H19'}
+};
+const B={you:['Visitor','a browser'],cf:['CloudFront','the https address'],srv:['Server','EC2, port 8080'],db:['Neon','database'],e2b:['E2B','sandboxes']};
+const seg=(l,a,b)=>{const p=l[a],q=l[b];if(b==='wall')return l.turn;
+ if(l===L.w){const o=a==='db'||b==='db'?-14:a==='e2b'||b==='e2b'?14:0;if(o){const s=a==='srv'?[p,q]:[q,p],d=[[s[0][0],s[0][1]+o],[800,s[0][1]+o],[800,s[1][1]],s[1]];return'M'+(a==='srv'?d:d.reverse()).map(c=>c.join(' ')).join('L')}}
+ else if([a,b].some(x=>x==='db'||x==='e2b')){const k=a==='srv'?q:p,c=k[0]<190?142:238,d=[[c,425],[c,452],[k[0],452],k];return'M'+(a==='srv'?d:d.reverse()).map(c=>c.join(' ')).join('L')}
+ return`M${p.join(' ')}L${q.join(' ')}`};
+const box=(l,k)=>{const[x,y]=l[k],w=k==='srv'?170:144,on=J[cur].p.includes(k);return`<g><rect x="${x-w/2}" y="${y-36}" width="${w}" height="72" rx="11" fill="var(--panel)" stroke="${on?'var(--fill)':'var(--edge)'}" stroke-width="${on?2:1.2}"/><text x="${x}" y="${y-3}" text-anchor="middle" font-size="17" font-weight="560">${B[k][0]}</text><text class="s" x="${x}" y="${y+18}" text-anchor="middle" font-size="14">${B[k][1]}</text></g>`};
+function draw(){
+ const l=wide?L.w:L.t,j=J[cur],[W,H]=l.vb,v=l.vpc,all=[['you','cf'],['cf','srv'],['srv','db'],['srv','e2b']];
+ const used=(a,b)=>j.p.some((x,i)=>x===a&&j.p[i+1]===b);
+ const wl=l.wall,d=l.door;
+ const bars=wide?`M${v[0]} ${v[1]+14}V${d[1]-26}M${v[0]} ${d[1]+26}V${v[1]+v[3]-14}`:`M${v[0]+14} ${v[1]}H${d[0]-26}M${d[0]+26} ${v[1]}H${v[0]+v[2]-14}`;
+ $('map').innerHTML=`<svg viewBox="0 0 ${W} ${H}" style="max-width:${wide?W:420}px" role="img" aria-label="The visitor reaches the server only through CloudFront. The server sits in a private network behind a firewall, and talks to the Neon database and to E2B sandboxes.">
+ <rect x="${v[0]}" y="${v[1]}" width="${v[2]}" height="${v[3]}" rx="16" fill="var(--sunk)" stroke="var(--edge)" stroke-dasharray="5 5"/>
+ <path d="${bars}" stroke="var(--ink)" stroke-width="5" stroke-linecap="round" fill="none"/>
+ ${all.map(([a,b])=>`<path d="${seg(l,a,b)}" fill="none" stroke="${used(a,b)?'var(--fill)':'var(--edge)'}" stroke-width="${used(a,b)?2.5:1.5}"/>`).join('')}
+ ${j.bad?`<path d="${l.turn}" fill="none" stroke="var(--fill)" stroke-width="2.5" stroke-dasharray="7 6"/>`:''}
+ ${Object.keys(B).map(k=>box(l,k)).join('')}
+ ${wide?`<text x="631" y="282" text-anchor="middle" font-size="16" font-weight="560">Your private network</text><text class="s" x="631" y="303" text-anchor="middle" font-size="14">VPC in Ohio</text><text class="s" x="488" y="68" text-anchor="end" font-size="14">firewall</text><text class="s" x="457" y="137" text-anchor="middle" font-size="14">private path</text><text class="s" x="212" y="137" text-anchor="middle" font-size="14">https</text>`
+ :`<text x="190" y="478" text-anchor="middle" font-size="15" font-weight="560">Your private network</text><text class="s" x="322" y="288" text-anchor="end" font-size="14">firewall</text><text class="s" x="202" y="258" font-size="14">private path</text><text class="s" x="202" y="122" font-size="14">https</text>`}
+ ${j.bad?`<g transform="translate(${wl[0]-(wide?16:0)} ${wl[1]})"><circle r="13" fill="var(--fill)"/><path d="M-5 -5L5 5M5 -5L-5 5" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></g>${wide?'<text x="290" y="322" text-anchor="middle" font-size="15" font-weight="560">the server’s own address</text>':'<text class="s" x="58" y="338" font-size="14">no answer</text>'}`:''}
+ <circle id="dot" r="8" fill="var(--fill)" stroke="var(--panel)" stroke-width="2.5" visibility="hidden"/></svg>`;
+ run();
+}
+function run(){
+ cancelAnimationFrame(raf);const j=J[cur],l=wide?L.w:L.t,li=[...$('js').children];
+ if(mq.matches){li.forEach(x=>x.classList.add('on'));return}
+ const P=j.p.slice(1).map((b,i)=>{const e=document.createElementNS('http://www.w3.org/2000/svg','path');e.setAttribute('d',seg(l,j.p[i],b));return e}),T=1300,dot=$('dot');
+ let t0=null;dot.setAttribute('visibility','visible');
+ const f=t=>{t0??=t;const e=(t-t0)%(P.length*T+1600),i=Math.min(P.length-1,Math.floor(e/T)),x=Math.min(1,Math.max(0,(e-i*T)/T)),k=x<.5?2*x*x:1-((2-2*x)**2)/2,end=e>=P.length*T,
+  q=P[i].getPointAtLength(P[i].getTotalLength()*(end?1:k));dot.setAttribute('cx',q.x);dot.setAttribute('cy',q.y);dot.setAttribute('visibility',end&&j.bad?'hidden':'visible');
+  const s=end?j.s.length-1:j.m[i];li.forEach((c,n)=>c.classList.toggle('on',n===s));raf=requestAnimationFrame(f)};
+ raf=requestAnimationFrame(f);
+}
+function pick(i){cur=i;const j=J[i];[...$('tabs').children].forEach((b,n)=>b.setAttribute('aria-pressed',n===i));$('jt').textContent=j.t;$('jr').textContent=j.r;$('js').innerHTML=j.s.map(s=>`<li>${s}</li>`).join('');draw()}
+$('tabs').innerHTML=J.map((j,i)=>`<button type="button" id="j${i}">${j.n}</button>`).join('');
+[...$('tabs').children].forEach((b,i)=>b.addEventListener('click',()=>pick(i)));
+const size=()=>{const w=$('map').closest('.win').clientWidth>=860;if(w!==wide){wide=w;pick(cur)}};
+size();const ro=new ResizeObserver(size);ro.observe(document.querySelector('.win'));mq.addEventListener('change',()=>pick(cur));
+
+/* the same small picture, one part more each time */
+const pic=n=>{const h=k=>n===k?'var(--fill)':'var(--edge)',open=n>=3;
+ return`<svg viewBox="0 0 200 116" aria-hidden="true"><rect x="118" y="16" width="70" height="84" rx="9" fill="none" stroke="var(--edge)" stroke-dasharray="4 4"/>
+ <path d="${open?'M118 24V46M118 70V92':'M118 24V92'}" stroke="${n===3?'var(--fill)':'var(--ink)'}" stroke-width="4.5" stroke-linecap="round"/>
+ <rect x="134" y="43" width="40" height="30" rx="6" fill="var(--panel)" stroke="${h(1)}" stroke-width="2"/><path d="M141 53H158M141 62H152" stroke="${h(1)}" stroke-width="2" stroke-linecap="round"/><circle cx="166" cy="58" r="2.5" fill="${h(1)}"/>
+ ${n>=2?`<path d="M${n>3?88:62} 58H${open?132:111}" stroke="${h(2)}" stroke-width="${n===2?3:2}" stroke-linecap="round"/>`:''}
+ ${n>=4?`<rect x="48" y="43" width="42" height="30" rx="15" fill="var(--panel)" stroke="var(--fill)" stroke-width="2"/><path d="M63 57V54A6 6 0 0 1 75 54V57M61 57H77V66H61Z" fill="none" stroke="var(--fill)" stroke-width="2" stroke-linejoin="round"/><circle cx="18" cy="52" r="5.5" fill="none" stroke="var(--edge)" stroke-width="2"/><path d="M8 70A10 9 0 0 1 28 70M34 58H46" fill="none" stroke="var(--edge)" stroke-width="2" stroke-linecap="round"/>`:''}</svg>`};
+const S=[['A server that nobody can reach','EC2 is a rented computer in an AWS building. Yours runs a small test program. You left the inbound rules empty, so it was closed from its first second.'],
+ ['A private path from CloudFront','The VPC origin connects CloudFront to your network from the inside. Without it, the server would have to be open to the internet.'],
+ ['One opening in the firewall','You added a single rule: port 8080, only from CloudFront’s own group. Choosing “Anywhere” here would have undone all the rest.'],
+ ['A public address with https','The CloudFront distribution is what visitors see. It brings the encrypted address for free, so you need no domain and no certificate.']];
+$('steps').innerHTML=S.map(([t,d],i)=>`<li>${pic(i+1)}<div><h3>${t}</h3><p class="mute">${d}</p></div></li>`).join('');
+
+$('set').innerHTML=[['System','Amazon Linux 2023, Arm','Our start script is written for it. Arm servers cost less, and AWS’s free server is an Arm one.'],
+ ['Key pair','None','A key is for logging in to the server. The script sets everything up, so nobody logs in and no key can be stolen.'],
+ ['Inside connection','HTTP on port 8080','This part stays inside AWS. Visitors still use https up to CloudFront.'],
+ ['Caching','Off','CloudFront can keep copies of pages. Ours belong to one signed-in person, so a copy must never reach somebody else.'],
+ ['What is passed on','Everything, and the visitor’s address','Sign-in needs the cookies. The daily limits will need the real address.'],
+ ['Security protections','Off','This is AWS’s paid firewall service. The trial does not need it.']].map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('');
+
+const bar=(n,v,w,h,x='')=>`<div class="row"><span>${n}<b>${v}</b></span><div class="track"><i class="${h?'hot':''}" style="width:${w}%"></i>${x}</div></div>`;
+$('speed').innerHTML=bar('One key, through AWS to a sandbox','107 ms',107/1.5,1)+bar('One key, your computer straight to E2B','87 ms',87/1.5)+bar('Database, from your computer','30 ms',30/1.5)+bar('Database, from the server','1.2 ms',1.2/1.5,1);
+$('quiet').innerHTML=bar('100 seconds of silence','cut off after 90 s',90)+bar('A small sign every 15 seconds','result arrived',100,1,[15,30,45,60,75,90].map(x=>`<u style="left:${x}%"></u>`).join(''))+`<table class="idle"><tbody><tr><td>Quiet terminal, 15 minutes</td><td>connection closed</td></tr><tr><td>With a small ping every 30 seconds</td><td>still connected</td></tr></tbody></table>`;
+}
+</script>
+</body>
+</html>

@@ -56,7 +56,7 @@ import { createTools, guard } from "./tools.js";
  */
 
 /** Why a turn ended. Stored on the reply event and shown to the candidate as a note. */
-export type EndReason = "complete" | "step-limit" | "token-cap" | "timeout" | "client-gone" | "stopped" | "provider-error" | "declined" | "time-up";
+export type EndReason = "complete" | "step-limit" | "token-cap" | "timeout" | "client-gone" | "stopped" | "provider-error" | "declined" | "time-up" | "restart";
 
 /** What the browser receives, as server-sent events named by `type`. */
 export type TurnEvent =
@@ -229,6 +229,11 @@ export function stopTurnForTimeUp(attemptId: string): void {
   running.get(attemptId)?.stop("time-up");
 }
 
+/** The round is being deleted: end the running reply, if any. */
+export function dropTurn(attemptId: string): void {
+  running.get(attemptId)?.stop();
+}
+
 /** A steer's outcome, simplified: delivered (at which step), or not (and why). */
 type SteerResult = { delivered: true; step: number } | { delivered: false; reason: string };
 
@@ -363,6 +368,10 @@ export async function runTurn(
     const onGone = () => stop("client-gone");
     if (clientGone.aborted) onGone();
     else clientGone.addEventListener("abort", onGone, { once: true });
+    const serverStops = deps.work?.interrupted;
+    const onRestart = () => stop("restart");
+    if (serverStops?.aborted) onRestart();
+    else serverStops?.addEventListener("abort", onRestart, { once: true });
 
     // ---------------- 4. STREAM ----------------
     const { model, modelId, providerOptions } = provider.model(tier, recordedModel);
@@ -488,6 +497,7 @@ export async function runTurn(
       clearTimeout(turnTimer);
       clearTimeout(callTimer);
       clientGone.removeEventListener("abort", onGone);
+      serverStops?.removeEventListener("abort", onRestart);
     }
     // A drawn turn: text held back as a possible start of the marker turned out not to be one.
     const heldBack = trailerFilter?.end();
@@ -680,6 +690,8 @@ function noteFor(reason: EndReason, classified: ClassifiedError | null, lastFini
       return "Stopped: you stopped the reply.";
     case "time-up":
       return "Stopped: time ran out for this round.";
+    case "restart":
+      return "Stopped: the service was restarted. Ask again in a minute.";
     case "declined":
       return "The provider declined this request.";
     case "provider-error":

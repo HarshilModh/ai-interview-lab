@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { createApp } from "../src/app.js";
+import { createApp, SIGN_OF_LIFE_MS } from "../src/app.js";
 import type { FakeOptions, FakeStep } from "../src/assistant/providers/fake.js";
 import type { Deps } from "../src/attempts.js";
 import { loadChallenge } from "../src/challenges.js";
@@ -61,6 +61,36 @@ async function serve(script: FakeStep[] = [], opts: FakeOptions = {}, sandbox: S
 const KEYS = ["reproduce", "breakdown", "discipline", "quality", "time", "prompts", "checking", "explanation"];
 const good = (word: string): FakeStep => ({
   text: JSON.stringify({ overview: `${word} overview [#1].`, areas: KEYS.map((key) => ({ key, text: `${word} ${key}: you scored 4 of 4 [#1].` })) }),
+});
+
+describe("a narrative that takes long", () => {
+  it.each([
+    ["is sent when it is written, after signs of life", good("slow"), (j: any) => expect(JSON.stringify(j.narrative)).toContain("slow reproduce")],
+    ["that fails then says why inside the answer", { error: new Error("boom") } as FakeStep, (j: any) => expect(j).toMatchObject({ failed: expect.any(Number), error: expect.any(String) })],
+  ])("%s", async (_, step, check) => {
+    const s = await serve([step]);
+    await s.end();
+    // The keys of the assistant are asked for first, so this holds the whole work back.
+    const { store } = s;
+    const read = store.readEvents.bind(store);
+    let go!: () => void, held!: () => void;
+    const holding = new Promise<void>((r) => (held = r));
+    const gate = new Promise<void>((r) => (go = r));
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      vi.spyOn(store, "readEvents").mockImplementation(async (id) => { held(); await gate; return read(id); });
+      const answer = s.post();
+      await holding;
+      await vi.advanceTimersByTimeAsync(2 * SIGN_OF_LIFE_MS);
+      go();
+      const { status, text, json } = await answer;
+      expect([status, text.slice(0, 3)]).toEqual([200, "  {"]);
+      check(json);
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
 });
 
 describe("narrative routes", () => {

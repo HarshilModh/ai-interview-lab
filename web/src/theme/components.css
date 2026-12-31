@@ -229,6 +229,13 @@ details.test summary { display: flex; gap: 10px; padding: 6px var(--space-4); cu
 /* ---------- dialogs and blocking notices ---------- */
 .blocking { position: fixed; inset: 0; background: var(--scrim); backdrop-filter: blur(3px); display: grid; place-items: center; z-index: 50; padding: var(--space-4); animation: fade-in 160ms ease-out; }
 .blocking-card { background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--rounded-lg); padding: 22px 26px; max-width: 480px; line-height: 1.55; box-shadow: var(--shadow-lg); animation: rise-in 220ms var(--ease-out); }
+dialog.blocking { width: 100%; height: 100%; max-width: none; max-height: none; box-sizing: border-box; border: 0; color: inherit; }
+dialog.blocking:not([open]) { display: none; }
+dialog.blocking::backdrop { background: none; }
+.blocking-card ul { margin: 0 0 var(--space-2); padding-left: 18px; color: var(--text-2); }
+.blocking-card li + li { margin-top: 2px; }
+.ask-word { display: grid; gap: 6px; margin-top: var(--space-4); color: var(--text-2); font-size: var(--text-sm); }
+.ask-word strong { color: var(--ink); font-family: var(--font-mono); font-weight: 500; }
 .blocking-card h2 { margin: 0 0 var(--space-2); font: var(--type-card-title); font-weight: 600; letter-spacing: var(--tracking-card-title); }
 .blocking-card p { color: var(--text-2); margin: 0 0 var(--space-2); }
 .blocking-card .muted { color: var(--muted); }

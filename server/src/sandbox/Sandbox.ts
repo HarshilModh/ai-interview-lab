@@ -38,6 +38,8 @@ export interface ExecOptions {
   timeoutMs?: number;
   /** Called with output chunks (stdout and stderr interleaved) as they arrive. */
   onOutput?: (chunk: string) => void;
+  /** Ends a scored run in the cloud before it is done, with the signal's reason as the error. */
+  signal?: AbortSignal;
 }
 
 export interface PullOptions {

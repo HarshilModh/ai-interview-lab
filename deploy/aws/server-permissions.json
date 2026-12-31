@@ -1,0 +1,8 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    { "Sid": "ReadItsSettings", "Effect": "Allow", "Action": "ssm:GetParametersByPath", "Resource": ["arn:aws:ssm:us-east-2:*:parameter/rehearse", "arn:aws:ssm:us-east-2:*:parameter/rehearse/*"] },
+    { "Sid": "WriteItsLog", "Effect": "Allow", "Action": ["logs:CreateLogStream", "logs:PutLogEvents"], "Resource": "arn:aws:logs:us-east-2:*:log-group:/rehearse/server:*" },
+    { "Sid": "SayWhetherItAnswers", "Effect": "Allow", "Action": "cloudwatch:PutMetricData", "Resource": "*", "Condition": { "StringEquals": { "cloudwatch:namespace": "Rehearse" } } }
+  ]
+}

@@ -81,6 +81,15 @@ export class FsStore implements Store {
     if (ID_RE.test(id)) fs.rmSync(this.attemptDir(id), { recursive: true, force: true });
   }
 
+  /** Local mode deletes nothing: the player's rounds are folders on their own disk. */
+  shut(): () => void {
+    return () => {};
+  }
+  isShut(): boolean {
+    return false;
+  }
+  erase = (id: string) => this.remove(id);
+
   async addCloudUse(id: string, kind: "round" | "runs", ran: Parameters<typeof addUse>[1]): Promise<void> {
     const rec = this.read(id);
     if (rec) await this.update(id, { cloudUsage: { ...rec.cloudUsage, [kind]: addUse(rec.cloudUsage?.[kind], ran) } });

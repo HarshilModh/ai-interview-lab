@@ -51,6 +51,8 @@ function landingPage(): Plugin {
         let rel: string;
         try {
           rel = decodeURIComponent(url === "/" ? "/index.html" : url);
+          // /terms is terms.html, as in server/src/pages.ts.
+          if (/^\/[\w-]+$/.test(rel) && fs.existsSync(path.join(SITE_DIR, `${rel}.html`))) rel += ".html";
         } catch {
           return next();
         }

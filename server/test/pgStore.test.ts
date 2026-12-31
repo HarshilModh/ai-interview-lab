@@ -335,8 +335,13 @@ describe("the structure of the database", () => {
     await expect(checkVersion(db, steps)).rejects.toThrow("is at step 1, and this version needs 2. Run `npm run setup:hosted`");
     expect(await tables()).toEqual(["a", "schema_version"]);
     await migrate(db, steps);
-    await expect(checkVersion(db, steps.slice(0, 1))).rejects.toThrow("newer version");
-    await expect(migrate(db, steps.slice(0, 1))).rejects.toThrow("newer version");
+  });
+  it("an older version starts on a newer structure, and leaves it as it is", async () => {
+    const steps = [step(1, "create table a (x int)"), step(2, "create table b (x int)")];
+    await migrate(db, steps);
+    await checkVersion(db, steps.slice(0, 1));
+    expect(await migrate(db, steps.slice(0, 1))).toEqual([]);
+    expect(await tables()).toEqual(["a", "b", "schema_version"]);
   });
   it("refuses files whose numbers are not 1, 2, 3 …", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lab-sql-"));

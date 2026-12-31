@@ -15,6 +15,10 @@ interface Props {
   /** Bumped by the parent to bring the Tests tab forward (a run started). */
   showTestsSignal: number;
   onTerminalCommand: () => void;
+  /** Hosted mode: the round has used all of its sandbox time, so no terminal can be opened. */
+  sandboxTimeUp: boolean;
+  /** A terminal has closed for good, not by the person. */
+  onTerminalClosed: () => void;
   theme: ThemeName;
 }
 
@@ -22,7 +26,7 @@ interface Props {
 const TERMINAL_IDS = [1, 2];
 
 export function BottomPanel(props: Props) {
-  const { attemptId, ended, showTestsSignal, onTerminalCommand, theme } = props;
+  const { attemptId, ended, showTestsSignal, onTerminalCommand, sandboxTimeUp, onTerminalClosed, theme } = props;
   const [tab, setTab] = useState<"tests" | number>("tests");
   const [terminals, setTerminals] = useState<number[]>([]); // ids of opened terminals
   const [seenSignal, setSeenSignal] = useState(showTestsSignal);
@@ -39,6 +43,8 @@ export function BottomPanel(props: Props) {
     setTerminals((t) => t.filter((x) => x !== id));
     setTab("tests");
   };
+  /** No terminal to show. Ones that were open keep what was printed in them when the sandbox time is used up. */
+  const none = ended || (sandboxTimeUp && terminals.length === 0);
   const nextId = TERMINAL_IDS.find((n) => !terminals.includes(n)); // undefined once both are open
 
   return (
@@ -47,7 +53,7 @@ export function BottomPanel(props: Props) {
         <button role="tab" aria-selected={tab === "tests"} className={tab === "tests" ? "on" : ""} onClick={() => setTab("tests")}>
           Tests
         </button>
-        {ended ? (
+        {none ? (
           <button role="tab" aria-selected={tab === 1} className={tab === 1 ? "on" : ""} onClick={() => setTab(1)}>
             Terminal
           </button>
@@ -68,7 +74,7 @@ export function BottomPanel(props: Props) {
                 </button>
               </span>
             ))}
-            {terminals.length > 0 && nextId && (
+            {terminals.length > 0 && nextId && !sandboxTimeUp && (
               <button className="add" aria-label="Open another terminal" title="Open another terminal" onClick={() => openTerminal(nextId)}>
                 <PlusIcon />
               </button>
@@ -80,11 +86,11 @@ export function BottomPanel(props: Props) {
         <div className="bottom-pane" style={{ display: tab === "tests" ? "flex" : "none" }}>
           <TestsPanel running={props.running} output={props.output} result={props.result} error={props.runError} />
         </div>
-        {ended ? (
-          tab !== "tests" && <div className="empty">The terminal is closed because this attempt has ended.</div>
+        {none ? (
+          tab !== "tests" && <div className="empty">{ended ? "The terminal is closed because this attempt has ended." : "This round has used all of its sandbox time, so there is no terminal."}</div>
         ) : (
           // Terminals stay mounted while hidden so their sessions and scrollback survive tab switches.
-          terminals.map((id) => <TerminalPanel key={id} attemptId={attemptId} visible={tab === id} onCommand={onTerminalCommand} theme={theme} />)
+          terminals.map((id) => <TerminalPanel key={id} attemptId={attemptId} visible={tab === id} onCommand={onTerminalCommand} onClosed={onTerminalClosed} canReconnect={!sandboxTimeUp} theme={theme} />)
         )}
       </div>
     </section>

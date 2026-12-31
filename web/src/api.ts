@@ -69,9 +69,22 @@ export interface Attempt {
   timeRanOut?: boolean;
   /** When the files had to be restored from the saved versions, without the sandbox (ISO 8601). */
   filesRestored?: string | null;
+  /** Hosted mode: the round has used all of its sandbox time. No terminal and no test run, but it can be edited and finished. */
+  sandboxTimeUp?: boolean;
+  /** Hosted mode: the round has reached its storage limit, so later versions of files are missing from the replay. */
+  storageFull?: boolean;
   running?: boolean;
   /** The assistant in this attempt: off (with why, if it was asked for), or its settings and what is left. */
   assistant: AssistantView;
+}
+
+/** Hosted mode: how many rounds are left today, and why none can be started now (limits.ts, Standing). */
+export interface Limits {
+  roundsPerDay: number;
+  roundsLeft: number;
+  refusal: { limit: "ended" | "open" | "rounds" | "hours"; message: string; /** From when on it is possible again (ISO 8601). */ again: string | null } | null;
+  /** Until when rounds can be started (ISO 8601), once that is near. */
+  until: string | null;
 }
 
 // ---------------- THE ASSISTANT ----------------
@@ -503,6 +516,8 @@ export class ApiError extends Error {
     message: string,
     /** Set when a save was refused because the file changed on disk. */
     public conflict = false,
+    /** Set when a round was not started because of a limit (hosted mode). */
+    public limited = false,
   ) {
     super(message);
   }
@@ -517,14 +532,19 @@ export const TIME_UP_EVENT = "rehearse:time-up";
 export const SIGNED_OUT_EVENT = "rehearse:signed-out";
 /** Sent on `window` when the person of an open round has signed in again: what failed meanwhile can be asked for again. */
 export const SIGNED_IN_EVENT = "rehearse:signed-in";
+/** Sent on `window` when the server refuses something because the round has used all of its sandbox time (hosted mode). */
+export const SANDBOX_TIME_UP_EVENT = "rehearse:sandbox-time-up";
 const noteRefusal = (status: number, json?: any) => {
   if (typeof window === "undefined") return;
   if (json?.timeUp === true) window.dispatchEvent(new Event(TIME_UP_EVENT));
+  if (json?.sandboxTimeUp === true) window.dispatchEvent(new Event(SANDBOX_TIME_UP_EVENT));
   if (status === 401) window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
 };
 
 // Shown when fetch itself fails: the server is not running or not reachable.
-const SERVER_DOWN = "Cannot reach the server. Is `npm run dev` still running?";
+const SERVER_DOWN = import.meta.env.DEV
+  ? "Cannot reach the server. Is `npm run dev` still running?"
+  : "Cannot reach the server. It may be restarting; that takes about a minute.";
 
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   let res: Response;
@@ -546,8 +566,11 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
   }
   if (!res.ok) {
     noteRefusal(res.status, json);
-    throw new ApiError(res.status, json?.error ?? `Cannot reach the server (${res.status}).`, json?.conflict === true);
+    // Without a reason of the server, the answer is from something in front of it.
+    throw new ApiError(res.status, json?.error ?? (res.status >= 502 ? SERVER_DOWN : `Cannot reach the server (${res.status}).`), json?.conflict === true, typeof json?.limit === "string");
   }
+  // An answer that took long was begun before its result was known (slowJson in the server's app.ts).
+  if (typeof json?.failed === "number") throw new ApiError(json.failed, json.error);
   return json as T;
 }
 
@@ -562,6 +585,7 @@ export const api = {
   /** The rounds of the account, newest first. `before`: the id of the last one shown. */
   rounds: (before?: string) =>
     request<{ rounds: RoundEntry[]; more: boolean }>("GET", `/api/attempts${before ? `?before=${encodeURIComponent(before)}` : ""}`),
+  limits: () => request<Limits | null>("GET", "/api/limits"),
   health: () => request<Health>("GET", "/api/health"),
   challenges: () => request<{ challenges: ChallengeInfo[] }>("GET", "/api/challenges").then((r) => r.challenges),
   templates: () => request<{ templates: TemplateInfo[] }>("GET", "/api/templates").then((r) => r.templates),
@@ -571,6 +595,10 @@ export const api = {
   attempt: (id: string) => request<Attempt>("GET", `/api/attempts/${id}`),
   /** Abandon: ends the attempt at once, with no final run or explain step. */
   abandonAttempt: (id: string) => request<Attempt>("DELETE", `/api/attempts/${id}`),
+  /** Hosted mode: remove an ended round for good. */
+  deleteRound: (id: string) => request<unknown>("DELETE", `/api/attempts/${id}/record`),
+  /** Hosted mode: remove the account of the person who is signed in, with all its rounds. */
+  deleteAccount: () => request<unknown>("DELETE", "/api/account"),
   explain: (id: string, body: { answers: Record<string, string> } | { skip: true }) =>
     request<Attempt>("POST", `/api/attempts/${id}/explanations`, body),
   report: (id: string) => request<Report>("GET", `/api/attempts/${id}/report`),
@@ -590,7 +618,7 @@ export const api = {
    * The server refuses with a conflict if the file changed on disk, unless force is set.
    */
   writeFile: (id: string, path: string, content: string, baseVersion: string | null, force = false) =>
-    request<{ ok: true; version: string }>("PUT", file(id, path), { content, baseVersion, force }),
+    request<{ ok: true; version: string; storageFull?: boolean }>("PUT", file(id, path), { content, baseVersion, force }),
   /** Report editor activity for the session log. Never throws: logging must not interrupt editing. */
   reportEvent(id: string, type: "file-open" | "paste", data: Record<string, unknown>): void {
     fetch(`/api/attempts/${id}/events`, {

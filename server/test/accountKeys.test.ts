@@ -11,6 +11,7 @@ import { assistantFor } from "../src/assistant/AIProvider.js";
 import type { Deps } from "../src/attempts.js";
 import { config, secretFor } from "../src/config.js";
 import { createServices } from "../src/services.js";
+import { NO_LIMITS } from "./hostedApp.js";
 import { databaseOn, type Db } from "../src/store/db.js";
 import { migrate } from "../src/store/migrate.js";
 import { stubSandbox } from "./helpers.js";
@@ -47,7 +48,7 @@ const ONE: AtGitHub = { id: 1, email: "one@example.com", verified: true };
 const TWO: AtGitHub = { id: 2, email: "two@example.com", verified: true };
 const who = { github: ONE };
 const env = {
-  DATABASE_URL: "postgresql://u@localhost/x", GITHUB_CLIENT_ID: "x", GITHUB_CLIENT_SECRET: "x", REHEARSE_SECRET: "s".repeat(43),
+  DATABASE_URL: "postgresql://u@localhost/x", GITHUB_CLIENT_ID: "x", GITHUB_CLIENT_SECRET: "x", REHEARSE_SECRET: "s".repeat(43), SIGN_UPS: "open", ...NO_LIMITS,
   GEMINI_API_KEY: SERVER, ANTHROPIC_API_KEY: SERVER, REHEARSE_CREDENTIALS_FILE: path.join(root, "credentials.json"),
 };
 let pg: PGlite, db: Db, logged: string[] = [];

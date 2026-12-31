@@ -11,6 +11,8 @@ import type { LabEvent } from "../store/Store.js";
  *   manifest omits was back to its baseline content at that run. This is how edits made
  *   in the terminal show up: at the next run.
  *
+ * - a `sandbox-time-up` (hosted mode): the same list, made when the round's sandbox was removed.
+ *
  * - a `stage-unlock` that lists the path (a staged round): the file arrived with its baseline
  *   content, replacing whatever was there.
  *
@@ -54,7 +56,7 @@ export function sourcesAt(events: LabEvent[], at: number): Map<string, Exclude<F
     if (e.type === "file-save" && typeof e.data.path === "string") {
       const hash = e.data.snapshot;
       state.set(normalizePath(e.data.path), typeof hash === "string" ? { kind: "content", hash, seq: e.seq } : { kind: "not-kept", seq: e.seq });
-    } else if (e.type === "test-run" && Array.isArray(e.data.changedFiles)) {
+    } else if ((e.type === "test-run" || e.type === "sandbox-time-up") && Array.isArray(e.data.changedFiles)) {
       // The manifest is the whole workspace's difference from the baseline at this run.
       const next = new Map<string, Exclude<FileSource, { kind: "baseline" }>>();
       for (const raw of e.data.changedFiles) {

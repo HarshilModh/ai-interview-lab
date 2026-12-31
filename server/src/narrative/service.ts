@@ -3,7 +3,7 @@ import type { Deps } from "../attempts.js";
 import type { Challenge } from "../challenges.js";
 import { HttpError } from "../errors.js";
 import { reportFor } from "../finish.js";
-import type { AttemptRecord } from "../store/Store.js";
+import { RoundGone, type AttemptRecord } from "../store/Store.js";
 import { narrativeWriter, renderNarrativeMarkdown, writeNarrative, type Narrative, type NarrativeWriter } from "./write.js";
 
 /**
@@ -31,18 +31,23 @@ export async function narrativeFor(deps: Deps, rec: AttemptRecord): Promise<Narr
 }
 
 /** Attempts whose narrative is being written by this process: one paid call at a time. */
-const inFlight = new Set<string>();
+const inFlight = new Map<string, AbortController>();
+
+export const isWriting = (id: string): boolean => inFlight.has(id);
+/** The round is being deleted: end the call. */
+export const dropNarrative = (id: string): void => inFlight.get(id)?.abort(new RoundGone());
 
 /** `POST /api/attempts/:id/narrative`: write one. The saved one is replaced only on success. */
 export async function writeNarrativeFor(deps: Deps, rec: AttemptRecord, c: Challenge): Promise<NarrativeState> {
   requireEnded(rec);
   if (inFlight.has(rec.id)) throw new HttpError(409, "a narrative is already being written for this attempt");
-  inFlight.add(rec.id);
+  const control = new AbortController();
+  inFlight.set(rec.id, control);
   try {
     const { links: _links, ...report } = await reportFor(deps, rec, c);
     const events = await deps.store.readEvents(rec.id);
     const service = await assistantFor(deps, rec.owner);
-    const narrative = await writeNarrative({ service, rec, report, events });
+    const narrative = await writeNarrative({ service, rec, report, events, signal: control.signal });
     await deps.store.putNarrative(rec.id, narrative, renderNarrativeMarkdown(narrative, report));
     return { narrative, writer: narrativeWriter(service, rec) };
   } finally {

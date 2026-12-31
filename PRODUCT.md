@@ -42,7 +42,7 @@ Works today:
 Not built yet (must be labelled as such wherever shown):
 - Judged explanations. They are recorded now; the report shows the area as not yet graded.
 - Vertex AI, and using your own Claude sign-in instead of an API key.
-- More stacks than those three, more staged challenges, imported repositories, a hosted version.
+- More stacks than those three, more staged challenges, a hosted version.
 
 Terminology: attempt, challenge, ticket, stage, scored run, protected files, report, readiness band. No company names anywhere in the product or its content.
 

@@ -76,9 +76,6 @@ header.scrolled{box-shadow:none;border-bottom-color:var(--line-strong) !importan
 .hero h1{margin:0;font:600 clamp(40px,5.4vw,72px)/1.04 Geist,system-ui,sans-serif;letter-spacing:-0.045em;text-wrap:balance;max-width:11.5em}
 .hero-side{padding-bottom:6px}
 .lede{margin:0;font-size:18px;line-height:1.5;letter-spacing:-0.1px;color:var(--text-2);max-width:32em}
-.cmd{display:flex;align-items:stretch;margin-top:24px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);overflow:hidden;box-shadow:inset 0 1px 0 var(--edge-highlight)}
-.cmd input{flex:1 1 auto;min-width:0;border:0;background:transparent;color:var(--ink);font:400 13.5px/1 "Geist Mono",ui-monospace,monospace;padding:0 14px;min-height:42px}
-.cmd .btn-primary{border-radius:0;min-height:42px;min-width:84px}
 .cta-note{margin:10px 0 0;font-size:13px;color:var(--muted)}
 .cta-note code{font-family:"Geist Mono",monospace;color:var(--text-2)}
 
@@ -576,7 +573,7 @@ main{position:relative;isolation:isolate}
 @keyframes soon-blink{50%{opacity:.35}}
 .soon-points{list-style:none;margin:28px 0 0;padding:0;display:grid;gap:12px}
 .soon-points li{position:relative;display:grid;gap:2px;padding-left:22px}
-.soon-points li::before{content:"";position:absolute;left:2px;top:.55em;width:8px;height:8px;border-radius:3px;border:1px solid var(--line-strong);background:var(--fill-2)}
+.soon-points li::before{content:"";position:absolute;left:2px;top:.55em;width:9px;height:5px;border:solid var(--pass);border-width:0 0 1.5px 1.5px;transform:rotate(-45deg)}
 .soon-points b{color:var(--ink);font-weight:600}
 .soon-points span{color:var(--muted);font-size:15px}
 
@@ -690,10 +687,6 @@ body{font-size:15px}
 .eyebrow-pill{padding:0;border:0;background:none;color:var(--muted);font-size:13px;font-weight:400}
 .eyebrow-pill:hover{background:none}
 .ep-dot{box-shadow:none}
-.cmd{margin-top:20px;border-color:var(--hairline-strong)}
-.cmd input,.cmd .btn-primary{min-height:38px}
-.cmd input{font-size:12.5px}
-.cmd .btn-primary{min-width:72px;border-radius:0}
 .report-card,.rubric-card{padding:18px 20px;border-radius:12px;border-color:var(--hairline-strong)}
 .rc-head b{font-size:16px}
 .rc-head b .rc-num{font-size:40px;font-weight:500}
@@ -1001,7 +994,8 @@ main{overflow-x:clip}
 .hero .hl-accent{display:block}
 .hero-row{display:grid;grid-template-columns:minmax(0,1fr) 452px;gap:56px;align-items:start}
 .hero .lede{max-width:35em;font-size:15.5px;line-height:1.55;color:var(--muted)}
-.hero-cmd .cmd{margin-top:0}
+.hero-actions{display:flex;flex-wrap:wrap;gap:8px}
+.hero-cta .cta-note{max-width:46ch;line-height:1.5}
 .scene-hero{width:min(1240px,100vw - 48px);left:50%;margin-top:52px;transform:translateX(-50%)}
 .scene-hero.rise{animation-name:scene-in}
 @keyframes scene-in{from{opacity:0;transform:translate(-50%,18px)}to{opacity:1;transform:translateX(-50%)}}
@@ -1141,7 +1135,6 @@ main{overflow-x:clip}
 @media (max-width:960px){
 :root:not([data-theme="dark"]) .scene-hero{padding:28px 28px 0}
 .hero-row{grid-template-columns:minmax(0,1fr);gap:22px}
-.hero-cmd{max-width:520px}
 .win-app{grid-template-columns:minmax(0,1fr);grid-template-rows:46px 560px}
 .w-tree,.w-side,.w-bar .live,.w-bar .tl{display:none}
 .notes{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -1177,3 +1170,51 @@ main{overflow-x:clip}
 }
 @media (prefers-reduced-motion: reduce){.scene-hero.rise{animation:none}}
 @media (max-width:640px){:root:not([data-theme="dark"]) .stage-sky{margin-top:8px;padding:10px;border-radius:12px}}
+
+/* ---- terms and privacy ---- */
+.legal{display:grid;grid-template-columns:200px minmax(0,680px);gap:56px 72px;max-width:1120px;margin:0 auto;padding:80px 32px 112px}
+.nav-end{display:flex;align-items:center;gap:20px;margin-left:auto}
+.legal-head{grid-column:2}
+.legal-head h1{margin:0;font-size:44px;line-height:1.08;font-weight:560;letter-spacing:-0.03em}
+.legal-head p{margin:16px 0 0;max-width:34em;color:var(--text-2);font-size:18px;line-height:1.5;letter-spacing:-0.1px}
+.legal-head .legal-date{margin-top:14px;color:var(--muted);font-size:13px;letter-spacing:0}
+.legal-nav ul{position:sticky;top:88px;display:grid;gap:2px;margin:0;padding:0;list-style:none}
+.legal-nav a{display:block;padding:5px 0;color:var(--muted);font-size:13px;text-decoration:none;transition:color 150ms ease-out}
+.legal-nav a:hover{color:var(--ink)}
+.legal-text{min-width:0;color:var(--text-2);font-size:15px;line-height:1.65}
+.legal-text section + section{margin-top:44px;padding-top:44px;border-top:1px solid var(--hairline)}
+.legal-text h2{margin:0 0 12px;color:var(--ink);font-size:20px;line-height:1.3;font-weight:560;letter-spacing:-0.015em}
+.legal-text p{margin:0 0 12px;text-wrap:pretty}
+.legal-text section > :last-child{margin-bottom:0}
+.legal-text ul{display:grid;gap:8px;margin:0 0 12px;padding-left:18px}
+.legal-text li::marker{color:var(--muted)}
+.legal-text strong{color:var(--ink);font-weight:560}
+.legal-text dl{margin:0 0 16px;border:1px solid var(--hairline-strong);border-radius:12px;overflow:hidden}
+.legal-text dl > div{display:grid;grid-template-columns:168px minmax(0,1fr);gap:20px;padding:14px 18px}
+.legal-text dl > div + div,.legal-text tbody tr + tr > *{border-top:1px solid var(--hairline)}
+.legal-text dt{color:var(--ink);font-weight:560}
+.legal-text dd{margin:0}
+.legal-table{margin:0 0 16px;border:1px solid var(--hairline-strong);border-radius:12px;overflow-x:auto}
+.legal-text table{width:100%;border-collapse:collapse;font-size:14px;line-height:1.55;text-align:left}
+.legal-text th,.legal-text td{padding:14px 18px;vertical-align:top;font-weight:400}
+.legal-text thead th{padding-block:10px;border-bottom:1px solid var(--hairline-strong);background:var(--fill-1);color:var(--muted);font-size:13px}
+.legal-text tbody th{width:40%;color:var(--ink)}
+.legal-text .open{padding:1px 5px;border-radius:5px;background:var(--fail-soft);color:var(--fail)}
+@media (max-width:960px){
+.legal{grid-template-columns:minmax(0,1fr);gap:40px;padding:48px 20px 72px}
+.legal-head{grid-column:1}
+.legal-head h1{font-size:34px}
+.legal-nav{display:none}
+}
+@media (max-width:640px){
+.legal-text dl > div{grid-template-columns:minmax(0,1fr);gap:4px}
+.legal-text thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.legal-text tr,.legal-text tbody th,.legal-text tbody td{display:block;width:auto}
+.legal-text tbody tr{padding:14px 18px}
+.legal-text tbody tr + tr{border-top:1px solid var(--hairline)}
+.legal-text tbody tr + tr > *{border-top:0}
+.legal-text tbody th,.legal-text tbody td{padding:0}
+.legal-text tbody th{font-weight:560}
+.legal-text tbody td{margin-top:4px}
+.legal-text tbody td:last-child{color:var(--muted)}
+}

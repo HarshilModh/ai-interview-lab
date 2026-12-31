@@ -7,7 +7,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadChallenge, packagesOf } from "../src/challenges.js";
-import { config, ROOT } from "../src/config.js";
+import { config, listenHost, readHostedSettings, ROOT } from "../src/config.js";
 import { DockerSandbox } from "../src/sandbox/DockerSandbox.js";
 import { assistantFor } from "../src/assistant/AIProvider.js";
 import { createServices, readMode } from "../src/services.js";
@@ -61,7 +61,7 @@ async function launch(env: Record<string, string>) {
     for (let i = 0; i < 400 && !/listening/.test(out) && child.exitCode === null; i++) await new Promise((r) => setTimeout(r, 50));
     expect(out).toMatch(/listening/);
   };
-  return { port, exit, listening, out: () => out };
+  return { port, exit, listening, out: () => out, kill: (signal: NodeJS.Signals) => child.kill(signal) };
 }
 
 /** Every setting of hosted mode. The programs started here reach a Postgres in this test process. */
@@ -150,6 +150,46 @@ describe("local mode", () => {
   });
 });
 
+/** Whether another address of this computer connects. Null: it has no network, so there is none to try. */
+async function reachable(port: number): Promise<boolean | null> {
+  const other = Object.values(os.networkInterfaces()).flat().find((n) => n && n.family === "IPv4" && !n.internal);
+  if (!other) return null;
+  return new Promise((resolve) => {
+    const c = net.connect({ host: other.address, port, timeout: 3000 });
+    c.once("connect", () => (c.destroy(), resolve(true)));
+    c.once("error", () => resolve(false));
+    c.once("timeout", () => (c.destroy(), resolve(false)));
+  });
+}
+
+describe("who can connect", () => {
+  const publicly = { ...hostedEnv(1), PUBLIC_SERVICE: "on", PUBLIC_URL: "https://rehearse.example" };
+
+  it("others only when hosted mode is a public service at an encrypted address", () => {
+    expect(listenHost("hosted", publicly)).toBe("0.0.0.0");
+    expect(listenHost("hosted", { ...publicly, PUBLIC_SERVICE: undefined })).toBe("127.0.0.1");
+    expect(listenHost("hosted", { ...publicly, PUBLIC_SERVICE: "off" })).toBe("127.0.0.1");
+    expect(listenHost("hosted", hostedEnv(1))).toBe("127.0.0.1");
+    expect(listenHost("local", publicly)).toBe("127.0.0.1");
+    expect(listenHost("local", { PUBLIC_SERVICE: "nonsense" })).toBe("127.0.0.1");
+    expect(() => listenHost("hosted", { ...publicly, PUBLIC_SERVICE: "yes" })).toThrow('PUBLIC_SERVICE must be "on" or "off"');
+  });
+
+  it("a public service without encryption does not start, and the setting is named", async () => {
+    const s = await launch({ ...hostedEnv(ports.prepared), REHEARSE_MODE: "hosted", PUBLIC_SERVICE: "on", PUBLIC_URL: "http://localhost:5173" });
+    expect(await s.exit).toBe(1);
+    expect(s.out()).toMatch(/PUBLIC_SERVICE is on, but PUBLIC_URL is not an https address/);
+    expect(s.out()).not.toMatch(/listening/);
+  });
+
+  it("local mode ignores the setting", async () => {
+    const s = await launch({ ...publicly, REHEARSE_MODE: "local" });
+    await s.listening();
+    expect(s.out()).toContain("http://127.0.0.1:");
+    expect(await reachable(s.port)).not.toBe(true);
+  });
+});
+
 describe("local mode with every hosted setting in place", () => {
   it("asks nobody to sign in, loads none of the hosted libraries and contacts no service", async () => {
     let contacted = 0;
@@ -174,6 +214,12 @@ describe("hosted mode", () => {
     expect(await s.exit).toBe(1);
     expect(s.out()).toContain(`Hosted mode needs ${name} in .env. See "Hosted mode" in .env.example`);
     expect(s.out()).not.toMatch(/listening|a-password|github-secret|sssss|    at /);
+  });
+
+  it("lets new people in only when it was told to", () => {
+    const signUps = (value?: string) => readHostedSettings({ ...hostedEnv(1), ...(value === undefined ? {} : { SIGN_UPS: value }) }).signUps;
+    expect([signUps(), signUps(" "), signUps("closed"), signUps("open")]).toEqual([false, false, false, true]);
+    expect(() => signUps("yes")).toThrow("SIGN_UPS");
   });
 
   it("does not start on a database that is not prepared, names the command, and changes nothing in it", async () => {
@@ -217,15 +263,10 @@ describe("hosted mode", () => {
     expect(await (await fetch(`http://127.0.0.1:${s.port}/api/me`)).json()).toEqual({ mode: "hosted", user: null });
     expect((await fetch(`http://127.0.0.1:${s.port}/api/health`)).status).toBe(401);
     expect(loads(s.out()), "the check in local mode sees what is loaded").toEqual(["loads better-auth", "loads e2b", "loads pg"]);
-    const other = Object.values(os.networkInterfaces()).flat().find((n) => n && n.family === "IPv4" && !n.internal);
-    if (!other) return; // a computer without a network has no other address to try
-    const answer = await new Promise((resolve) => {
-      const c = net.connect({ host: other.address, port: s.port, timeout: 3000 });
-      c.once("connect", () => (c.destroy(), resolve("connected")));
-      c.once("error", () => resolve("refused"));
-      c.once("timeout", () => (c.destroy(), resolve("refused")));
-    });
-    expect(answer).toBe("refused");
+    expect(await reachable(s.port)).not.toBe(true);
+    // Asked to stop, it does so by itself and in good order.
+    s.kill("SIGTERM");
+    expect(await s.exit).toBe(0);
   });
 });
 

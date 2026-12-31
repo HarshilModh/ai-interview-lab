@@ -205,8 +205,12 @@ describe.skipIf(!dockerReady)("terminal (needs Docker)", () => {
     t.ws.close();
     await t.closed;
     await poll(() => terminals.count(a.id) === 0, 15_000, "terminal to close");
-    await new Promise((r) => setTimeout(r, 800));
-    const ps = (await sandbox.exec(a.id, ["sh", "-c", "ps -eo comm,args --no-headers"])).output;
+    // On a busy computer the clean-up takes longer than usual.
+    let ps = "pkill";
+    for (let i = 0; i < 10 && /pkill/.test(ps); i++) {
+      await new Promise((r) => setTimeout(r, 800));
+      ps = (await sandbox.exec(a.id, ["sh", "-c", "ps -eo comm,args --no-headers"])).output;
+    }
     expect(ps).not.toMatch(/^bash/m);
     expect(ps).not.toMatch(/sleep (300|200)/);
     expect(ps).toMatch(/sleep infinity/);

@@ -21,7 +21,7 @@ export const EXPLANATION_LIMIT = 600;
 const finalRunsInFlight = new Set<string>();
 
 /** A test run or a final run is going on for this attempt, so it must not finish, explain or end yet. */
-const busy = (attemptId: string) => isRunning(attemptId) || finalRunsInFlight.has(attemptId);
+export const busy = (attemptId: string) => isRunning(attemptId) || finalRunsInFlight.has(attemptId);
 
 /** Assemble the report from stored data and save both forms. The only writer of report files. */
 export async function writeReport(
@@ -43,7 +43,7 @@ export async function writeReport(
     challenge: { id: c.id, title: c.title, stack: c.stackName ?? c.stack },
     record: {
       bugIds: rec.bugIds, bugTests: resolveBugTests(rec, c), createdAt: rec.createdAt, lastScore: rec.lastScore, assistant: rec.assistant,
-      template: rec.template ?? null, stages: rec.stages,
+      template: rec.template ?? null, stages: rec.stages, storageFull: rec.storageFull,
     },
     // A round started with a template uses its limit (null: none); otherwise the challenge's.
     facts: {
@@ -157,7 +157,7 @@ const timeUpInFlight = new Map<string, Promise<void>>();
 const WAIT_STEP_MS = 100;
 const WAIT_LIMIT_MS = 10 * 60_000;
 
-function disarmDeadline(id: string): void {
+export function disarmDeadline(id: string): void {
   const t = timers.get(id);
   if (t) clearTimeout(t);
   timers.delete(id);
@@ -175,6 +175,11 @@ export function armDeadline(deps: Deps, rec: AttemptRecord): void {
   }, ms);
   t.unref?.();
   timers.set(rec.id, t);
+}
+
+/** When the server stops. The next start arms them again, and finishes what came due meanwhile. */
+export function disarmDeadlines(): void {
+  for (const id of [...timers.keys()]) disarmDeadline(id);
 }
 
 /** When the server starts: a timer for every active timed attempt (at once when already due). */
@@ -200,6 +205,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export function finishForTimeUp(deps: Deps, id: string): Promise<void> {
   const inFlight = timeUpInFlight.get(id);
   if (inFlight) return inFlight;
+  if (deps.work?.stopping) return Promise.resolve(); // the next start does it
   const run = (async () => {
     const rec = await deps.store.get(id);
     if (!rec || rec.status !== "active" || !pastDeadline(rec.deadline)) return;
@@ -218,6 +224,7 @@ export function finishForTimeUp(deps: Deps, id: string): Promise<void> {
     }
   })().finally(() => timeUpInFlight.delete(id));
   timeUpInFlight.set(id, run);
+  deps.work?.track(run);
   return run;
 }
 
@@ -230,9 +237,9 @@ export const timeUpFinishing = (id: string) => timeUpInFlight.has(id);
  */
 export function resumeFinalRun(deps: Deps, rec: AttemptRecord, c: Challenge, events: { type: string }[]): void {
   if (rec.status !== "finishing" || !finalRunMissing(events as any)) return;
-  if (busy(rec.id)) return;
+  if (busy(rec.id) || deps.work?.stopping) return;
   finalRunsInFlight.add(rec.id);
-  void (async () => {
+  const run = (async () => {
     try {
       await collectAndStop(deps, rec.id); // still there if it could not be reached when the round was finished
       await runTests(deps, rec, c, () => {});
@@ -244,6 +251,7 @@ export function resumeFinalRun(deps: Deps, rec: AttemptRecord, c: Challenge, eve
       finalRunsInFlight.delete(rec.id);
     }
   })();
+  deps.work?.track(run);
 }
 
 /**

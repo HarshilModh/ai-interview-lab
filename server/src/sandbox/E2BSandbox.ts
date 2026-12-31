@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import * as e2b from "e2b";
+import { alertOwner } from "../alert.js";
 import { clock } from "../clock.js";
 import { CANDIDATE_ENV, imageName, MACHINE } from "./cloudImage.js";
 import { CloudPlaces } from "./cloudPlaces.js";
@@ -103,9 +104,15 @@ const NO_CREDIT = "E2B runs no more sandboxes for this account: its credit is us
 /** Say it so that the candidate may read it. */
 function explain(e: unknown): SandboxError {
   if (e instanceof SandboxError) return e;
-  if (e instanceof e2b.AuthenticationError) return new SandboxError(CORRECT_KEY.message);
+  if (e instanceof e2b.AuthenticationError) {
+    alertOwner("e2b", "E2B refuses the key, so no round can run.");
+    return new SandboxError(CORRECT_KEY.message);
+  }
   if (e instanceof e2b.TemplateNotFoundError) return new SandboxError(RUN_SETUP.message);
-  if (isBlocked(e)) return new SandboxError(NO_CREDIT);
+  if (isBlocked(e)) {
+    alertOwner("e2b", "E2B runs no more sandboxes for this account: its credit is used up, a spending limit was reached, or it was blocked.");
+    return new SandboxError(NO_CREDIT);
+  }
   if (e instanceof e2b.RateLimitError) return new SandboxError("Too many cloud sandboxes are in use. Try again in a few minutes.");
   if (e instanceof e2b.NotEnoughSpaceError) return new SandboxError(DISK_FULL);
   // The details are for the log only, and never with a key in them.
@@ -149,6 +156,9 @@ export class E2BSandbox implements Sandbox {
   /** Tells the machines of this server from those of one before it. */
   private readonly server = randomUUID();
   private timer: NodeJS.Timeout | null = null;
+  /** Rounds whose machine could not be removed. It is tried again. */
+  private readonly unremoved = new Set<string>();
+  private triedAt = 0;
 
   constructor(private readonly options: E2BSandboxOptions) {
     this.library = options.library ?? e2b;
@@ -268,13 +278,30 @@ export class E2BSandbox implements Sandbox {
       log: explain,
     }, info, machine, place);
     const round: Round = { life, copy: machine && copyOf(machine) };
-    this.timer ??= setInterval(() => void this.tend(), TEND_EVERY_MS).unref();
+    this.tendRegularly();
     return round;
+  }
+
+  private tendRegularly(): void {
+    this.timer ??= setInterval(() => void this.tend(), TEND_EVERY_MS).unref();
   }
 
   /** Pause, extend and refresh the machines of the rounds. Called every few seconds. */
   async tend(): Promise<void> {
     await Promise.all([...this.rounds.values()].map((round) => round?.life.tend()));
+    if (this.unremoved.size > 0 && clock.now() - this.triedAt >= REMEMBER_MS) await this.removeAgain();
+  }
+
+  private async removeAgain(): Promise<void> {
+    this.triedAt = clock.now();
+    for (const attempt of this.unremoved) {
+      try {
+        for (const { sandboxId } of await this.listed({ kind: "round", attempt })) await this.machines.remove(sandboxId);
+        this.unremoved.delete(attempt);
+      } catch {
+        return; // it was reported the first time; it ends with its time limit, or when the server starts again
+      }
+    }
   }
 
   private used(attemptId: string, kind: MachineUse["kind"], from: number, to: number): void {
@@ -386,7 +413,11 @@ export class E2BSandbox implements Sandbox {
       this.rounds.set(attemptId, null);
       await round?.life.end();
     } catch (e) {
-      if (!isGone(e)) explain(e);
+      if (isGone(e)) return;
+      explain(e);
+      this.unremoved.add(attemptId);
+      this.triedAt = clock.now();
+      this.tendRegularly();
     }
   }
 
@@ -530,13 +561,14 @@ export class E2BSandbox implements Sandbox {
     });
     let timer: NodeJS.Timeout | undefined;
     const limit = new Promise<"timeout">((resolve) => { timer = setTimeout(() => resolve("timeout"), timeoutMs); });
+    const stopped = new Promise<never>((_, reject) => opts.signal?.addEventListener("abort", () => reject(opts.signal!.reason), { once: true }));
     try {
       const ended = running.wait().then((r) => r.exitCode, (e) => {
         if (e instanceof e2b.CommandExitError) return e.exitCode;
         throw e;
       });
       quiet(ended); // when the limit comes first
-      const first = await Promise.race([ended, limit]);
+      const first = await Promise.race([ended, limit, stopped]);
       if (first !== "timeout") return { exitCode: first, timedOut: false, output };
       full = true; // nothing more is passed on
       quiet(running.kill());
@@ -554,8 +586,11 @@ export class E2BSandbox implements Sandbox {
       const from = clock.now();
       let machine: Machine | undefined;
       try {
+        opts.signal?.throwIfAborted();
         machine = await this.create(spec.deps, "run", spec.attemptId, timeoutMs + RUN_EXTRA_MS);
+        opts.signal?.throwIfAborted();
         await this.send(machine, "/workspace", readFolder(spec.workDir));
+        opts.signal?.throwIfAborted();
         const result = await this.run(machine, cmd, opts, timeoutMs);
         if (result.timedOut) return result;
         try {

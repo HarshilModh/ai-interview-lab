@@ -127,7 +127,9 @@ button.signin-button:hover:not(:disabled) svg { transform: none; }
 
 .limit-notice { margin-bottom: 10px; padding: 14px 18px; }
 .limit-notice span { color: var(--text-2); font-size: 13px; }
-.rounds-left { color: var(--muted); font-size: 13px; }
+.rounds-left { display: inline-flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
+.promo-open { min-height: 28px; padding: 0 2px; border: 0; background: none; box-shadow: none; color: var(--ink); font: inherit; text-decoration: underline; text-decoration-color: var(--hairline-strong); text-underline-offset: 3px; }
+.promo-open:hover:not(:disabled) { background: none; text-decoration-color: currentColor; }
 
 /* ---------- my rounds ---------- */
 .home-link { color: inherit; text-decoration: none; border-radius: var(--rounded-md); }
@@ -175,4 +177,8 @@ a.round-row:hover .round-go { color: var(--ink); }
   .continue .button { flex: 1; }
   .account-button { padding: 3px; }
   .picker-bar .account-name { display: none; }
+}
+.blocking-card .ask-word + .field-error { margin: 8px 0 0; color: var(--fail); }
+@media (max-width: 560px) {
+  .limit-notice { flex-direction: column; align-items: flex-start; gap: 12px; }
 }

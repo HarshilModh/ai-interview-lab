@@ -86,6 +86,8 @@ export interface Limits {
   refusal: { limit: "ended" | "open" | "rounds" | "hours"; message: string; /** From when on it is possible again (ISO 8601). */ again: string | null } | null;
   /** Until when rounds can be started (ISO 8601), once that is near. */
   until: string | null;
+  /** Whether a promo code would give this person more rounds a day. */
+  promo: boolean;
   /** The email address of whoever runs the service, when there is one. */
   contact: string | null;
 }
@@ -597,6 +599,8 @@ export const api = {
   rounds: (before?: string) =>
     request<{ rounds: RoundEntry[]; more: boolean }>("GET", `/api/attempts${before ? `?before=${encodeURIComponent(before)}` : ""}`),
   limits: () => request<Limits | null>("GET", "/api/limits"),
+  /** More rounds a day. Answers with the limits that hold from now on. */
+  usePromoCode: (code: string) => request<Limits>("POST", "/api/promo", { code }),
   health: () => request<Health>("GET", "/api/health"),
   challenges: () => request<{ challenges: ChallengeInfo[] }>("GET", "/api/challenges").then((r) => r.challenges),
   templates: () => request<{ templates: TemplateInfo[] }>("GET", "/api/templates").then((r) => r.templates),

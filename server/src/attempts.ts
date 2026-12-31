@@ -46,7 +46,7 @@ export interface Deps {
   /** Close an attempt's terminals and say why, while the attempt goes on. */
   closeTerminals?: (attemptId: string, message: string) => Promise<void>;
   /** Hosted mode only: how much people may use (limits.ts). */
-  limits?: { settings: LimitSettings; standing(owner: string): Promise<Standing>; tidy(): Promise<void> };
+  limits?: { settings: LimitSettings; standing(owner: string): Promise<Standing>; redeem(owner: string, code: unknown): Promise<Standing>; tidy(): Promise<void> };
   /** Hosted mode only: whom people can write to. */
   contactEmail?: string;
   /** Hosted mode only: requests per minute. */

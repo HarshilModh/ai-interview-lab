@@ -38,8 +38,8 @@ describe("the settings of the public service", () => {
   });
 
   it("only what the server uses is sent", () => {
-    const { send, left } = checkOnline({ ...GOOD, GEMINI_API_KEY: "my-own-key", LIMIT_ROUNDS_PER_DAY: "3", LIMIT_OPEN_ROUNDS: " ", CONTACT_EMAIL: "me@example.com" }, {});
-    expect([...send.keys()].sort()).toEqual([...Object.keys(GOOD), "LIMIT_ROUNDS_PER_DAY", "CONTACT_EMAIL"].sort());
+    const { send, left } = checkOnline({ ...GOOD, GEMINI_API_KEY: "my-own-key", LIMIT_ROUNDS_PER_DAY: "3", LIMIT_OPEN_ROUNDS: " ", CONTACT_EMAIL: "me@example.com", PROMO_CODE: "friends-of-2027", PROMO_ROUNDS_PER_DAY: "10" }, {});
+    expect([...send.keys()].sort()).toEqual([...Object.keys(GOOD), "LIMIT_ROUNDS_PER_DAY", "CONTACT_EMAIL", "PROMO_CODE", "PROMO_ROUNDS_PER_DAY"].sort());
     expect(left).toEqual(["GEMINI_API_KEY"]);
   });
 
@@ -50,6 +50,7 @@ describe("the settings of the public service", () => {
     ["a service that nobody can reach", { PUBLIC_SERVICE: "off" }, "PUBLIC_SERVICE"],
     ["a wrong contact address", { CONTACT_EMAIL: "me@example" }, "CONTACT_EMAIL"],
     ["two contact addresses", { CONTACT_EMAIL: "me@example.com,you@example.com" }, "CONTACT_EMAIL"],
+    ["a promo code that is easy to guess", { PROMO_CODE: "abc" }, "PROMO_CODE"],
     ["a wrong limit", { LIMIT_ROUND_HOURS: "lots" }, "LIMIT_ROUND_HOURS"],
     ["a pooled database", { DATABASE_URL: "postgresql://u:db-pass@ep-one-pooler.example.com/n" }, "pooled"],
     ["the database one develops with", { DATABASE_URL: "postgresql://u:own-pass@dev.example.com/n" }, "the one you develop with"],

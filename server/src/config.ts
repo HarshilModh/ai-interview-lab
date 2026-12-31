@@ -214,6 +214,8 @@ export interface LimitSettings {
   roundsEndAt: number | null;
   /** The GitHub accounts without limits, by their numbers: the owner's own. */
   notFor: string[];
+  /** The code that gives whoever enters it more rounds a day. Null: there is none. */
+  promo: { code: string; roundsPerDay: number } | null;
 }
 
 /** Hosted mode's limits. Throws when one cannot be right, with its name: a mistake must not switch a limit off. */
@@ -235,6 +237,10 @@ export function readLimits(env: Env = process.env): LimitSettings {
   const notFor = nonEmpty(env.LIMIT_NOT_FOR)?.split(",").map((n) => n.trim()) ?? [];
   // A number stays with an account; a name can be changed, and then belong to somebody else.
   if (!notFor.every((n) => /^[1-9]\d*$/.test(n))) throw new Error("LIMIT_NOT_FOR in .env must be numbers of GitHub accounts, with commas between them.");
+  const code = nonEmpty(env.PROMO_CODE)?.trim();
+  // Short ones could be guessed. The value is not repeated in the message, which ends up in the log.
+  if (code !== undefined && !/^[a-z0-9_-]{8,40}$/i.test(code)) throw new Error("PROMO_CODE in .env must be 8 to 40 letters, digits, dashes or underscores, or empty.");
+  const promoRounds = read("PROMO_ROUNDS_PER_DAY", 10, true);
   return {
     roundsPerDay: read("LIMIT_ROUNDS_PER_DAY", 2, true),
     openRounds: read("LIMIT_OPEN_ROUNDS", 1, true),
@@ -244,6 +250,7 @@ export function readLimits(env: Env = process.env): LimitSettings {
     databaseBytes: read("LIMIT_DATABASE_MB", 1000, false) * 1024 * 1024,
     roundsEndAt: lastDayAt === null ? null : lastDayAt + 24 * 3600_000,
     notFor,
+    promo: code === undefined ? null : { code, roundsPerDay: promoRounds },
   };
 }
 

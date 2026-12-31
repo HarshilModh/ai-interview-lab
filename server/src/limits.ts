@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { alertOwner } from "./alert.js";
 import { listChallenges } from "./challenges.js";
 import { clock } from "./clock.js";
@@ -21,6 +21,9 @@ import type { AttemptRecord } from "./store/Store.js";
 // in UTC. Requests per minute are in requests.ts.
 //
 // The accounts in LIMIT_NOT_FOR can always start a round, and its sandboxes may run for any time. Their use is counted all the same.
+//
+// Whoever enters PROMO_CODE may start more rounds a day from then on. It is kept with the account, and it
+// ends for everybody when the code is changed or taken away. No other limit changes with it.
 
 /** Any fixed number: starts of one person wait for each other. */
 const LOCK = 7_346_202;
@@ -59,6 +62,8 @@ export interface Standing {
   refusal: Refusal | null;
   /** Until when rounds can be started (ISO 8601), once that is near. */
   until: string | null;
+  /** Whether a promo code would give this person more rounds a day. */
+  promo: boolean;
 }
 
 export class Limits {
@@ -78,12 +83,37 @@ export class Limits {
   /** For the start screen. The start itself checks again. */
   async standing(db: Db, owner: string): Promise<Standing> {
     const { person, free } = await this.personOf(db.query, owner);
-    if (free) return { roundsPerDay: this.settings.roundsPerDay, roundsLeft: null, refusal: null, until: null };
+    if (free) return { roundsPerDay: this.settings.roundsPerDay, roundsLeft: null, refusal: null, until: null, promo: false };
     return this.look(db.query, owner, person, clock.now());
   }
 
+  /** What is stored of the promo code. In any case, because it may be typed by hand. */
+  private markOf(code: string): string {
+    return createHmac("sha256", this.secret).update(`promo ${code.trim().toLowerCase()}`).digest("base64url");
+  }
+
+  /** Somebody entered a promo code. Throws when it is not the one. */
+  async redeem(db: Db, owner: string, code: unknown): Promise<Standing> {
+    const { promo } = this.settings;
+    const mark = promo && this.markOf(promo.code);
+    if (!mark || typeof code !== "string" || !timingSafeEqual(Buffer.from(this.markOf(code)), Buffer.from(mark))) {
+      throw new HttpError(400, "This promo code is not valid.");
+    }
+    await db.query("insert into promo_uses (owner, code) values ($1, $2) on conflict (owner) do update set code = excluded.code, used_at = now()", [owner, mark]);
+    return this.standing(db, owner);
+  }
+
+  /** How many rounds this person may start on a day, and whether a promo code would make it more. */
+  private async allowance(query: Query, owner: string): Promise<{ roundsPerDay: number; promo: boolean }> {
+    const { roundsPerDay, promo } = this.settings;
+    if (!promo || promo.roundsPerDay <= roundsPerDay) return { roundsPerDay, promo: false };
+    const used = await query("select 1 as yes from promo_uses where owner = $1 and code = $2", [owner, this.markOf(promo.code)]);
+    return used.length ? { roundsPerDay: promo.roundsPerDay, promo: false } : { roundsPerDay, promo: true };
+  }
+
   private async look(query: Query, owner: string, person: string, now: number): Promise<Standing> {
-    const { roundsPerDay, openRounds, serviceHoursPerDay, roundsEndAt } = this.settings;
+    const { openRounds, serviceHoursPerDay, roundsEndAt } = this.settings;
+    const { roundsPerDay, promo } = await this.allowance(query, owner);
     // Not one whose time is up, which the server is finishing, nor one that can no longer be opened to end it.
     const [{ open }] = await query<{ open: number }>(
       `select count(*)::int as open from rounds
@@ -108,7 +138,7 @@ export class Limits {
         ? { limit: "hours", again, message: "The free sandbox time that everybody shares is used up for today. Rounds in progress go on." }
       : null;
     const until = now < endsAt && now >= endsAt - SAID_BEFORE_MS ? new Date(endsAt).toISOString() : null;
-    return { roundsPerDay, roundsLeft: Math.max(0, roundsPerDay - started), refusal, until };
+    return { roundsPerDay, roundsLeft: Math.max(0, roundsPerDay - started), refusal, until, promo };
   }
 
   /** Count a round that is being stored in this transaction. Throws when it may not be started. Returns whether it is one without limits. */

@@ -1,0 +1,8 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    { "Sid": "OnlyThisCommand", "Effect": "Allow", "Action": "ssm:SendCommand", "Resource": "arn:aws:ssm:us-east-2:*:document/Rehearse-Version" },
+    { "Sid": "OnlyOnThisServer", "Effect": "Allow", "Action": "ssm:SendCommand", "Resource": "arn:aws:ec2:us-east-2:*:instance/*", "Condition": { "StringEquals": { "ssm:resourceTag/Name": "rehearse" } } },
+    { "Sid": "ReadItsAnswer", "Effect": "Allow", "Action": "ssm:GetCommandInvocation", "Resource": "*" }
+  ]
+}

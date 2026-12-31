@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "2.2",
+  "description": "Change the public service to a version of ai-interview-lab. It goes back by itself when that version does not answer.",
+  "parameters": {
+    "Image": {
+      "type": "String",
+      "description": "The image, by its digest",
+      "allowedPattern": "^ghcr\\.io/harshilmodh/ai-interview-lab@sha256:[0-9a-f]{64}$"
+    }
+  },
+  "mainSteps": [
+    {
+      "action": "aws:runShellScript",
+      "name": "version",
+      "inputs": { "timeoutSeconds": "600", "runCommand": ["/usr/local/bin/rehearse version '{{ Image }}'"] }
+    }
+  ]
+}

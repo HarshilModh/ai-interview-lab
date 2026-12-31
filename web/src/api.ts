@@ -354,6 +354,14 @@ export interface Narrative {
   usage: { inputTokens: number; outputTokens: number };
   overview: NarrativeParagraph;
   areas: (NarrativeParagraph & { key: string })[];
+  /** Absent on narratives written before explanations were judged. */
+  explanations?: Judgement[];
+}
+/** The model's judgement of one explanation. `id` is the ticket's, or S2 for stage 2. */
+export interface Judgement {
+  id: string;
+  verdict: "right" | "partly" | "wrong";
+  text: string;
 }
 export type NarrativeWriter = { available: true; provider: string; modelId: string } | { available: false; reason: string };
 export interface NarrativeState {

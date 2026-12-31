@@ -1,9 +1,9 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { Narrative, NarrativeState } from "../api";
-import { AreaNote, NarrativeSection } from "./Narrative";
-import { citationPieces, missingCitations } from "./narrativeModel";
+import type { Narrative, NarrativeState, Report } from "../api";
+import { AreaNote, Explanation, NarrativeSection } from "./Narrative";
+import { citationPieces, explanationSummary, missingCitations } from "./narrativeModel";
 
 /** Task 6.1: how citations are drawn, and when the narrative can be written. */
 
@@ -46,6 +46,28 @@ describe("citations", () => {
 
   it("says when an area has no paragraph", () => {
     expect(renderToStaticMarkup(createElement(AreaNote, { attemptId: "abc12", paragraph: null }))).toContain("No paragraph written.");
+  });
+});
+
+describe("judged explanations", () => {
+  const given = (...texts: (string | null)[]) => ({ tickets: texts.map((explanation, i) => ({ id: `T${i + 1}`, explanation })) }) as unknown as Report;
+  const judgedAs = (...verdicts: ("right" | "partly" | "wrong")[]): Narrative => ({ ...narrative, explanations: verdicts.map((verdict, i) => ({ id: `T${i + 1}`, verdict, text: "t" })) });
+
+  it("sums them up in the scorecard, or says why there is nothing", () => {
+    expect(explanationSummary(given(null), judgedAs())).toBe("You gave no explanations.");
+    expect(explanationSummary(given("a"), null)).toContain("Not judged yet");
+    expect(explanationSummary(given("a"), narrative)).toContain("Rewrite it to have them judged");
+    expect(explanationSummary(given("a", "b", "c", "d", null), judgedAs("right", "partly", "wrong"))).toBe(
+      "1 of 4 right, 1 partly right, 1 not right, 1 not judged. The model's judgement, not part of the band.",
+    );
+    const staged = { tickets: [], stages: [{ number: 1, status: "passed", explanation: "a" }, { number: 2, status: "not reached" }] } as unknown as Report;
+    expect(explanationSummary(staged, judgedAs("right"))).toMatch(/^1 of 1 right\. /);
+  });
+
+  it("shows the verdict in words beside the explanation, and nothing before it is judged", () => {
+    const show = (judgement?: NonNullable<Narrative["explanations"]>[number]) => renderToStaticMarkup(createElement(Explanation, { text: "Mine.", judgement }));
+    expect(show()).toBe("<dt>Your explanation</dt><dd>Mine.</dd>");
+    expect(show({ id: "T1", verdict: "wrong", text: "Another <cause>." })).toMatch(/The model&#x27;s view.*>Not right<\/span> Another &lt;cause&gt;\./);
   });
 });
 

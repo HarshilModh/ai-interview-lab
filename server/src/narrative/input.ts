@@ -1,5 +1,5 @@
 import { redact } from "../assistant/providerErrors.js";
-import { unitsOf } from "../grading/outcome.js";
+import { stageKey, unitsOf } from "../grading/outcome.js";
 import type { Report } from "../grading/report.js";
 import { buildTimeline, cut, type ReplayStep } from "../replay/timeline.js";
 import type { AttemptRecord, LabEvent } from "../store/Store.js";
@@ -11,6 +11,8 @@ import type { AttemptRecord, LabEvent } from "../store/Store.js";
  * Both are built from allow-lists, so no workspace file content, snapshot, credential, or
  * fallible round's rate or cap can reach the provider:
  *   - the report's fields are picked one by one (planted flaws lose their code),
+ *   - of the reference fixes, only the words for a bug or stage that the candidate explained are
+ *     sent, to judge the explanation by; the report already shows them,
  *   - the log lines come from the replay timeline's steps, which already leave hashes and
  *     hidden settings out, and pasted or saved text is not in the log at all,
  *   - anything shaped like a key in what the candidate typed is masked.
@@ -40,6 +42,14 @@ const STAGED_NAMES: Partial<Record<(typeof SIGNAL_KEYS)[number], string>> = {
 
 /** The keys of the areas the report scores: the ones the model writes a paragraph for. */
 export const scoredAreas = (report: Report) => report.areas.filter((a) => a.score !== null).map((a) => a.key);
+
+/** What the candidate explained, each with what the report says is right. `id` is a ticket's, or S2 for stage 2. */
+export function explained(report: Report): { id: string; problem: string; reference: string; explanation: string }[] {
+  const all = report.stages
+    ? report.stages.flatMap((s) => (s.status === "not reached" ? [] : [{ id: stageKey(s.number), problem: s.title, reference: s.approach, explanation: s.explanation }]))
+    : report.tickets.map((t) => ({ id: t.id, problem: t.ticket, reference: t.fix, explanation: t.explanation }));
+  return all.flatMap((x) => (x.explanation ? [{ ...x, explanation: x.explanation }] : []));
+}
 
 function reportSummary(report: Report): object {
   const signals = (report.signals ?? {}) as unknown as Record<string, unknown>;
@@ -159,12 +169,15 @@ export function narrativeInput(
   const log = rec.stages
     ? compactLog(events, rec.createdAt, Object.values(unitsOf({ bugIds: [], bugTests: null, stages: rec.stages }).tests ?? {}).flat(), "stages")
     : compactLog(events, rec.createdAt, rec.targetTests);
+  const explanations = explained(report);
   const text = [
     `Write one paragraph for each of these area keys, and no others: ${keys.join(", ") || "(none)"}.`,
+    `Judge each of these explanations, and no others: ${explanations.map((e) => e.id).join(", ") || "(none)"}.`,
     "",
     "REPORT",
     JSON.stringify(reportSummary(report)),
     "",
+    ...(explanations.length ? ["EXPLANATIONS (what the candidate wrote, and the reference to judge it by)", ...explanations.map((e) => JSON.stringify(e)), ""] : []),
     "EVENT LOG (#number, minute, what happened)",
     ...log,
   ].join("\n");

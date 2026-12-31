@@ -10,8 +10,8 @@ It ships in two phases:
 
 | Phase | Who runs it | AI | Sandbox | Storage |
 |---|---|---|---|---|
-| **1. Local, open source** | The user, on their own machine | Their own API key (Claude or Gemini); optionally their own `claude` CLI sign-in | Docker on their machine | Files on disk |
-| **2. Hosted** | You | The user's own API key at first; yours, included in a monthly fee, if it grows | Cloud microVMs (E2B) | Postgres, user accounts |
+| **1. Local** | The user, on their own machine | Their own API key (Claude or Gemini); optionally their own `claude` CLI sign-in | Docker on their machine | Files on disk |
+| **2. Hosted** (online since 31 December 2026) | The owner, for everybody, free | The user's own API key at first; the owner's, included in a monthly fee, if it grows | Cloud microVMs (E2B), on the owner's account | Postgres, user accounts |
 
 Phase 1 is the product you build first and also the marketing for phase 2. Everything that differs between the two sits behind three interfaces: `Sandbox`, `AIProvider` and `Store`.
 
@@ -70,7 +70,7 @@ Templates shipped in phase 1:
  Browser (Monaco + Chat + Terminal + Tests + Replay)
         │  HTTP / SSE / WebSocket
         ▼
- Node server (127.0.0.1 in phase 1)
+ Node server (127.0.0.1; behind CloudFront in the public service)
    ├── Accounts     ──► none (local)             │ Better Auth with GitHub (hosted)
    ├── Store        ──► FsStore (local)          │ PgStore (hosted)
    ├── Sandbox      ──► DockerSandbox (local)    │ E2BSandbox (hosted)
@@ -82,14 +82,17 @@ Templates shipped in phase 1:
 - **`server/`**: Node + Express + TypeScript, run with `tsx`.
 - **`sandbox/`**: the Dockerfile for the image that runs all challenge code (Node 22, Python 3.11, and Java with Maven).
 - `npm run dev` starts web and server together in local mode, and `npm run dev:hosted` in hosted mode. The mode decides the sandbox, the store, the accounts and where AI keys come from in one place (`server/src/services.ts`), and nothing falls back to the other mode.
-- **Hosted mode:** every request under `/api` passes one gate (`server/src/accounts/gate.ts`): signed in, sent by the app's own page, and the owner of the round. Not found and not yours give the same answer. All data is in Postgres, written with `pg` and plain SQL; the server's disk holds working copies that are made again when they are missing. The reasons are in `openspec/changes/accounts-and-database/design.md`.
+- **Hosted mode:** every request under `/api` passes one gate (`server/src/accounts/gate.ts`): signed in, sent by the app's own page, and the owner of the round. Not found and not yours give the same answer. All data is in Postgres, written with `pg` and plain SQL; the server's disk holds working copies that are made again when they are missing. The reasons are in the design of the change `accounts-and-database`.
+- **The public service:** hosted mode in one container on one small server at AWS. The server cannot be reached from the internet, only through CloudFront, and keeps nothing: rounds and accounts are at Neon. Every change of `main` is tested and built by GitHub Actions; the server fetches it, and goes back by itself when it does not start. How to set it up and look after it is in `docs/hosting.md`, the reasons in the design of the change `online`.
 
 ### Repo layout
 
 ```
 rehearse/                      # (repository folder is still ai-interview-lab/)
   package.json                 # workspaces + dev / setup / verify scripts
-  .env.example                 # AI_PROVIDER, API keys, model tiers; for hosted mode E2B, database, GitHub and secret
+  .env.example                 # AI_PROVIDER, API keys, model tiers; for hosted mode E2B, database, GitHub and secret; the public service has its own .env.online
+  Dockerfile                   # the image of the public service: server and built page, no secrets
+  deploy/                      # the script on the public server, and what the server may do at AWS
   templates/*.json             # round templates (section 3)
   sandbox/
     Dockerfile
@@ -316,7 +319,7 @@ Each area gets 1–4 from fixed thresholds over the signals. The same session al
 | Testing discipline | Saves between test runs; regressions introduced and whether they were fixed | Median saves between runs: at most 2 gives 4, at most 4 gives 3, at most 8 gives 2, more (or fewer than 2 runs) gives 1. Capped at 2 while a regression remains at the end | Scored |
 | Code quality | Diff size against the minimal fix; unrelated edits; protected files touched | Changed lines against the patches of the bugs fixed: at most 2 times gives 4, 4 times gives 3, 8 times gives 2, more gives 1. Minus 1 for files no bug touches, minus 1 for protected files changed (floor 1) | Scored |
 | Time management | Bugs fixed by the thirds of the time limit; longest stall | Not scored when the round had no time limit (free practice). With n bugs and the round's time limit (the template's, else the challenge's): 4 needs n/3 fixed by one third and 2n/3 by two thirds; 3 needs n/6 and n/2; 2 needs n/6 by two thirds; otherwise 1 (counts rounded up). Minus 1 for a stall longer than a quarter of the limit | Scored |
-| Explanation | Explain-step answers compared with each bug's fix explanation (LLM-judged, the one exception to fixed rules) | Answers are stored and shown beside each fix | Waits for the judge (milestone 4 or 7) |
+| Explanation | Explain-step answers compared with each bug's fix explanation (LLM-judged, the one exception to fixed rules) | Judged as right, partly right or not right with the narrative, when the candidate asks for it. No 1 to 4 score and no weight in the band, so that the same session always gives the same band | Judged on request |
 
 Areas that need history the log lacks are also not scored: an attempt upgraded from the earlier layout has no early events (reproduce, breakdown, discipline and time are not scored), and a log with no test results cannot say which bugs were fixed (code quality is not scored and the tickets are shown as not known). A timed template round shows a countdown in the top bar (amber in the last 5 minutes). At the deadline the server refuses writes, test runs, terminal input and prompts, stops a streaming reply with the end reason `time-up`, lets a test run in progress complete, then finishes the round itself (the final run, then the explain step); the report says time ran out. The page was not listening to that run, so it asks for its result (`GET /api/attempts/:id/final-run`) and shows it in the results panel. Timers are re-armed when the server starts, and any request for an attempt past its deadline also triggers the finish. Free practice and attempts started without a template are never finished automatically. For an attempt without a template, the challenge's `timeLimitMin` only places the time-management marks.
 
@@ -328,6 +331,8 @@ The report shows the score, the scorecard with the rule and measured values behi
 
 The LLM receives the scorecard, the signals and the event log, and writes the explanation for each area, quoting events by ID. It cannot change a score.
 
+In the same call it judges each explanation from the explain step against the reference fix (the approach, for a stage): right, partly right or not right, with one or two sentences why. The report shows it beside the explanation and counts it in the Explanation row; it is never part of a score or the band.
+
 It is written only when the candidate asks, for an ended attempt; finishing and reading the report call no provider.
 
 | Route | Does |
@@ -336,8 +341,8 @@ It is written only when the candidate asks, for an ended attempt; finishing and 
 | `POST /api/attempts/:id/narrative` | Writes one. One at a time per attempt; a failed rewrite keeps the saved one |
 
 - **Who writes it:** the round's provider when usable, else the default one; the strong model, as recorded on the attempt where it was. One call, no tools, a fixed output limit and timeout.
-- **What it is sent:** the scorecard, band, ticket outcomes, suggestions and signals, and one line per event (`#seq minute kind summary`; prompts cut to 300 characters, replies to 200; above 600 lines, runs of saves of one file are merged). No file content, snapshot or key, and never a fallible round's rate or cap or a planted flaw's code.
-- **What is kept:** the reply is JSON (overview and a paragraph per scored area), checked before anything is saved. Paragraphs for unscored areas are dropped and each cited event is checked against the log. It is saved in `meta/narrative.json` and `.md` with the provider, model, time, prompt version and tokens. The report files, the session log and the attempt record are not touched.
+- **What it is sent:** the scorecard, band, ticket outcomes, suggestions and signals, and one line per event (`#seq minute kind summary`; prompts cut to 300 characters, replies to 200; above 600 lines, runs of saves of one file are merged). No file content, snapshot or key, and never a fallible round's rate or cap or a planted flaw's code. For each explanation given: its text, the ticket or stage title and the reference fix in words, which the report already shows.
+- **What is kept:** the reply is JSON (overview, a paragraph per scored area and a judgement per explanation), checked before anything is saved. Paragraphs for unscored areas and judgements of nothing the candidate explained are dropped, and each cited event is checked against the log. It is saved in `meta/narrative.json` and `.md` with the provider, model, time, prompt version and tokens. The report files, the session log and the attempt record are not touched.
 
 ### Replay
 
@@ -377,7 +382,7 @@ A scored area with nothing to point at links to where the work ended.
 - **Right:** the task and tickets pinned and collapsible at the top, the chat below. Each message carries the open file, the selection and optionally the last test output.
 - **After Finish:** explain step, then the report. **Replay** in its header opens the replay screen, and area rows, suggestions and tickets that have a linked event offer **Show in replay**, which opens it there.
 - **Replay** (`#/attempt/<id>/replay/<seq>`, ended attempts only, read-only): a scrubber across the top with one row of markers per kind of event (round, editor, tests, assistant, terminal), Previous and Next, the arrow keys, Home and End; changed files on the left; the file at that step in the centre with the terminal commands below; the chat so far and the latest test results on the right. The step stays in the address, so a reload returns to it and Back returns to the report; an unknown step opens at the nearest earlier one and says so. A save, paste or opened file shows that file. The screen notes that typing between saves is not replayed.
-- **History:** past attempts with scores and scorecards, to show progress over time.
+- **History:** past attempts with scores and scorecards, to show progress over time. Hosted mode has the list with scores ("My rounds"). The scorecards in it, and a list in local mode, are left for later by the owner's decision of 2026-12-31.
 
 ## 11. Build order
 
@@ -396,7 +401,7 @@ Each milestone ends with something usable. The report arrives early so every lat
 | 8 | **More content** | Three more Express repos with pools of 10 (issue tracker, loan service, community board: done early, after milestone 5); a Django repo (event booking, pool of 18: done); every bug-fix problem in Express, Django and Spring Boot, chosen at the start (done); staged mode with Maze Solver (Python, five stages: done) |
 | 9 | **Import mode** | Dropped by the owner on 2026-12-31: practising on one's own repository is not needed |
 | 10 | **Open-source release** | Dropped by the owner on 2026-12-31: a `doctor` script, a test on Linux and a licence are not needed |
-| 11 | **Hosted** | Section 12, in four pieces; started on 2026-12-28 with the cloud sandbox. Pieces 1 to 3 are the finish line |
+| 11 | **Hosted** | Section 12, in four pieces; started on 2026-12-28 with the cloud sandbox. Pieces 1 to 3 are the finish line; piece 3 went online on 2026-12-31 |
 
 ## 12. Hosted phase
 
@@ -413,14 +418,14 @@ It is built in four pieces, each its own change:
 |---|---|---|
 | 1 | **Cloud sandbox** (`cloud-sandbox`) | Hosted mode exists and a full round runs in it on E2B, started by the owner as a test before it is online; its cost is measured |
 | 2 | **Accounts and database** (`accounts-and-database`) | Sign-in with GitHub, rounds tied to accounts with a list "My rounds", each account's AI key stored encrypted, everything in Postgres (`PgStore`), the server's disk can be lost; checked with a second account as the attacker |
-| 3 | **Online, free** | The app is on a public address with limits per user, abuse protection, monitoring, terms and a privacy policy; a few testers first, then everyone |
+| 3 | **Online, free** | The app is on a public address with limits per user, abuse protection, monitoring, terms and a privacy policy. Online since 2026-12-31 and open to everyone from the first day, by the owner's decision; the checks from outside follow |
 | 4 | **Monthly fee, AI included** | Only if piece 3 shows enough use |
 
 - **What E2B's free credit can carry:** building pieces 1 and 2, not a free service. The account showed $97.85 on 2026-12-28, and it expires on 2027-02-01. From then on sandboxes need a payment card and cost about $0.13 an hour (2 vCPU, 2 GiB), so about $0.14 for a one-hour round with ten test runs (a run takes 7 to 17 seconds). Each round records the seconds it used in `cloudUsage`: on 2026-12-30 two short rounds of under 3 minutes, with two runs each, used 169 and 194 seconds, less than a cent each, and one that ran for 27 minutes cost 6 cents. A full hour is not measured yet; paused time is free. The plan without a monthly fee runs 10 sandboxes at once, and a round needs a second one while its tests are scored; more than that, or more than an hour without a pause, needs the $150 a month plan. So piece 3 needs a limit of rounds per user and per day, a monthly spending limit, and a clear message when the service is full.
-- **To settle before piece 3:** who pays for the sandboxes after 2027-02-01, or which service gives a lasting free allowance; where the server runs and what that costs; whether E2B's terms allow offering its sandboxes to the public this way (they restrict giving others access to the service).
+- **Settled for piece 3:** all rounds run on the owner's E2B credit, with 2 rounds a day for each person and 20 sandbox hours a day for everybody together. `ROUNDS_UNTIL` stops new rounds after 2027-01-31, before the credit ends; how it goes on is decided before that day. The server is at AWS and costs about $5 to $6 a month from a credit; that account closes on 2027-06-30 unless it is changed, to be decided by 2027-06-01. E2B's terms ask for permission to let others use its sandboxes; the owner knows this and decided not to ask for now.
 - **Accounts:** Better Auth, a library in our own server, with GitHub as the only service for now. It was chosen over a hosted provider such as Clerk because it is free, keeps the accounts in our own database and shows more of the work. Google can be added later.
 - **Storage:** Postgres at Neon, on the free plan, and no file store: a round is small enough. Measured on 2026-12-30 from the owner's computer: a query takes 32 ms, the first one after a long pause about 2 seconds, and a round takes 57 to 80 KB, so the free 0.5 GB holds several thousand rounds. A round starts in 4 seconds, a test run takes 8 to 9 and finishing 11. After the server's disk was emptied in the middle of a round, it was back in under 2 seconds with its terminal edits.
-- **Still missing before piece 3:** deleting an account or a round, and cleaning up old ones.
+- **Deleting:** a person can delete a round or the whole account, with everything that belongs to it. Old rounds are not cleaned up by themselves; there is an alert when the database is 80% full.
 - **AI:** `ApiProvider` only. With the user's own key, the limits per attempt protect the user's money. With the AI included, a token cap per attempt and the message budget protect the owner's. The hosted service never runs Claude Code or `agy` for users: Anthropic's terms require the Commercial Terms and per-user sign-in for that, and Google's terms do not permit it.
 - **Price:** decided in piece 4 from the measured cost of a round (sandbox time from piece 1, tokens logged since phase 1) and competitors' candidate pricing. NeetCode's and MockIF's pages do not state a price; Chai Prep charges ₹99 per round or 5 for ₹399 with no subscription, which anchors pricing for candidates in India.
 - **Hosted-only features:** percentiles against other users on the same challenge and template, progress across devices, new challenges without reinstalling.
@@ -451,6 +456,12 @@ Resolved on 2026-11-11 (`docs/findings/DECISIONS.md`):
 **Hosted mode**
 - The sandbox and integrity checks above hold at E2B, made by a second account; that account cannot read, change, end or notice the first one's round, from the page, the terminal, its own sandbox or the internet. Covered by `e2bIntegrity.live.test.ts` with the real database and E2B, and for every route by `gate.test.ts`.
 - With the server stopped and its working copies deleted in the middle of a round, the round goes on with its files, and the report and replay show it as one. No sandbox is left after Finish.
+
+**Public service** (tasks 7.1 to 7.4 of the change `online`)
+- From outside, only the https address answers: no port of the server, no file of the project, and nothing under `/api` without a sign-in except `/api/me`, the sign-in itself and `/api/health/live`.
+- A new version during a round: the page connects again within two minutes, and the report and replay show one round.
+- Six short rounds at once: typing stays under 150 ms, memory under 1.5 GB, and no sandbox is left.
+- A person who has never used it signs in and plays without help.
 
 **Content**
 - `npm run verify-challenges` passes all four checks for every challenge.

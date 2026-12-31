@@ -67,10 +67,26 @@ function landingPage(): Plugin {
   };
 }
 
+/** Vite only warns when a picture named in a stylesheet is not there, and the page then goes online without it. */
+function everyPictureIsThere(): Plugin {
+  return {
+    name: "rehearse-every-picture-is-there",
+    apply: "build",
+    enforce: "post",
+    generateBundle(_options, bundle) {
+      for (const file of Object.values(bundle)) {
+        if (file.type !== "asset" || !file.fileName.endsWith(".css")) continue;
+        const missing = /url\(["']?(\.[^"')]+)/.exec(String(file.source));
+        if (missing) this.error(`${missing[1]} is named in a stylesheet, but it was not there when the page was built.`);
+      }
+    },
+  };
+}
+
 export default defineConfig({
   // The app lives under /app/ so the landing page can own the root.
   base: "/app/",
-  plugins: [landingPage(), react()],
+  plugins: [landingPage(), react(), everyPictureIsThere()],
   server: {
     host: "127.0.0.1",
     port: webPort,

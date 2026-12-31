@@ -21,6 +21,17 @@ A person SHALL be able to have one open round at a time and to start two rounds 
 - **WHEN** a round does not start because the sandbox service does not answer
 - **THEN** the person can still start two rounds that day
 
+### Requirement: The owner has no limits
+The owner SHALL be able to name GitHub accounts, by number, that can always start a round and whose rounds have no limit of sandbox time. What they use SHALL still be counted for everybody together. Nobody else's limits SHALL change.
+
+#### Scenario: Owner plays all day
+- **WHEN** a named account has open rounds, has started more than two today, and the shared hours are used up
+- **THEN** it can start another round, and the start screen names no limit for it
+
+#### Scenario: Somebody else
+- **WHEN** a person who is not named starts a third round on the same day
+- **THEN** it is refused as before
+
 ### Requirement: Limit per round
 A round SHALL be able to use three hours of sandbox time by default. Paused time does not count. When the time is used up, the round SHALL stay possible to finish, and its report SHALL be made.
 

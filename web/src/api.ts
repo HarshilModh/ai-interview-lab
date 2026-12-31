@@ -81,7 +81,8 @@ export interface Attempt {
 /** Hosted mode: how many rounds are left today, and why none can be started now (limits.ts, Standing). */
 export interface Limits {
   roundsPerDay: number;
-  roundsLeft: number;
+  /** Null: there is no limit for this person. */
+  roundsLeft: number | null;
   refusal: { limit: "ended" | "open" | "rounds" | "hours"; message: string; /** From when on it is possible again (ISO 8601). */ again: string | null } | null;
   /** Until when rounds can be started (ISO 8601), once that is near. */
   until: string | null;

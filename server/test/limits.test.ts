@@ -64,7 +64,7 @@ const finish = async (b: Browser, id: string) => {
 
 describe("the settings", () => {
   it("have the defaults of the plan, also when they are empty", () => {
-    const normal = { roundsPerDay: 2, openRounds: 1, roundHours: 3, serviceHoursPerDay: 20, roundStorageBytes: 20 * 1024 * 1024, databaseBytes: 1000 * 1024 * 1024, roundsEndAt: null };
+    const normal = { roundsPerDay: 2, openRounds: 1, roundHours: 3, serviceHoursPerDay: 20, roundStorageBytes: 20 * 1024 * 1024, databaseBytes: 1000 * 1024 * 1024, roundsEndAt: null, notFor: [] };
     expect(readLimits({})).toEqual(normal);
     expect(readLimits({ LIMIT_ROUND_HOURS: " " })).toEqual(normal);
     expect(readLimits({ LIMIT_ROUND_HOURS: "0.5", LIMIT_ROUNDS_PER_DAY: "5" })).toMatchObject({ roundHours: 0.5, roundsPerDay: 5 });
@@ -72,6 +72,7 @@ describe("the settings", () => {
   it.each([
     ["LIMIT_ROUNDS_PER_DAY", "0"], ["LIMIT_ROUNDS_PER_DAY", "1.5"], ["LIMIT_OPEN_ROUNDS", "none"], ["LIMIT_ROUND_HOURS", "-1"],
     ["LIMIT_SERVICE_HOURS_PER_DAY", "Infinity"], ["LIMIT_ROUND_STORAGE_MB", "20MB"],
+    ["LIMIT_NOT_FOR", "someone"], ["LIMIT_NOT_FOR", "12 34"], ["LIMIT_NOT_FOR", "12,,34"], ["LIMIT_NOT_FOR", "0"],
     ["ROUNDS_UNTIL", "soon"], ["ROUNDS_UNTIL", "2027-02-30"], ["ROUNDS_UNTIL", "31.01.2027"], ["ROUNDS_UNTIL", "2027-1-31"],
   ])("%s=%s stops the start", async (name, value) => {
     await expect(hostedApp({}, { [name]: value })).rejects.toThrow(name);
@@ -151,6 +152,42 @@ describe("rounds of one person", () => {
     await app.db.query("insert into daily_use (day, person) values ('2027-01-08', 'a'), ('2027-01-09', 'b'), ('2027-01-10', 'c')");
     await app.deps.limits!.tidy();
     expect(await app.db.query("select person from daily_use order by 1")).toEqual([{ person: "b" }, { person: "c" }]);
+  });
+});
+
+describe("an account without limits", () => {
+  beforeEach(async () => { app = await hostedApp({ sandbox: box }, { ...NORMAL, LIMIT_NOT_FOR: "7, 12", ROUNDS_UNTIL: "2027-01-10" }); });
+
+  it("starts rounds although each limit is reached, and nobody else does", async () => {
+    const [owner, other] = [await app.signedIn(12), await app.signedIn(1)];
+    for (let i = 0; i < 4; i++) expect((await start(owner)).status).toBe(201);
+    expect(await limits(owner)).toEqual({ roundsPerDay: 2, roundsLeft: null, refusal: null, until: null });
+    expect((await start(other)).status).toBe(201);
+    expect(await start(other)).toMatchObject({ status: 409, body: { limit: "open" } });
+    // The shared hours are used up, by the owner too.
+    const { body: { id } } = await start(owner);
+    await app.deps.store.addCloudUse(id, "runs", { from: now - 12 * HOUR, to: now + 9 * HOUR, vcpu: 2, gib: 2 });
+    expect(await start(await app.signedIn(2))).toMatchObject({ status: 429, body: { limit: "hours" } });
+    expect((await start(owner)).status).toBe(201);
+    // After the last day.
+    now = Date.parse("2027-01-11T00:00:00Z");
+    expect(await start(other)).toMatchObject({ status: 403, body: { limit: "ended" } });
+    expect((await start(owner)).status).toBe(201);
+  });
+
+  it("an account whose number only begins or ends like it has limits", async () => {
+    for (const id of [1, 2, 712, 120]) expect((await limits(await app.signedIn(id))).roundsLeft).toBe(2);
+  });
+
+  it("its rounds have no limit of sandbox time, and those of others do", async () => {
+    const [owner, other] = [await app.signedIn(12), await app.signedIn(1)];
+    const mine = (await start(owner)).body.id;
+    const theirs = (await start(other)).body.id;
+    for (const id of [mine, theirs]) await ran(id, now, now + 3 * HOUR);
+    expect(await view(owner, mine)).toMatchObject({ sandbox: "running", sandboxTimeUp: false });
+    expect(await view(other, theirs)).toMatchObject({ sandboxTimeUp: true });
+    expect(JSON.stringify(await view(owner, mine))).not.toContain("noLimits");
+    expect((await finish(owner, mine)).finalScore).toMatchObject({ passed: 1 });
   });
 });
 

@@ -210,6 +210,8 @@ export interface LimitSettings {
   databaseBytes: number;
   /** From when on no round can be started any more (in ms). Null: there is no last day. */
   roundsEndAt: number | null;
+  /** The GitHub accounts without limits, by their numbers: the owner's own. */
+  notFor: string[];
 }
 
 /** Hosted mode's limits. Throws when one cannot be right, with its name: a mistake must not switch a limit off. */
@@ -228,6 +230,9 @@ export function readLimits(env: Env = process.env): LimitSettings {
   if (lastDayAt !== null && (Number.isNaN(lastDayAt) || new Date(lastDayAt).toISOString().slice(0, 10) !== lastDay)) {
     throw new Error("ROUNDS_UNTIL in .env must be a day like 2027-01-31, or empty.");
   }
+  const notFor = nonEmpty(env.LIMIT_NOT_FOR)?.split(",").map((n) => n.trim()) ?? [];
+  // A number stays with an account; a name can be changed, and then belong to somebody else.
+  if (!notFor.every((n) => /^[1-9]\d*$/.test(n))) throw new Error("LIMIT_NOT_FOR in .env must be numbers of GitHub accounts, with commas between them.");
   return {
     roundsPerDay: read("LIMIT_ROUNDS_PER_DAY", 2, true),
     openRounds: read("LIMIT_OPEN_ROUNDS", 1, true),
@@ -236,6 +241,7 @@ export function readLimits(env: Env = process.env): LimitSettings {
     roundStorageBytes: read("LIMIT_ROUND_STORAGE_MB", 20, false) * 1024 * 1024,
     databaseBytes: read("LIMIT_DATABASE_MB", 1000, false) * 1024 * 1024,
     roundsEndAt: lastDayAt === null ? null : lastDayAt + 24 * 3600_000,
+    notFor,
   };
 }
 

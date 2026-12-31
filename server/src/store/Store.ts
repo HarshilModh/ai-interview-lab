@@ -70,6 +70,8 @@ export interface AttemptRecord {
   deadline?: string;
   /** Hosted mode: when the files were made again without the sandbox, so from saved versions only (ISO 8601). */
   filesRestored?: string;
+  /** Hosted mode: its sandboxes may run for any time, because its owner has no limits (LIMIT_NOT_FOR). */
+  noLimits?: true;
   /** Hosted mode: when the round had used all of its sandbox time, and its sandbox was removed (ISO 8601). */
   sandboxTimeUp?: string;
   /** Hosted mode: when the first version of a file was not stored, because the round has reached its limit (ISO 8601). */

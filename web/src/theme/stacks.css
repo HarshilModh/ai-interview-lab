@@ -1,8 +1,9 @@
 /* ---------- the tech stack choice above the challenges (StackChoice.tsx) ---------- */
 .stack-choice { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: var(--rounded-md); background: var(--fill-1); box-shadow: inset 0 0 0 1px var(--hairline); }
-.picker .stack-choice button[role="radio"] { padding: 4px 10px; border: 0; border-radius: var(--rounded-sm); background: none; box-shadow: none; color: var(--muted); font: 400 12.5px/1.4 var(--font-text); }
+.picker .stack-choice button[role="radio"] { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 0; border-radius: var(--rounded-sm); background: none; box-shadow: none; color: var(--muted); font: 400 12.5px/1.4 var(--font-text); }
 .picker .stack-choice button[role="radio"]:hover { color: var(--ink); }
 .picker .stack-choice button[role="radio"][aria-checked="true"] { background: var(--fill-3); color: var(--ink); font-weight: 500; }
+.stack-choice svg { flex: none; }
 .picker .stack-choice button[role="radio"]:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
 /* The attempt's stack beside its title: the title gives way first. */

@@ -1,14 +1,12 @@
-import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { addUse, type AttemptRecord, type LabEvent, type Store } from "./Store.js";
+import { addUse, contentHash, ID_RE, PAGE, type AttemptRecord, type LabEvent, type Store, type StoredRun } from "./Store.js";
 
-const ID_RE = /^[a-z0-9]{6,40}$/;
 const HASH_RE = /^[a-f0-9]{64}$/;
 
 /**
- * Stores each attempt under attempts/<id>/meta/: attempt.json, events.jsonl and
- * snapshots/. meta/ sits beside the workspace, never inside it.
+ * Stores each attempt under attempts/<id>/meta/: attempt.json, events.jsonl,
+ * snapshots/ and runs/. meta/ sits beside the workspace, never inside it.
  */
 export class FsStore implements Store {
   /** Per-attempt append queue, so events are written one at a time and in order. */
@@ -67,11 +65,20 @@ export class FsStore implements Store {
     // Nothing may be waited for between reading and writing, or another change in between is lost.
     const current = this.read(id);
     if (!current) throw new Error(`attempt not found: ${id}`);
-    const next = { ...current, ...patch, id: current.id };
+    const next = { ...current, ...patch, id: current.id, owner: current.owner };
     const tmp = this.file(id) + ".tmp";
     fs.writeFileSync(tmp, JSON.stringify(next, null, 2));
     fs.renameSync(tmp, this.file(id));
     return next;
+  }
+
+  /** The folders beside meta/ are the only copy. */
+  async getStart(): Promise<null> {
+    return null;
+  }
+
+  async remove(id: string): Promise<void> {
+    if (ID_RE.test(id)) fs.rmSync(this.attemptDir(id), { recursive: true, force: true });
   }
 
   async addCloudUse(id: string, kind: "round" | "runs", ran: Parameters<typeof addUse>[1]): Promise<void> {
@@ -79,6 +86,18 @@ export class FsStore implements Store {
     if (rec) await this.update(id, { cloudUsage: { ...rec.cloudUsage, [kind]: addUse(rec.cloudUsage?.[kind], ran) } });
   }
 
+  async unfinished(): Promise<AttemptRecord[]> {
+    return (await this.list()).filter((r) => r.status !== "ended");
+  }
+
+  async listFor(owner: string, before?: string): Promise<AttemptRecord[]> {
+    const own = (await this.list()).filter((r) => r.owner === owner);
+    if (before === undefined) return own.slice(0, PAGE);
+    const at = own.findIndex((r) => r.id === before);
+    return at === -1 ? [] : own.slice(at + 1, at + 1 + PAGE);
+  }
+
+  /** Every attempt, newest first. */
   async list(): Promise<AttemptRecord[]> {
     if (!fs.existsSync(this.root)) return [];
     const out: AttemptRecord[] = [];
@@ -86,11 +105,13 @@ export class FsStore implements Store {
       const rec = await this.get(d);
       if (rec) out.push(rec);
     }
-    return out.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const newer = (a: string, b: string) => (a < b ? 1 : a > b ? -1 : 0);
+    return out.sort((a, b) => newer(a.createdAt, b.createdAt) || newer(a.id, b.id));
   }
 
   appendEvent(id: string, type: string, data: Record<string, unknown>): Promise<LabEvent> {
     const file = this.eventsFile(id); // validates the id before anything is queued
+    const ts = new Date().toISOString();
     const run = async (): Promise<LabEvent> => {
       let seq = this.nextSeq.get(id);
       if (seq === undefined) {
@@ -103,7 +124,7 @@ export class FsStore implements Store {
         }
         seq = lines + 1;
       }
-      const event: LabEvent = { seq, ts: new Date().toISOString(), type, data };
+      const event: LabEvent = { seq, ts, type, data };
       await fs.promises.mkdir(path.dirname(file), { recursive: true });
       await fs.promises.appendFile(file, JSON.stringify(event) + "\n");
       this.nextSeq.set(id, seq + 1);
@@ -116,6 +137,7 @@ export class FsStore implements Store {
   }
 
   async readEvents(id: string): Promise<LabEvent[]> {
+    await this.queues.get(id);
     try {
       return fs
         .readFileSync(this.eventsFile(id), "utf8")
@@ -128,14 +150,15 @@ export class FsStore implements Store {
   }
 
   async putSnapshot(id: string, content: string | Buffer): Promise<string> {
-    const hash = createHash("sha256").update(content).digest("hex");
+    const hash = contentHash(content);
     const dir = path.join(this.meta(id), "snapshots");
     const file = path.join(dir, hash);
+    // In one go, so that it is there before a log entry that is added after it.
     if (!fs.existsSync(file)) {
-      await fs.promises.mkdir(dir, { recursive: true });
+      fs.mkdirSync(dir, { recursive: true });
       const tmp = `${file}.${process.pid}.tmp`;
-      await fs.promises.writeFile(tmp, content);
-      await fs.promises.rename(tmp, file);
+      fs.writeFileSync(tmp, content);
+      fs.renameSync(tmp, file);
     }
     return hash;
   }
@@ -146,6 +169,43 @@ export class FsStore implements Store {
       return fs.readFileSync(path.join(this.meta(id), "snapshots", hash));
     } catch {
       return null;
+    }
+  }
+
+  private runDir(id: string, run: number): string {
+    return path.join(this.meta(id), "runs", String(run));
+  }
+
+  /** Counts the folders: a run that was cut short has one too, and its number is not used again. */
+  async lastRun(id: string): Promise<number> {
+    try {
+      return Math.max(0, ...fs.readdirSync(path.join(this.meta(id), "runs")).map(Number).filter(Number.isInteger));
+    } catch {
+      return 0;
+    }
+  }
+
+  async putRun(id: string, run: number, { output, result }: StoredRun): Promise<void> {
+    const dir = this.runDir(id, run);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "output.log"), output);
+    if (result !== null) fs.writeFileSync(path.join(dir, "result.json"), JSON.stringify(result));
+  }
+
+  async getRun(id: string, run: number): Promise<StoredRun | null> {
+    const read = (file: string) => {
+      try {
+        return fs.readFileSync(path.join(this.runDir(id, run), file), "utf8");
+      } catch {
+        return null;
+      }
+    };
+    const [output, result] = [read("output.log"), read("result.json")];
+    if (output === null && result === null) return null;
+    try {
+      return { output: output ?? "", result: result === null ? null : JSON.parse(result) };
+    } catch {
+      return { output: output ?? "", result: null };
     }
   }
 

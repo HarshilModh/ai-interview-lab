@@ -1,7 +1,4 @@
 import { createHash } from "node:crypto";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   buildMessages, buildUserMessage, fenceFor, historyFromEvents, latestTestOutput, PROMPT_VERSIONS, PROPOSES_VERSIONS, STAGED_VERSIONS, systemPrompt,
@@ -211,18 +208,13 @@ describe("history", () => {
 });
 
 describe("latest test output", () => {
-  it("reads the newest run's saved output, keeping the end", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lab-runs-"));
-    const runDir = (n: number) => path.join(dir, String(n));
-    for (const n of [1, 2]) {
-      fs.mkdirSync(runDir(n));
-      fs.writeFileSync(path.join(runDir(n), "output.log"), `run ${n} output`);
-    }
+  it("reads the newest run's saved output, keeping the end", async () => {
+    const outputOf = async (n: number) => (n <= 2 ? `run ${n} output` : null);
     const events = [ev("test-run", { run: 1 }), ev("test-run", { run: 2 })];
-    expect(latestTestOutput(events, runDir, "output.log", 100)).toEqual({ run: 2, text: "run 2 output" });
-    expect(latestTestOutput(events, runDir, "output.log", 6)).toEqual({ run: 2, text: "output" });
-    expect(latestTestOutput([], runDir, "output.log", 100)).toBeNull();
-    expect(latestTestOutput([ev("test-run", { run: 9 })], runDir, "output.log", 100)).toBeNull();
+    expect(await latestTestOutput(events, outputOf, 100)).toEqual({ run: 2, text: "run 2 output" });
+    expect(await latestTestOutput(events, outputOf, 6)).toEqual({ run: 2, text: "output" });
+    expect(await latestTestOutput([], outputOf, 100)).toBeNull();
+    expect(await latestTestOutput([ev("test-run", { run: 9 })], outputOf, 100)).toBeNull();
   });
 });
 

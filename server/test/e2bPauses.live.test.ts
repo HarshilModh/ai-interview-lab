@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { Sandbox as Machine } from "e2b";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type WebSocket from "ws";
 import { workspaceDir } from "../src/attempts.js";
 import type { E2BSandbox } from "../src/sandbox/E2BSandbox.js";
@@ -43,10 +43,10 @@ live("pauses at E2B", () => {
     b.type("KEPT=in-the-shell; curl -s localhost:3111; echo typed > typed.txt\r");
     await b.see(/answer 1/);
     // The files brought here after the last command are use too, and take longer on a busy day.
-    await expect.poll(async () => {
+    await vi.waitFor(async () => {
       await sandbox.tend();
-      return (await info(machine)).state;
-    }, { timeout: 15 * SEC, interval: SEC }).toBe("paused");
+      expect((await info(machine)).state).toBe("paused");
+    }, { timeout: 15 * SEC, interval: SEC });
     await a.see(/is paused, because it was not used/);
     await b.see(/is paused, because it was not used/);
     c.ws.close();

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import {
-  baselineDir, changedManifest, lastRunNumber, logEvent, logUnlock, metaDir, placeStage, stagesOf, unsettle, workspaceDir, type Deps,
+  baselineDir, changedManifest, logEvent, logUnlock, metaDir, placeStage, stagesOf, unsettle, workspaceDir, type Deps,
 } from "./attempts.js";
 import { packagesOf, type Challenge } from "./challenges.js";
 import { pastDeadline } from "./clock.js";
@@ -12,6 +12,7 @@ import { reportParsers, type TestResult } from "./reportParsers.js";
 import { computeScore, computeStageScore } from "./score.js";
 import { addStageToBaseline, loadStage } from "./stages.js";
 import { pullFiles } from "./sandbox/sync.js";
+import { packFolder } from "./startingFiles.js";
 import type { AttemptRecord, Score } from "./store/Store.js";
 
 export type RunEvent =
@@ -35,15 +36,6 @@ export type RunEvent =
 export type RunResult = Extract<RunEvent, { type: "result" }>;
 
 const running = new Set<string>();
-
-/** Each run's output tail is saved as meta/runs/<n>/output.log (hidden from the candidate's tools). */
-export const OUTPUT_FILE = "output.log";
-/** Beside it, the result as it was sent to the browser, for a page that was not listening (a final run the server made itself). */
-export const RESULT_FILE = "result.json";
-
-/** Where run `n` of an attempt keeps its files. */
-export const runDirOf = (deps: Pick<Deps, "store">, attemptId: string, n: number) =>
-  path.join(metaDir(deps.store, attemptId), "runs", String(n));
 
 export function isRunning(attemptId: string): boolean {
   return running.has(attemptId);
@@ -74,21 +66,24 @@ export async function runTests(
   if (running.has(rec.id)) throw new HttpError(409, "a test run is already in progress");
   // Counted as running before anything is waited for, so a second request cannot slip in.
   running.add(rec.id);
+  const { store } = deps;
+  let n: number;
   try {
     await requireSandboxReady(deps);
     // Before the final run the files were brought in step when the attempt was finished.
     if (rec.status === "active") await pullFiles(deps.sandbox, rec.id);
+    n = (await store.lastRun(rec.id)) + 1;
   } catch (e) {
     running.delete(rec.id);
     throw e;
   }
   const started = Date.now();
-  const { store } = deps;
-  const n = lastRunNumber(store, rec.id) + 1;
-  const runDir = runDirOf(deps, rec.id, n);
+  const runDir = path.join(metaDir(store, rec.id), "runs", String(n));
   const work = path.join(runDir, "work");
   const out = path.join(runDir, "out");
   try {
+    // A run that was cut short may have left files under the same number. Its results must not be read as this run's.
+    fs.rmSync(runDir, { recursive: true, force: true });
     const workspace = workspaceDir(store, rec.id);
     const baseline = baselineDir(store, rec.id);
     const protectedChanges = diffProtected(baseline, workspace, challenge.protected);
@@ -121,11 +116,6 @@ export async function runTests(
       unlock: () => Promise<Unlock> = async () => ({ unlocked: null, log: async () => {} }),
     ) => {
       const durationMs = Date.now() - started;
-      try {
-        fs.writeFileSync(path.join(runDir, OUTPUT_FILE), output.slice(-keep));
-      } catch {
-        /* the output is a convenience for the assistant; losing it must not fail the run */
-      }
       // What the candidate had changed when the run ended, so before a new stage's files arrive.
       const changedFiles = await changedManifest(store, rec.id).catch(() => []);
       const { unlocked, failed, log } = await unlock();
@@ -135,9 +125,11 @@ export async function runTests(
       };
       try {
         // Before the log entry: once the run is in the log, its result can be asked for.
-        fs.writeFileSync(path.join(runDir, RESULT_FILE), JSON.stringify(result));
-      } catch {
-        /* only the results panel misses it; the score and the log do not depend on it */
+        await store.putRun(rec.id, n, { output: output.slice(-keep), result });
+      } catch (e) {
+        // On this computer only the results panel and the assistant miss it; the score and the log do
+        // not depend on it. Without the database the run must not look as if it had been kept.
+        if (e instanceof HttpError) throw e;
       }
       await logEvent(store, rec.id, "test-run", {
         run: n,
@@ -213,7 +205,7 @@ async function unlockNextStage(deps: Deps, id: string, challenge: Challenge, run
     const number = rec.stages.unlocked + 1;
     const { title } = loadStage(source, number);
     addStageToBaseline(source, number, baselineDir(store, id));
-    await store.update(id, { stages: { ...rec.stages, unlocked: number } });
+    await store.update(id, { stages: { ...rec.stages, unlocked: number } }, packFolder(baselineDir(store, id)));
     await placeStage(deps, id, source, number);
     return { unlocked: { number, title }, log: () => logUnlock(store, id, source, number, run) };
   } catch (e) {

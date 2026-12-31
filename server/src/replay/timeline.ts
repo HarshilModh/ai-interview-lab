@@ -308,6 +308,8 @@ function stepFor(e: LabEvent, minute: number, afterFinish: boolean, staged: bool
     }
     case "files-left":
       return { ...base, kind: "other", data: null, label: "The last files could not be taken from the sandbox" };
+    case "files-restored":
+      return { ...base, kind: "other", data: null, label: "The files were restored from the last saved versions" };
     case "migrated":
       return { ...base, kind: "migrated", data: null, label: "The log starts here: this attempt was upgraded from an older layout" };
     default:

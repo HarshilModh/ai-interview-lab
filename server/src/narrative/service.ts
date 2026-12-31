@@ -1,3 +1,4 @@
+import { assistantFor } from "../assistant/AIProvider.js";
 import type { Deps } from "../attempts.js";
 import type { Challenge } from "../challenges.js";
 import { HttpError } from "../errors.js";
@@ -25,7 +26,7 @@ export async function narrativeFor(deps: Deps, rec: AttemptRecord): Promise<Narr
   requireEnded(rec);
   return {
     narrative: (await deps.store.getNarrative(rec.id)) as Narrative | null,
-    writer: narrativeWriter(deps.assistant, rec),
+    writer: narrativeWriter(await assistantFor(deps, rec.owner), rec),
   };
 }
 
@@ -40,9 +41,10 @@ export async function writeNarrativeFor(deps: Deps, rec: AttemptRecord, c: Chall
   try {
     const { links: _links, ...report } = await reportFor(deps, rec, c);
     const events = await deps.store.readEvents(rec.id);
-    const narrative = await writeNarrative({ service: deps.assistant, rec, report, events });
+    const service = await assistantFor(deps, rec.owner);
+    const narrative = await writeNarrative({ service, rec, report, events });
     await deps.store.putNarrative(rec.id, narrative, renderNarrativeMarkdown(narrative, report));
-    return { narrative, writer: narrativeWriter(deps.assistant, rec) };
+    return { narrative, writer: narrativeWriter(service, rec) };
   } finally {
     inFlight.delete(rec.id);
   }

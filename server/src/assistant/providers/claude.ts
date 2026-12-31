@@ -37,13 +37,14 @@ export function claudeProvider(
   cfg: AssistantConfig,
   key: ProviderKey | undefined,
   fetchImpl?: typeof fetch,
+  whyNone = NO_CLAUDE_KEY,
 ): AIProvider {
   return {
     id: "claude",
     // Usable exactly when a key exists. No network call: a wrong key is found by the first request.
-    status: () => (key ? { usable: true, keySource: key.source } : { usable: false, reason: NO_CLAUDE_KEY }),
+    status: () => (key ? { usable: true, keySource: key.source } : { usable: false, reason: whyNone }),
     model(tier: Tier, recordedModelId?: string) {
-      if (!key) throw new ProviderUnavailableError(NO_CLAUDE_KEY);
+      if (!key) throw new ProviderUnavailableError(whyNone);
       // A fresh client per call, so a key saved a moment ago is used straight away.
       const anthropic = createAnthropic({ apiKey: key.key, ...(fetchImpl ? { fetch: fetchImpl } : {}) });
       // The recorded model if the attempt has one, otherwise the one configured for the tier.

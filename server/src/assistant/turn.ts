@@ -3,14 +3,12 @@ import { baselineDir, requireActive, workspaceDir, type Deps } from "../attempts
 import { loadChallenge } from "../challenges.js";
 import { ASSISTANT_LIMITS as L, type Tier } from "../config.js";
 import { HttpError } from "../errors.js";
-import { OUTPUT_FILE, runDirOf } from "../runner.js";
 import { RUNTIMES } from "../runtimes.js";
 import { pullFiles } from "../sandbox/sync.js";
 import type { AssistantContext, AttemptRecord } from "../store/Store.js";
 import { budgetUsedUp, claimTurn, messagesLeft, modelFor, parseTier, providerOf, recordedProvider, releaseTurn, tokensUsed, usageOf } from "./attemptSettings.js";
 import { extractCodeBlocks } from "./codeBlocks.js";
-import type { ProviderId } from "./AIProvider.js";
-import { allKnownKeys } from "./credentials.js";
+import { assistantFor, type ProviderId } from "./AIProvider.js";
 import { drawFlaw, parseTrailer, textFiles, trackability, TrailerFilter, type FlawKind } from "./fallible.js";
 import {
   buildMessages, buildUserMessage, historyFromEvents, LAST_STEP_NOTE, latestTestOutput, systemPrompt, type OpenFile,
@@ -279,10 +277,6 @@ export async function runTurn(
   if (!recordedProvider(s, providerId)) {
     throw new HttpError(400, `this attempt did not record the provider "${providerId}" when it started`);
   }
-  const provider = deps.assistant.provider(providerId);
-  if (!provider) throw new HttpError(503, `the provider "${providerId}" is no longer available`);
-  const status = provider.status();
-  if (!status.usable) throw new HttpError(503, status.reason ?? `the provider "${providerId}" is not available`);
   // The model: the tier picked for this prompt (or the starting one), using the model name
   // recorded for that provider and tier when the attempt started, so .env edits never change it.
   const tier = input.tier ?? s.tier;
@@ -297,6 +291,12 @@ export async function runTurn(
   if (!claimTurn(rec.id)) throw new HttpError(409, "the assistant is already answering; wait for the reply to finish");
 
   try {
+    // With the keys of the round's owner. After the claim, because in hosted mode this waits for the database.
+    const assistant = await assistantFor(deps, rec.owner);
+    const provider = assistant.provider(providerId);
+    if (!provider) throw new HttpError(503, `the provider "${providerId}" is no longer available`);
+    const status = provider.status();
+    if (!status.usable) throw new HttpError(503, status.reason ?? `the provider "${providerId}" is not available`);
     const started = Date.now();
     // The assistant reads the files as they are now. A failure is thrown before the prompt is
     // logged, so it costs no message.
@@ -307,7 +307,7 @@ export async function runTurn(
     // ---------------- 2. LOG THE PROMPT ----------------
     // Test output comes from the server's own copy of the latest run, never from the browser.
     const testOutput = input.attachTestOutput
-      ? latestTestOutput(events, (n) => runDirOf(deps, rec.id, n), OUTPUT_FILE, L.testOutputChars)
+      ? await latestTestOutput(events, async (n) => (await deps.store.getRun(rec.id, n))?.output ?? null, L.testOutputChars)
       : undefined;
     let promptSeq: number;
     try {
@@ -542,9 +542,9 @@ export async function runTurn(
 
     let classified: ClassifiedError | null = null;
     if (endReason === "provider-error") {
-      classified = classifyProviderError(providerError, provider.id, modelId);
+      classified = classifyProviderError(providerError, provider.id, modelId, status.keySource);
       // Raw details to the server console only, with the key (and anything like one) masked.
-      logProviderError(providerError, classified.kind, rec.id, allKnownKeys(deps.assistant.config()));
+      logProviderError(providerError, classified.kind, rec.id, assistant.keys.all());
     }
 
     let note = noteFor(endReason, classified, lastFinish);

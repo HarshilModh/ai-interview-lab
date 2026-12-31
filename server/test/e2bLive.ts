@@ -13,6 +13,7 @@ import { ROOT } from "../src/config.js";
 import { E2BSandbox, type E2BSandboxOptions } from "../src/sandbox/E2BSandbox.js";
 import type { Sandbox } from "../src/sandbox/Sandbox.js";
 import { FsStore } from "../src/store/FsStore.js";
+import type { Store } from "../src/store/Store.js";
 import { attachTerminals } from "../src/terminal.js";
 import { noAssistant } from "./helpers.js";
 
@@ -38,10 +39,10 @@ export async function machinesOf(attempt: string): Promise<string[]> {
   return listed.filter((_, i) => there[i]).map((m) => m.sandboxId);
 }
 
-/** A server with its own rounds. */
-export async function serve(make: (store: FsStore) => Sandbox, bugIds: string[]) {
+/** A server with its own rounds, in files unless another store is given. */
+export async function serve(make: (store: Store) => Sandbox, bugIds: string[], open: (root: string) => Store = (root) => new FsStore(root)) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "lab-live-")));
-  const store = new FsStore(root);
+  const store = open(root);
   const deps: Deps = { sandbox: make(store), store, assistant: noAssistant(), bugDraw: { bugIds } };
   const server: http.Server = createApp(deps).listen(0, "127.0.0.1");
   await new Promise((r) => server.once("listening", r));
@@ -80,7 +81,7 @@ export async function serve(make: (store: FsStore) => Sandbox, bugIds: string[])
 }
 
 /** Every test server is an installation of its own unless told otherwise, so none removes what another uses. */
-export const inCloud = (store: FsStore, more: Partial<E2BSandboxOptions> = {}) => {
+export const inCloud = (store: Store, more: Partial<E2BSandboxOptions> = {}) => {
   const own = `test-${randomUUID()}`;
   return new E2BSandbox({
     apiKey: liveKey, workspaceDir: (id) => workspaceDir(store, id), installation: () => own,
@@ -89,8 +90,8 @@ export const inCloud = (store: FsStore, more: Partial<E2BSandboxOptions> = {}) =
 };
 
 /** A terminal as the page opens it. It is added to `open`, to be closed by the test. */
-export async function terminalOf(host: string, id: string, open: WebSocket[], cols = 80, rows = 24) {
-  const ws = new WebSocket(`ws://${host}/api/attempts/${id}/terminal?cols=${cols}&rows=${rows}`, { origin: `http://${host}` });
+export async function terminalOf(host: string, id: string, open: WebSocket[], cols = 80, rows = 24, as: WebSocket.ClientOptions = { origin: `http://${host}` }) {
+  const ws = new WebSocket(`ws://${host}/api/attempts/${id}/terminal?cols=${cols}&rows=${rows}`, as);
   open.push(ws);
   let screen = "";
   const messages: any[] = [];

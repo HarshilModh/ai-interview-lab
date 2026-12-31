@@ -282,3 +282,25 @@ describe("a checked save", () => {
     fs.rmSync(root, { recursive: true });
   });
 });
+
+it("a link that leads outside through another link is refused, also where a file inside looks like its target", () => {
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "lab-links-")));
+  const root = path.join(base, "ws");
+  fs.mkdirSync(path.join(root, "d"), { recursive: true });
+  fs.writeFileSync(path.join(base, "secret.txt"), "secret");
+  fs.symlinkSync("..", path.join(root, "d/up"));
+  // The way there: d/up is the workspace, and its ".." is outside. Shortened as text, it is "d/secret.txt".
+  fs.symlinkSync("d/up/../secret.txt", path.join(root, "file"));
+  fs.symlinkSync("d/up/..", path.join(root, "folder"));
+  for (const decoy of ["secret.txt", "d/secret.txt"]) fs.writeFileSync(path.join(root, decoy), "decoy");
+  try {
+    for (const p of ["file", "folder/secret.txt", "folder/new.txt"]) {
+      expect(() => readWorkspaceFile(root, p), p).toThrow("outside the workspace");
+      expect(() => writeWorkspaceFile(root, p, "x", { force: true }), p).toThrow("outside the workspace");
+    }
+    expect(fs.readFileSync(path.join(base, "secret.txt"), "utf8")).toBe("secret");
+    expect(fs.readdirSync(base).sort()).toEqual(["secret.txt", "ws"]);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});

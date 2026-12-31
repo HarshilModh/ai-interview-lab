@@ -2,7 +2,7 @@ import express, { type NextFunction, type Request, type Response } from "express
 import {
   logEvent, requireActive, requireAttempt, startAttempt, templatesOf, viewAttempt, workspaceDir, type Deps,
 } from "./attempts.js";
-import { noProviderReason } from "./assistant/AIProvider.js";
+import { assistantFor, noProviderReason } from "./assistant/AIProvider.js";
 import { pastDeadline, TIME_UP } from "./clock.js";
 import { sortTemplates, toPublicTemplate } from "./templates.js";
 import { assistantView } from "./assistant/attemptSettings.js";
@@ -11,21 +11,29 @@ import { conversationFromEvents } from "./assistant/conversation.js";
 import { removeKey, saveKey, settingsView } from "./assistant/keySettings.js";
 import { runTurn, steerTurn, stopTurn } from "./assistant/turn.js";
 import { listChallenges, toPublic } from "./challenges.js";
+import { isKnownHost, isOwnPage, requireOwner, requirePerson, type Person } from "./accounts/gate.js";
 import { ASSISTANT_LIMITS } from "./config.js";
 import { HttpError } from "./errors.js";
 import { abandonAttempt, armDeadline, finishAttempt, finalRunOf, finishForTimeUp, reportFor, resumeFinalRun, submitExplanations } from "./finish.js";
 import { getHealth } from "./health.js";
 import { narrativeFor, writeNarrativeFor } from "./narrative/service.js";
 import { fileAtStep, filesAtStep, timelineFor } from "./replay/read.js";
+import { roundsOf } from "./rounds.js";
 import { isRunning, runTests, type RunEvent } from "./runner.js";
 import { SandboxError } from "./sandbox/Sandbox.js";
 import { glanceAtFiles, pullFiles, withFiles } from "./sandbox/sync.js";
-import type { AttemptRecord } from "./store/Store.js";
+import { contentHash, type AttemptRecord } from "./store/Store.js";
+import { isUnchecked } from "./workingCopy.js";
 import { checkWorkspaceWrite, readTree, readWorkspaceFile, resolveInside } from "./workspace.js";
 
 type Handler = (req: Request, res: Response) => Promise<unknown>;
 const wrap = (h: Handler) => (req: Request, res: Response, next: NextFunction) => {
   h(req, res).catch(next);
+};
+
+/** A check in front of routes: they run only when it does not throw. */
+const wrapNext = (check: Handler) => (req: Request, res: Response, next: NextFunction) => {
+  check(req, res).then(() => next(), next);
 };
 
 /** At most 30 browser-reported events per attempt per second. */
@@ -75,22 +83,53 @@ async function streamRun(res: Response, failMessage: string, run: (emit: (e: Run
   res.end();
 }
 
-export const LOCAL_HOSTS = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/;
-
 export function createApp(deps: Deps) {
   const app = express();
   app.disable("x-powered-by");
+  const { accounts } = deps;
 
-  // Local phase: refuse requests addressed to any other host name, which blocks
-  // a web page from reaching this server through DNS rebinding.
+  // Refuse requests addressed to any other host name, which blocks a web page
+  // from reaching this server through DNS rebinding.
   app.use((req, res, next) => {
-    if (!LOCAL_HOSTS.test(req.headers.host ?? "")) {
+    if (!isKnownHost(accounts, req.headers.host)) {
       res.status(403).json({ error: "this server only answers local requests" });
       return;
     }
     next();
   });
+
+  // ---------------- THE GATE OF HOSTED MODE ----------------
+  // Everything registered below it needs a sign-in, so a new route is closed until it is moved
+  // above. Local mode has no accounts and no gate.
+  if (accounts) {
+    app.use("/api", (req, res, next) => {
+      res.setHeader("Cache-Control", "no-store"); // after signing out, going back shows nothing kept by the browser
+      const changes = !["GET", "HEAD", "OPTIONS"].includes(req.method);
+      if (changes && !isOwnPage(accounts, req.headers.origin)) throw new HttpError(403, "this request did not come from the application's own page");
+      next();
+    });
+    app.all("/api/auth/*", wrap(async (req, res) => {
+      const leaving = req.path === "/api/auth/sign-out" ? await accounts.whoIs(req) : null;
+      await accounts.handle(req, res);
+      if (leaving && res.statusCode < 400) await deps.onSignOut?.(leaving.session);
+    }));
+  }
+  app.get("/api/me", wrap(async (req, res) => {
+    const person = await accounts?.whoIs(req, res);
+    res.json(accounts ? { mode: "hosted", user: person ? { name: person.name, email: person.email } : null } : { mode: "local" });
+  }));
+  if (accounts) {
+    app.use("/api", wrapNext(async (req, res) => {
+      res.locals.person = await requirePerson(accounts, req, res);
+    }));
+    app.use("/api/attempts/:id", wrapNext((req, res) => requireOwner(deps.store, req.params.id, res.locals.person as Person)));
+  }
   app.use(express.json({ limit: "2mb" }));
+
+  /** Who asks, in hosted mode. */
+  const personId = (res: Response) => (res.locals.person as Person | undefined)?.id;
+  /** The assistant of whoever asks. A round's own assistant is found by the round's owner instead. */
+  const assistantOf = (res: Response) => assistantFor(deps, personId(res));
 
   app.get("/api/health", wrap(async (_req, res) => {
     res.json(await getHealth(deps.sandbox));
@@ -110,7 +149,7 @@ export function createApp(deps: Deps) {
   /** The attempt's workspace, with what its sandbox changed. Once the round is over there is only the server's copy. */
   const currentWorkspace = async (rec: AttemptRecord, query: express.Request["query"]) => {
     // `auto`: the page looks by itself, for example because its window is in front again.
-    if (rec.status === "active") await (query.auto === "1" ? glanceAtFiles : pullFiles)(deps.sandbox, rec.id);
+    if (rec.status === "active") await (query.auto === "1" && !isUnchecked(deps.store, rec.id) ? glanceAtFiles : pullFiles)(deps.sandbox, rec.id);
     return workspaceDir(deps.store, rec.id);
   };
 
@@ -122,23 +161,32 @@ export function createApp(deps: Deps) {
   // may be wrong, never the fallible rate or the cap. A template that cannot be started now
   // says why.
   app.get("/api/templates", wrap(async (_req, res) => {
+    const assistant = await assistantOf(res);
     const modes = new Set(listChallenges().map((c) => c.mode as string));
-    const usable = !!deps.assistant.defaultProvider();
+    const usable = !!assistant.defaultProvider();
     res.json({
       templates: sortTemplates(templatesOf(deps)).map((t) => {
         let reason: string | null = null;
         if (t.mode !== "any" && !modes.has(t.mode)) {
           reason = `This round needs a ${t.mode === "staged" ? "staged" : "bug-fix"} challenge, and none is installed.`;
         } else if (t.assistant.enabled && t.assistant.locked && !usable) {
-          reason = `This round needs an assistant. ${noProviderReason(deps.assistant)}`;
+          reason = `This round needs an assistant. ${noProviderReason(assistant)}`;
         }
         return { ...toPublicTemplate(t), available: reason === null, unavailableReason: reason };
       }),
     });
   }));
 
+  // "My rounds". Local mode has no accounts, so there it does not exist.
+  if (accounts) {
+    app.get("/api/attempts", wrap(async (req, res) => {
+      const { before } = req.query;
+      res.json(await roundsOf(deps.store, personId(res)!, typeof before === "string" ? before : undefined));
+    }));
+  }
+
   app.post("/api/attempts", wrap(async (req, res) => {
-    const rec = await startAttempt(deps, req.body?.challengeId, req.body?.assistant, req.body?.templateId);
+    const rec = await startAttempt(deps, req.body?.challengeId, req.body?.assistant, req.body?.templateId, personId(res));
     armDeadline(deps, rec);
     const { challenge } = await requireAttempt(deps, rec.id);
     res.status(201).json(await viewAttempt(deps, rec, challenge));
@@ -241,18 +289,17 @@ export function createApp(deps: Deps) {
       await files.push([{ path: checked.path, content: Buffer.from(checked.content) }]);
       await stillActive();
       checked.write();
-      // Snapshot and log after the write has succeeded; neither can fail the save.
-      try {
-        const hash = await deps.store.putSnapshot(rec.id, checked.content);
-        await logEvent(deps.store, rec.id, "file-save", {
-          path: String(req.query.path),
-          bytes: Buffer.byteLength(checked.content),
-          snapshot: hash,
-          overwroteChange: checked.overwroteChange,
-        });
-      } catch (e) {
+      // Snapshot and log after the write has succeeded; neither can fail the save. The snapshot is
+      // not waited for by itself: the entry follows it, and logEvent waits only so long.
+      deps.store.putSnapshot(rec.id, checked.content).catch((e) => {
         console.error(`[session-log] could not snapshot a save for attempt ${rec.id}:`, e instanceof Error ? e.message : e);
-      }
+      });
+      await logEvent(deps.store, rec.id, "file-save", {
+        path: String(req.query.path),
+        bytes: Buffer.byteLength(checked.content),
+        snapshot: contentHash(checked.content),
+        overwroteChange: checked.overwroteChange,
+      });
       return checked;
     });
     res.json({ ok: true, version: save.version });
@@ -345,15 +392,15 @@ export function createApp(deps: Deps) {
 
   // The settings screen. No response ever contains the key.
   app.get("/api/assistant/settings", wrap(async (_req, res) => {
-    res.json(settingsView(deps.assistant));
+    res.json(settingsView(await assistantOf(res)));
   }));
   // One pair of routes per provider; each changes only that provider's key.
   for (const provider of ["gemini", "claude"] as const) {
     app.put(`/api/assistant/settings/${provider}-key`, wrap(async (req, res) => {
-      res.json(saveKey(deps.assistant, provider, req.body));
+      res.json(await saveKey(await assistantOf(res), provider, req.body));
     }));
     app.delete(`/api/assistant/settings/${provider}-key`, wrap(async (_req, res) => {
-      res.json(removeKey(deps.assistant, provider));
+      res.json(await removeKey(await assistantOf(res), provider));
     }));
   }
 

@@ -90,12 +90,21 @@ const sha256 = (content: Buffer) => createHash("sha256").update(content).digest(
 export class WorkspaceCopy {
   /** Null: nothing is known, so the copy is looked through. */
   private known: Known | null = null;
+  /** The folder that `known` is about. One that was made again under the same name is another one. */
+  private folder = "";
 
   constructor(
     private readonly root: string,
     private readonly remote: RemoteFiles,
     private readonly limits: FileLimits = WORKSPACE_LIMITS,
   ) {}
+
+  private forgetAnotherFolder(): void {
+    const { ino, birthtimeMs } = fs.statSync(this.root);
+    const folder = `${ino} ${birthtimeMs}`;
+    if (folder !== this.folder) this.known = null;
+    this.folder = folder;
+  }
 
   /** Put changes into the sandbox. The caller writes them to the copy, before or after. */
   async push(changes: WorkspaceChange[]): Promise<void> {
@@ -112,6 +121,7 @@ export class WorkspaceCopy {
 
   /** Bring the sandbox's changes into the copy. The copy is changed only when everything has arrived and was checked. */
   async pull(): Promise<void> {
+    this.forgetAnotherFolder();
     const now = readListing(await this.remote.list(maxListingBytes(this.limits)), this.limits);
     const before = this.known ?? this.lookThrough();
     const { removed, changed } = compare(before, now);

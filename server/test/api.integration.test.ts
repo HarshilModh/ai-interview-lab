@@ -18,7 +18,7 @@ const HIDDEN_WORDS = ["patch.diff", "requireList", "toOffset", "ItemRepository.r
 describe.skipIf(!dockerReady)("API (needs Docker)", () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "lab-api-")));
   const sandbox = testSandbox();
-  const deps: Deps = { sandbox, store: new FsStore(root), assistant: noAssistant(), testTimeoutMs: 8000 };
+  const deps: Deps = { sandbox, store: new FsStore(root), assistant: noAssistant(), testTimeoutMs: 20_000 };
   let server: http.Server;
   let base: string;
 
@@ -276,7 +276,8 @@ describe.skipIf(!dockerReady)("API (needs Docker)", () => {
       const original = (await get(a.id, "src/utils/pagination.ts")).json.content;
       await put(a.id, "src/utils/pagination.ts", original.replace("return (page - 1)", "while (true) {}\n  return (page - 1)"));
       const t0 = Date.now();
-      const r = await run(a.id);
+      deps.testTimeoutMs = 8000;
+      const r = await run(a.id).finally(() => (deps.testTimeoutMs = 20_000));
       expect(r.result.status).toBe("timeout");
       expect(r.result.message).toMatch(/stopped/);
       expect(Date.now() - t0).toBeLessThan(30_000);

@@ -3,14 +3,15 @@ import type http from "node:http";
 import path from "node:path";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
-import { LOCAL_HOSTS } from "./app.js";
+import { isKnownHost, isOwnPage, requireOwner, requirePerson } from "./accounts/gate.js";
 import { logEvent, metaDir, requireAttempt, specFor, type Deps } from "./attempts.js";
 import { config } from "./config.js";
 import { HttpError } from "./errors.js";
 import { pastDeadline } from "./clock.js";
 import { decodeCommand, MarkerParser } from "./markers.js";
 import { SandboxError, type Shell } from "./sandbox/Sandbox.js";
-import { ensureSandbox, pullFiles } from "./sandbox/sync.js";
+import { pullFiles } from "./sandbox/sync.js";
+import { ensureRoundSandbox } from "./workingCopy.js";
 
 const ROUTE = /^\/api\/attempts\/([a-z0-9]{6,40})\/terminal(?:\?(.*))?$/;
 const TRANSCRIPT_CAP_BYTES = 20 * 1024 * 1024;
@@ -18,6 +19,8 @@ const TRANSCRIPT_CAP_BYTES = 20 * 1024 * 1024;
 interface Session {
   id: number;
   attemptId: string;
+  /** The sign-in it was opened with, in hosted mode. */
+  signIn: string | null;
   ws: WebSocket;
   shell: Shell;
   shellPid: number | null;
@@ -29,17 +32,10 @@ interface Session {
 export interface Terminals {
   /** Close every terminal of an attempt (used before its sandbox is removed). */
   closeAttempt(attemptId: string): Promise<void>;
+  /** Close every terminal opened with a sign-in that has ended. */
+  closeSignIn(signIn: string): Promise<void>;
   /** How many terminals are open for an attempt. */
   count(attemptId: string): number;
-}
-
-function isLocalOrigin(origin: string | undefined): boolean {
-  if (!origin) return false;
-  try {
-    return LOCAL_HOSTS.test(new URL(origin).host);
-  } catch {
-    return false;
-  }
 }
 
 const clamp = (v: unknown, lo: number, hi: number, dflt: number) => {
@@ -67,13 +63,13 @@ export function attachTerminals(server: http.Server, deps: Deps): Terminals {
   server.on("upgrade", (req, socket, head) => {
     const m = ROUTE.exec(req.url ?? "");
     if (!m) return refuse(socket, 404, "Not Found");
-    // Only this application's own page on this machine may open a terminal.
-    if (!LOCAL_HOSTS.test(req.headers.host ?? "") || !isLocalOrigin(req.headers.origin)) {
+    // Only this application's own page may open a terminal.
+    if (!isKnownHost(deps.accounts, req.headers.host) || !isOwnPage(deps.accounts, req.headers.origin)) {
       return refuse(socket, 403, "Forbidden");
     }
     const query = new URLSearchParams(m[2] ?? "");
     wss.handleUpgrade(req, socket, head, (ws) => {
-      void open(ws, m[1], clamp(query.get("cols"), 2, 500, 80), clamp(query.get("rows"), 2, 300, 24));
+      void open(ws, req, m[1], clamp(query.get("cols"), 2, 500, 80), clamp(query.get("rows"), 2, 300, 24));
     });
   });
 
@@ -83,10 +79,17 @@ export function attachTerminals(server: http.Server, deps: Deps): Terminals {
     ws.close(4001, message.slice(0, 120));
   };
 
-  async function open(ws: WebSocket, attemptId: string, cols: number, rows: number): Promise<void> {
+  async function open(ws: WebSocket, req: http.IncomingMessage, attemptId: string, cols: number, rows: number): Promise<void> {
     let spec;
     let deadline: string | undefined;
+    let signIn: string | null = null;
     try {
+      // This connection does not pass through the gate in app.ts, so the same checks are made here.
+      if (deps.accounts) {
+        const person = await requirePerson(deps.accounts, req);
+        await requireOwner(deps.store, attemptId, person);
+        signIn = person.session;
+      }
       const { rec, challenge } = await requireAttempt(deps, attemptId);
       if (rec.status !== "active") return reject(ws, "This attempt has ended, so its terminal is closed.");
       if (pastDeadline(rec.deadline)) return reject(ws, "Time is up for this round, so its terminal is closed.");
@@ -97,7 +100,7 @@ export function attachTerminals(server: http.Server, deps: Deps): Terminals {
       const { todo } = await deps.sandbox.available();
       if (todo) return reject(ws, `${todo.short}, then reconnect.`);
       spec = specFor(deps.store, rec, challenge);
-      await ensureSandbox(deps.sandbox, spec);
+      await ensureRoundSandbox(deps, spec);
     } catch (e) {
       return reject(ws, e instanceof HttpError || e instanceof SandboxError ? e.message : "The terminal could not be started.");
     }
@@ -117,7 +120,7 @@ export function attachTerminals(server: http.Server, deps: Deps): Terminals {
     const parser = new MarkerParser();
     const castFile = path.join(metaDir(deps.store, attemptId), "terminal", `${started}-${id}.cast`);
     let cast: fs.WriteStream | null = null;
-    try {
+    if (deps.recordTerminals) try {
       fs.mkdirSync(path.dirname(castFile), { recursive: true });
       cast = fs.createWriteStream(castFile, { flags: "a" });
       cast.on("error", () => { cast = null; });
@@ -135,7 +138,7 @@ export function attachTerminals(server: http.Server, deps: Deps): Terminals {
     };
 
     const session: Session = {
-      id, attemptId, ws, shell, shellPid: null, pending: null, closed: false,
+      id, attemptId, signIn, ws, shell, shellPid: null, pending: null, closed: false,
       close: async (message: string) => {
         if (session.closed) return;
         session.closed = true;
@@ -213,6 +216,10 @@ export function attachTerminals(server: http.Server, deps: Deps): Terminals {
   return {
     async closeAttempt(attemptId: string) {
       await Promise.all([...(sessions.get(attemptId) ?? [])].map((s) => s.close("This attempt has ended, so its terminal is closed.")));
+    },
+    async closeSignIn(signIn: string) {
+      const all = [...sessions.values()].flatMap((s) => [...s]);
+      await Promise.all(all.filter((s) => s.signIn === signIn).map((s) => s.close("You signed out, so this terminal is closed.")));
     },
     count: (attemptId: string) => sessions.get(attemptId)?.size ?? 0,
   };

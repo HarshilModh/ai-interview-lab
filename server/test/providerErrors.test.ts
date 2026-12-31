@@ -128,3 +128,16 @@ describe("redaction", () => {
     expect(lines[0]).not.toContain("AIza");
   });
 });
+
+describe("a key saved by an account", () => {
+  it("no message sends its owner to a file or a setting of the server", () => {
+    for (const provider of ["gemini", "claude"] as const) {
+      for (const e of [apiError(401), apiError(429), apiError(404), apiError(503), apiError(504), new TypeError("fetch failed"), new Error("x")]) {
+        const message = classifyProviderError(e, provider, "m-1", "account").message;
+        expect(message).not.toMatch(/\.env|[A-Z]+_[A-Z]+/);
+        expect(message).toMatch(/\.$/);
+      }
+      expect(classifyProviderError(apiError(401), provider, "m-1", "settings-file").message).toContain(".env");
+    }
+  });
+});

@@ -1,5 +1,6 @@
 import { APICallError } from "ai";
 import type { ProviderId } from "./AIProvider.js";
+import type { KeySource } from "./credentials.js";
 
 /**
  * WHEN THE AI PROVIDER FAILS: WHAT WE TELL THE CANDIDATE, AND WHAT WE LOG.
@@ -108,10 +109,12 @@ function kindOf(e: unknown, provider: ProviderId): ProviderErrorKind {
   return "other";
 }
 
-/** Sort an error into one of seven kinds and attach our message for it, worded for the provider. */
-export function classifyProviderError(err: unknown, provider: ProviderId, modelId: string): ClassifiedError {
+/** Sort an error into one of seven kinds and attach our message for it, worded for the provider and for where its key came from. */
+export function classifyProviderError(err: unknown, provider: ProviderId, modelId: string, source?: KeySource): ClassifiedError {
   const kind = kindOf(innermost(err), provider);
-  return { kind, message: messageFor(kind, provider, modelId) };
+  const message = messageFor(kind, provider, modelId);
+  // A person who plays in hosted mode has no .env.
+  return { kind, message: source === "account" ? message.replace(/ or \w+ in \.env| Check \w+ and \w+ in \.env\./, "") : message };
 }
 
 // Anything shaped like an API key, whatever the source: Google's ("AIza" + 35 characters)

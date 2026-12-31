@@ -1,7 +1,8 @@
+import { NO_ROUND, type Accounts } from "./accounts/gate.js";
 import { randomBytes, randomInt } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import type { AssistantService } from "./assistant/AIProvider.js";
+import { assistantFor, type AssistantOf, type AssistantService } from "./assistant/AIProvider.js";
 import {
   assistantView, loggableSettings, parseAssistantRequest, resolveAssistantSettings, resolveTemplateSettings, type AssistantView,
 } from "./assistant/attemptSettings.js";
@@ -13,30 +14,38 @@ import {
 import { draw, isValidDraw, NoDrawError } from "./pool.js";
 import { HttpError } from "./errors.js";
 import { getHealth } from "./health.js";
-import { diffTrees, listFiles } from "./protected.js";
+import { diffTrees } from "./protected.js";
 import type { Sandbox, SandboxSpec, WorkspaceChange } from "./sandbox/Sandbox.js";
-import { ensureSandbox, withFiles } from "./sandbox/sync.js";
+import { withFiles } from "./sandbox/sync.js";
 import { explainKeys, finalRunMissing } from "./grading/outcome.js";
 import { addStageFiles, loadStage, matchBaselineToStages, stageFiles, stageTask, type StagedSource } from "./stages.js";
-import type { AttemptRecord, Score, StageProgress, Store } from "./store/Store.js";
+import { contentHash, type AttemptRecord, type Score, type StageProgress, type Store } from "./store/Store.js";
+import { packFolder } from "./startingFiles.js";
+import { ensureFolders, ensureRoundSandbox, makeReadOnly, OUTDATED } from "./workingCopy.js";
 import { placeInWorkspace } from "./workspace.js";
 
 export interface Deps {
   sandbox: Sandbox;
   store: Store;
-  /** Resolved per request, so a key saved in settings takes effect without a restart. */
-  assistant: AssistantService;
+  /** Resolved per request, so a key saved in settings takes effect without a restart. Hosted mode has one per account: use `assistantFor`. */
+  assistant: AssistantService | AssistantOf;
   /** Overrides the configured test time limit (used by tests). */
   testTimeoutMs?: number;
   /** Overrides the assistant's per-call and per-turn time limits (used by tests). */
   assistantTimeouts?: { modelCallMs?: number; turnMs?: number };
   /** Called when an attempt is finished or ends, so its terminals can be closed first. */
   onAttemptEnd?: (attemptId: string) => Promise<void> | void;
+  /** Hosted mode only: with it, every request needs a sign-in (see accounts/gate.ts). */
+  accounts?: Accounts;
+  /** Called when a person signed out, so the terminals of that sign-in can be closed. */
+  onSignOut?: (session: string) => Promise<void> | void;
   /**
    * Overrides the random draw (used by tests): a fixed seed, or an explicit list of
    * bugs, which must be a valid draw from the challenge's pool.
    */
   bugDraw?: { seed?: number; bugIds?: string[] };
+  /** Keep everything the terminals print, in files next to the round. Only where the disk is the player's own. */
+  recordTerminals?: boolean;
   /** The round templates, checked when the server starts. The shipped folder when absent. */
   templates?: Template[];
 }
@@ -84,6 +93,11 @@ export interface AttemptView {
   finalRunPending: boolean;
   /** Only while finishing: the server finished the attempt because its time ran out. */
   timeRanOut: boolean;
+  /**
+   * While the round goes on: when its files had to be made again from the saved versions, because
+   * the server's copy and the sandbox were both gone. Later changes made in the terminal are lost.
+   */
+  filesRestored: string | null;
   /** On or off, messages left and tokens used. Never a credential. */
   assistant: AssistantView;
 }
@@ -98,15 +112,6 @@ export const workspaceDir = (store: Store, id: string) => path.join(store.attemp
 export const baselineDir = (store: Store, id: string) => path.join(store.attemptDir(id), "baseline");
 export const metaDir = (store: Store, id: string) => path.join(store.attemptDir(id), "meta");
 
-/** The number of an attempt's latest test run, or 0. Each run has its folder in meta/runs. */
-export function lastRunNumber(store: Store, id: string): number {
-  try {
-    return Math.max(0, ...fs.readdirSync(path.join(metaDir(store, id), "runs")).map(Number).filter(Number.isInteger));
-  } catch {
-    return 0;
-  }
-}
-
 export function specFor(store: Store, rec: AttemptRecord, c: Challenge): SandboxSpec {
   return {
     attemptId: rec.id,
@@ -115,24 +120,21 @@ export function specFor(store: Store, rec: AttemptRecord, c: Challenge): Sandbox
   };
 }
 
-/** Append to the session log. Logging must never fail the candidate's action. */
+/** The longest an action waits for its log entry. The entry keeps its place, and the store goes on trying. */
+const LOG_WAIT_MS = 2000;
+
+/** Append to the session log. Logging must never fail the candidate's action, nor hold it up for long. */
 export async function logEvent(store: Store, id: string, type: string, data: Record<string, unknown>): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
   try {
-    await store.appendEvent(id, type, data);
+    const stored = store.appendEvent(id, type, data).then(() => {}, (e) => {
+      console.error(`[session-log] could not record ${type} for attempt ${id}:`, e instanceof Error ? e.message : e);
+    });
+    await Promise.race([stored, new Promise<void>((r) => (timer = setTimeout(r, LOG_WAIT_MS)))]);
   } catch (e) {
     console.error(`[session-log] could not record ${type} for attempt ${id}:`, e instanceof Error ? e.message : e);
-  }
-}
-
-/** Mark every file read-only. Folders stay writable so the tree can be deleted later. */
-function makeReadOnly(root: string): void {
-  for (const rel of listFiles(root)) {
-    try {
-      const f = path.join(root, rel);
-      if (!fs.lstatSync(f).isSymbolicLink()) fs.chmodSync(f, 0o444);
-    } catch {
-      /* best effort: the baseline is protected by never being exposed */
-    }
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -150,50 +152,20 @@ export async function changedManifest(store: Store, id: string): Promise<{ path:
     try {
       const file = path.join(workspaceDir(store, id), c.path);
       const st = fs.lstatSync(file);
-      if (st.isFile() && st.size <= 1024 * 1024) out.push({ ...c, hash: await store.putSnapshot(id, fs.readFileSync(file)) });
-      else out.push(c);
+      if (st.isFile() && st.size <= 1024 * 1024) {
+        const content = fs.readFileSync(file);
+        // Not waited for: it is stored before the log entry that will name it, and files must not add up
+        // their waiting. A version that could not be stored is shown as not kept.
+        store.putSnapshot(id, content).catch((e) => {
+          console.error(`[session-log] could not snapshot a file for attempt ${id}:`, e instanceof Error ? e.message : e);
+        });
+        out.push({ ...c, hash: contentHash(content) });
+      } else out.push(c);
     } catch {
       out.push(c);
     }
   }
   return out;
-}
-
-const OUTDATED = "This attempt was made with an earlier version of the challenge and can no longer be used. Start a new attempt.";
-
-/**
- * Attempts created before baselines existed get one rebuilt from the challenge
- * and the recorded bugs, which is deterministic.
- */
-const baselineBuilds = new Map<string, Promise<void>>();
-
-function ensureBaseline(store: Store, rec: AttemptRecord, c: Challenge): Promise<void> {
-  if (fs.existsSync(baselineDir(store, rec.id))) return Promise.resolve();
-  // The browser asks for the attempt and its file tree at the same moment;
-  // both must wait for one rebuild rather than start two.
-  let build = baselineBuilds.get(rec.id);
-  if (!build) {
-    build = rebuildBaseline(store, rec, c).finally(() => baselineBuilds.delete(rec.id));
-    baselineBuilds.set(rec.id, build);
-  }
-  return build;
-}
-
-async function rebuildBaseline(store: Store, rec: AttemptRecord, c: Challenge): Promise<void> {
-  const dir = baselineDir(store, rec.id);
-  if (fs.existsSync(dir)) return;
-  const tmp = `${dir}.building`;
-  fs.rmSync(tmp, { recursive: true, force: true });
-  try {
-    await buildStartingRepo(c, rec.bugIds, tmp);
-    if (rec.stages) addStageFiles(stagesOf(rec, rec.stages, c), rec.stages.unlocked, tmp);
-  } catch {
-    fs.rmSync(tmp, { recursive: true, force: true });
-    throw new HttpError(409, OUTDATED);
-  }
-  makeReadOnly(tmp);
-  fs.renameSync(tmp, dir);
-  await logEvent(store, rec.id, "migrated", { note: "attempt upgraded from the earlier layout; no events before this point" });
 }
 
 // ======================================================================
@@ -271,16 +243,16 @@ async function settle(deps: Pick<Deps, "sandbox" | "store">, id: string, source:
   const logged = (await store.readEvents(id)).some((e) => e.type === "stage-unlock" && e.data.stage === unlocked);
   if (logged) return;
   await placeStage(deps, id, source, unlocked);
-  await logUnlock(store, id, source, unlocked, lastRunNumber(store, id));
+  await logUnlock(store, id, source, unlocked, await store.lastRun(id));
 }
 
 export async function requireAttempt(deps: Pick<Deps, "sandbox" | "store">, id: string): Promise<{ rec: AttemptRecord; challenge: Challenge }> {
   const { store } = deps;
-  const rec = await store.get(id);
-  if (!rec) throw new HttpError(404, "attempt not found");
+  let rec = await store.get(id);
+  if (!rec) throw new HttpError(404, NO_ROUND);
   const challenge = loadChallenge(rec.challengeId);
   if (!challenge) throw new HttpError(500, "this attempt's challenge is no longer installed");
-  await ensureBaseline(store, rec, challenge);
+  if (await ensureFolders(deps, rec, challenge)) rec = (await store.get(id)) ?? rec;
   await settleStages(deps, rec, challenge);
   return { rec, challenge };
 }
@@ -334,8 +306,10 @@ export async function startAttempt(
   challengeId: unknown,
   assistantRequest?: unknown,
   templateId?: unknown,
+  /** The account that starts it, in hosted mode. */
+  owner?: string,
 ): Promise<AttemptRecord> {
-  const { sandbox, store, assistant, bugDraw } = deps;
+  const { sandbox, store, bugDraw } = deps;
   const challenge = typeof challengeId === "string" ? loadChallenge(challengeId) : null;
   if (!challenge) throw new HttpError(404, "challenge not found");
   // Check the template and the browser's assistant choice before doing any work, so a bad
@@ -349,6 +323,7 @@ export async function startAttempt(
   const health = await getHealth(sandbox);
   if (!health.ready) throw new HttpError(503, health.action ?? "the sandbox is not available");
 
+  const assistant = await assistantFor(deps, owner);
   // Fix the assistant settings for the whole attempt: on (with budget, cap, tier and model
   // copied from the configuration now) or off (asked for off, or no provider usable). With a
   // template, its rules decide (a locked one with no usable provider is refused here).
@@ -362,6 +337,7 @@ export async function startAttempt(
   const bugs = bugIds.map((b) => loadBug(challenge, b));
   const rec: AttemptRecord = {
     id,
+    ...(owner ? { owner, playedAs: { title: challenge.title, stackName: challenge.stackName } } : {}),
     challengeId: challenge.id,
     seed,
     bugIds: bugs.map((b) => b.id),
@@ -385,10 +361,11 @@ export async function startAttempt(
     await buildStartingRepo(challenge, rec.bugIds, baselineDir(store, id));
     fs.cpSync(baselineDir(store, id), workspaceDir(store, id), { recursive: true, verbatimSymlinks: true });
     makeReadOnly(baselineDir(store, id));
-    await store.create(rec);
+    await store.create(rec, packFolder(baselineDir(store, id)));
     await sandbox.start(specFor(store, rec, challenge));
   } catch (e) {
     await sandbox.stop(id).catch(() => {});
+    await store.remove(id).catch((x) => console.error(`[attempts] could not remove ${id}, which did not start:`, x instanceof Error ? x.message : x));
     fs.rmSync(dir, { recursive: true, force: true });
     throw e;
   }
@@ -422,7 +399,7 @@ export async function viewAttempt({ sandbox, store }: Deps, rec: AttemptRecord, 
     // Recovery: an active attempt whose sandbox vanished gets a new one when possible.
     state = await sandbox.status(rec.id);
     if (state === "missing" && (await sandbox.available()).image === "current") {
-      await ensureSandbox(sandbox, specFor(store, rec, c)).catch(() => {});
+      await ensureRoundSandbox({ sandbox, store }, specFor(store, rec, c)).catch(() => {});
       state = await sandbox.status(rec.id);
     }
   }
@@ -455,6 +432,7 @@ export async function viewAttempt({ sandbox, store }: Deps, rec: AttemptRecord, 
     fixedTickets,
     finalRunPending,
     timeRanOut,
+    filesRestored: rec.status === "ended" ? null : (rec.filesRestored ?? null),
     assistant: assistantView(rec),
   };
 }

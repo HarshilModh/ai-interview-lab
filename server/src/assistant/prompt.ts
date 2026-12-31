@@ -1,4 +1,3 @@
-import fs from "node:fs";
 import path from "node:path";
 import type { ModelMessage } from "ai";
 import type { AssistantContext, AssistantStyle, LabEvent } from "../store/Store.js";
@@ -311,19 +310,15 @@ export function buildMessages(history: Exchange[], userMessage: string): ModelMe
 }
 
 /**
- * The latest test run's output, read from the file the runner saved under the attempt's
- * hidden meta/ folder. Returns null when there has been no run, or its output is gone.
+ * The latest test run's output, as the server stored it. Returns null when there has been no run, or its output is gone.
  * The browser never supplies this text, so it can't be used to slip in other content.
  */
-export function latestTestOutput(events: LabEvent[], runDir: (n: number) => string, outputFile: string, maxChars: number): TestOutput | null {
+export async function latestTestOutput(events: LabEvent[], outputOf: (run: number) => Promise<string | null>, maxChars: number): Promise<TestOutput | null> {
   // The newest "test-run" event says which run is the latest.
   const last = [...events].reverse().find((e) => e.type === "test-run" && typeof e.data.run === "number");
   if (!last) return null;
   const run = last.data.run as number;
-  try {
-    const text = fs.readFileSync(path.join(runDir(run), outputFile), "utf8");
-    return { run, text: text.slice(-maxChars) }; // keep the end: that's where failures are summarised
-  } catch {
-    return null; // a run from before outputs were saved
-  }
+  const text = await outputOf(run);
+  if (text === null) return null; // a run from before outputs were saved
+  return { run, text: text.slice(-maxChars) }; // keep the end: that's where failures are summarised
 }

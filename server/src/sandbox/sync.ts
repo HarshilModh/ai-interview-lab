@@ -21,7 +21,7 @@ import { UnusableFiles } from "./untrusted.js";
 interface Line {
   /** Settles when everything in the line is done. Never rejects. */
   end: Promise<void>;
-  waitingPull: Promise<void> | null;
+  waitingPull: Promise<boolean | void> | null;
 }
 const lines = new WeakMap<Sandbox, Map<string, Line>>();
 
@@ -44,9 +44,10 @@ function outOfStep(e: unknown): HttpError {
   const reason = e instanceof SandboxError ? e.message : "The sandbox could not be reached. Try again in a moment.";
   return new HttpError(503, `The files could not be brought in step with the sandbox. ${reason}`);
 }
-const orRefuse = (p: Promise<void>) => p.catch((e) => { throw outOfStep(e); });
+const orRefuse = <T>(p: Promise<T>) => p.catch((e) => { throw outOfStep(e); });
 
-export function pullFiles(sandbox: Sandbox, attemptId: string): Promise<void> {
+/** False when it is known that there is no sandbox. */
+export function pullFiles(sandbox: Sandbox, attemptId: string): Promise<boolean | void> {
   const waiting = lines.get(sandbox)?.get(attemptId)?.waitingPull;
   if (waiting) return waiting;
   const { line, result } = inLine(sandbox, attemptId, (own) => {
@@ -58,16 +59,16 @@ export function pullFiles(sandbox: Sandbox, attemptId: string): Promise<void> {
 }
 
 /** For the page looking by itself. A pull that waits already serves it too, but not the other way round. */
-export const glanceAtFiles = (sandbox: Sandbox, attemptId: string): Promise<void> =>
+export const glanceAtFiles = (sandbox: Sandbox, attemptId: string): Promise<boolean | void> =>
   lines.get(sandbox)?.get(attemptId)?.waitingPull
   ?? inLine(sandbox, attemptId, () => orRefuse(sandbox.pull(attemptId, { glance: true }))).result;
 
 /** Like pullFiles, for a round that is being finished: it waits when too many sandboxes are in use. */
-export const pullLastFiles = (sandbox: Sandbox, attemptId: string): Promise<void> =>
+export const pullLastFiles = (sandbox: Sandbox, attemptId: string): Promise<boolean | void> =>
   inLine(sandbox, attemptId, () => orRefuse(sandbox.pull(attemptId, { last: true }))).result;
 
 export interface FilesInStep {
-  pull(): Promise<void>;
+  pull(): Promise<boolean | void>;
   push(changes: WorkspaceChange[]): Promise<void>;
 }
 
@@ -100,15 +101,20 @@ export const stopSandbox = (sandbox: Sandbox, attemptId: string): Promise<void> 
  * candidate can no longer do anything. Rejects, and keeps the sandbox, when it cannot be reached,
  * so that it can be tried again. When the files themselves cannot be taken, trying again would
  * never help: `leftBehind` is told why, and the copy stays as it was last brought in step.
+ * `answered` is called before the sandbox is removed: with false when there was none.
  */
-export function takeLastFiles(sandbox: Sandbox, attemptId: string, leftBehind: (reason: string) => Promise<void>): Promise<void> {
+export function takeLastFiles(
+  sandbox: Sandbox, attemptId: string, leftBehind: (reason: string) => Promise<void>, answered?: (there: boolean | void) => Promise<unknown>,
+): Promise<void> {
   return inLine(sandbox, attemptId, async () => {
+    let there: boolean | void = undefined;
     try {
-      await sandbox.pull(attemptId, { last: true });
+      there = await sandbox.pull(attemptId, { last: true });
     } catch (e) {
       if (!(e instanceof UnusableFiles)) throw outOfStep(e);
       await leftBehind(e.message);
     }
+    await answered?.(there);
     await sandbox.stop(attemptId).catch(() => {});
   }).result;
 }

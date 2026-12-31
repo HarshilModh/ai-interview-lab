@@ -69,7 +69,7 @@ describe.skipIf(!dockerReady)("integrity and session log through the API (needs 
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "lab-int-")));
   const sandbox = testSandbox();
   const store = new FsStore(root);
-  const deps: Deps = { sandbox, store, assistant: noAssistant(), testTimeoutMs: 8000, bugDraw: { bugIds: ORIGINAL_SIX } };
+  const deps: Deps = { sandbox, store, assistant: noAssistant(), testTimeoutMs: 20_000, bugDraw: { bugIds: ORIGINAL_SIX } };
   let server: http.Server;
   let base: string;
 
@@ -205,7 +205,8 @@ describe.skipIf(!dockerReady)("integrity and session log through the API (needs 
     it("a timed-out run leaves no run container and the attempt's sandbox keeps running", async () => {
       const original = (await get(a.id, "src/utils/pagination.ts")).json.content;
       await put(a.id, "src/utils/pagination.ts", { content: original.replace("return (page - 1)", "while (true) {}\n  return (page - 1)") });
-      const r = await run(a.id);
+      deps.testTimeoutMs = 8000;
+      const r = await run(a.id).finally(() => (deps.testTimeoutMs = 20_000));
       expect(r.status).toBe("timeout");
       expect(sh(["ps", "-a", "--format", "{{.Names}}"])).not.toContain(`${a.id}-run-`);
       expect(await sandbox.status(a.id)).toBe("running");

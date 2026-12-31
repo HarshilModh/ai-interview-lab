@@ -586,8 +586,10 @@ main{position:relative;isolation:isolate}
 .sa-bar{display:flex;align-items:center;gap:5px;padding:9px 12px;border-bottom:1px solid var(--hairline)}
 .sa-bar i{width:7px;height:7px;border-radius:50%;background:var(--fill-2)}
 .sa-bar span{margin-left:8px;color:var(--muted);font:500 11px/1 "Geist Mono",ui-monospace,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sa-lines{display:grid;gap:8px;padding:16px 14px 6px}
-.sa-lines i{height:7px;border-radius:999px;background:var(--fill-2)}
+.sa-rounds{display:grid;margin:0;padding:4px 14px 0;list-style:none;font-size:12.5px}
+.sa-rounds li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--hairline);white-space:nowrap}
+.sa-rounds b{color:var(--ink);font-weight:510}
+.sa-rounds span{color:var(--muted)}
 .sa-label{display:block;padding:8px 14px 14px;color:var(--text-2);font-size:13px;font-weight:500}
 .sa-link{position:relative;height:2px;margin:0 6px;background:repeating-linear-gradient(90deg,var(--line-strong) 0 6px,transparent 6px 11px)}
 .sa-pulse{position:absolute;top:50%;left:0;width:8px;height:8px;margin-top:-4px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px var(--accent);animation:sa-travel 2.6s cubic-bezier(.65,0,.35,1) infinite}
@@ -598,7 +600,6 @@ main{position:relative;isolation:isolate}
 .sa-sub{color:var(--muted);font-size:12.5px}
 .sa-providers{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0;padding:0;list-style:none}
 .sa-providers li{padding:3px 9px;border:1px solid var(--hairline-strong);border-radius:6px;background:var(--fill-1);color:var(--text-2);font-size:12px;font-weight:600}
-.sa-providers li:last-child{border-style:dashed;font-weight:500;color:var(--muted)}
 .sa-today{grid-column:1 / -1;justify-self:center;display:inline-flex;align-items:center;gap:10px;color:var(--muted);font-size:13px}
 
 @media (max-width: 960px){
@@ -890,6 +891,12 @@ body{font-size:15px}
 :root:not([data-theme="dark"]) .pipe,:root:not([data-theme="dark"]) .soon{box-shadow:var(--lift)}
 :root:not([data-theme="dark"]) .bx:hover{background:var(--sunken)}
 .sa-node{background:var(--lit);box-shadow:var(--lift)}
+/* light: the picture stands on the painted sky, like the other scenes */
+:root:not([data-theme="dark"]) .soon-art{padding:44px 28px 28px;border-radius:14px;background:var(--art-2) url("sky.webp") 70% 60%/cover}
+:root:not([data-theme="dark"]) .sa-node{border-color:transparent;box-shadow:var(--shadow-win)}
+:root:not([data-theme="dark"]) .sa-today{padding:5px 12px 5px 6px;border-radius:999px;background:var(--surface);color:var(--text-2);box-shadow:var(--shadow-win)}
+:root:not([data-theme="dark"]) .sa-link{background:repeating-linear-gradient(90deg,var(--surface) 0 6px,transparent 6px 11px)}
+@media (max-width:960px){:root:not([data-theme="dark"]) .sa-link{background:repeating-linear-gradient(180deg,var(--surface) 0 6px,transparent 6px 11px)}}
 .close-cmd,.agent-box{background:var(--lit);box-shadow:var(--lift)}
 
 @media (max-width:960px){

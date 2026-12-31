@@ -3,10 +3,10 @@
 ## ADDED Requirements
 
 ### Requirement: Choosing the tech stack
-The setup screen SHALL show each problem once, with a choice of the stacks it exists in, and start the attempt in the chosen one. It SHALL remember the last stack chosen in this browser and select it for every problem that has it. A problem with one stack SHALL show that stack without a choice.
+The setup screen SHALL show each problem once, offer one choice of the stacks for all problems, and start the attempt in the chosen one. It SHALL remember the last stack chosen in this browser and select it for every problem that has it. A problem with one stack SHALL show that stack without a choice.
 
 #### Scenario: Choosing a stack
-- **WHEN** the candidate chooses Spring Boot for the movie watchlist and starts it
+- **WHEN** the candidate chooses Spring Boot and starts the movie watchlist
 - **THEN** the attempt opens with the Spring Boot repository, and its top bar names Spring Boot
 
 #### Scenario: Remembered choice
@@ -19,7 +19,7 @@ The setup screen SHALL show each problem once, with a choice of the stacks it ex
 
 #### Scenario: Keyboard and screen reader
 - **WHEN** the choice is used with a keyboard or a screen reader
-- **THEN** the arrow keys move between the stacks, and the problem's name, the stack and whether it is selected are announced
+- **THEN** the arrow keys move between the stacks, each stack is announced with whether it is selected, and a problem's Start button is announced with the problem and its stack
 
 ### Requirement: Folders that hold only a folder
 The file tree SHALL show a folder that holds nothing but one folder in a single row with it, naming both, so that files in deeply nested packages keep room for their names.

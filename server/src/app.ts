@@ -270,6 +270,13 @@ export function createApp(deps: Deps) {
       const standing = await deps.limits?.standing(personId(res)!);
       res.json(standing ? { ...standing, contact: deps.contactEmail ?? null } : null);
     }));
+    // More rounds a day with a promo code. Answers like the one above.
+    app.post("/api/promo", wrap(async (req, res) => {
+      const id = personId(res)!;
+      deps.requests?.promo(id);
+      const standing = await deps.limits?.redeem(id, req.body?.code);
+      res.json(standing ? { ...standing, contact: deps.contactEmail ?? null } : null);
+    }));
   }
 
   app.post("/api/attempts", wrap(async (req, res) => {

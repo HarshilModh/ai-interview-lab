@@ -229,6 +229,12 @@ The same three steps. Make the new value first, and delete the old one at Neon, 
 
 `LIMIT_NOT_FOR=` with the number of your GitHub account, with the same three steps. `https://api.github.com/users/YOUR-NAME` shows it as `id`. That account can always start a round, also after the last day, and its rounds have no limit of sandbox time. What it uses still counts for the hours that everybody shares, and it costs credit at E2B.
 
+### Give people more rounds with a promo code
+
+`PROMO_CODE=` with 8 to 40 letters, digits, dashes or underscores, with the same three steps. Choose one that nobody guesses. Whoever enters it on the start screen may start 10 rounds a day from then on (`PROMO_ROUNDS_PER_DAY`). The other limits stay: one round at a time, and the hours that everybody shares.
+
+To end it for everybody who used it, change the code. To have none at all, make it empty; `npm run secrets:hosted` then prints the command that removes it at AWS too. Never write the code into this repository, which everybody can read.
+
 ### Say whom people can write to
 
 `CONTACT_EMAIL=`, with the same three steps. The address is then in the terms and the privacy policy, and somebody who has started all rounds of a day is told to write to that address with their GitHub username. Everybody can read it. To let that person play more, add the number of their account to `LIMIT_NOT_FOR`.

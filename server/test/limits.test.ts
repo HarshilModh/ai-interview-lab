@@ -64,7 +64,7 @@ const finish = async (b: Browser, id: string) => {
 
 describe("the settings", () => {
   it("have the defaults of the plan, also when they are empty", () => {
-    const normal = { roundsPerDay: 2, openRounds: 1, roundHours: 3, serviceHoursPerDay: 20, roundStorageBytes: 20 * 1024 * 1024, databaseBytes: 1000 * 1024 * 1024, roundsEndAt: null, notFor: [] };
+    const normal = { roundsPerDay: 2, openRounds: 1, roundHours: 3, serviceHoursPerDay: 20, roundStorageBytes: 20 * 1024 * 1024, databaseBytes: 1000 * 1024 * 1024, roundsEndAt: null, notFor: [], promo: null };
     expect(readLimits({})).toEqual(normal);
     expect(readLimits({ LIMIT_ROUND_HOURS: " " })).toEqual(normal);
     expect(readLimits({ LIMIT_ROUND_HOURS: "0.5", LIMIT_ROUNDS_PER_DAY: "5" })).toMatchObject({ roundHours: 0.5, roundsPerDay: 5 });
@@ -73,6 +73,7 @@ describe("the settings", () => {
     ["LIMIT_ROUNDS_PER_DAY", "0"], ["LIMIT_ROUNDS_PER_DAY", "1.5"], ["LIMIT_OPEN_ROUNDS", "none"], ["LIMIT_ROUND_HOURS", "-1"],
     ["LIMIT_SERVICE_HOURS_PER_DAY", "Infinity"], ["LIMIT_ROUND_STORAGE_MB", "20MB"],
     ["LIMIT_NOT_FOR", "someone"], ["LIMIT_NOT_FOR", "12 34"], ["LIMIT_NOT_FOR", "12,,34"], ["LIMIT_NOT_FOR", "0"],
+    ["PROMO_CODE", "short"], ["PROMO_CODE", "with a space"], ["PROMO_ROUNDS_PER_DAY", "0"],
     ["ROUNDS_UNTIL", "soon"], ["ROUNDS_UNTIL", "2027-02-30"], ["ROUNDS_UNTIL", "31.01.2027"], ["ROUNDS_UNTIL", "2027-1-31"],
   ])("%s=%s stops the start", async (name, value) => {
     await expect(hostedApp({}, { [name]: value })).rejects.toThrow(name);
@@ -95,7 +96,7 @@ describe("rounds of one person", () => {
 
   it("the third of a day is refused until midnight in UTC, also after a restart, and somebody else's is not", async () => {
     const b = await app.signedIn();
-    expect(await limits(b)).toEqual({ roundsPerDay: 2, roundsLeft: 2, refusal: null, until: null, contact: null });
+    expect(await limits(b)).toEqual({ roundsPerDay: 2, roundsLeft: 2, refusal: null, until: null, promo: false, contact: null });
     for (const left of [1, 0]) {
       const { body } = await start(b);
       expect(await limits(b)).toMatchObject({ roundsLeft: left, refusal: { limit: "open", again: null } });
@@ -104,7 +105,7 @@ describe("rounds of one person", () => {
     const refusal = { limit: "rounds", again: "2027-01-11T00:00:00.000Z" };
     const error = "You have started 2 rounds today, which is the most for one day.";
     expect(await start(b)).toEqual({ status: 429, body: { ...refusal, error } });
-    expect(await limits(b)).toEqual({ roundsPerDay: 2, roundsLeft: 0, refusal: { ...refusal, message: error }, until: null, contact: null });
+    expect(await limits(b)).toEqual({ roundsPerDay: 2, roundsLeft: 0, refusal: { ...refusal, message: error }, until: null, promo: false, contact: null });
     // Nothing about it is only in memory: what is counted is in the table.
     expect(await app.db.query("select day::text, rounds from daily_use")).toEqual([{ day: "2027-01-10", rounds: 2 }]);
     now = Date.parse("2027-01-10T23:59:59Z");
@@ -138,7 +139,7 @@ describe("rounds of one person", () => {
       box.start.mockRejectedValueOnce(new SandboxError("The cloud sandbox could not be reached. Try again in a moment."));
       expect((await start(b)).status).toBe(503);
     }
-    expect(await limits(b)).toEqual({ roundsPerDay: 2, roundsLeft: 2, refusal: null, until: null, contact: null });
+    expect(await limits(b)).toEqual({ roundsPerDay: 2, roundsLeft: 2, refusal: null, until: null, promo: false, contact: null });
     await abandon(b, (await start(b)).body.id);
     expect((await start(b)).status).toBe(201);
   });
@@ -161,13 +162,100 @@ describe("rounds of one person", () => {
   });
 });
 
+describe("a promo code", () => {
+  const CODE = "Friends_of-2027";
+  const enter = async (b: Browser, code: unknown) => {
+    const res = await b.go("/api/promo", { code });
+    return { status: res.status, body: (await res.json()) as any };
+  };
+  const again = async (env: Record<string, string>) => {
+    // The same database with other settings, as after a restart.
+    const { Limits } = await import("../src/limits.js");
+    const { secretFor } = await import("../src/config.js");
+    const [{ owner }] = await app.db.query<{ owner: string }>("select owner from promo_uses");
+    return new Limits(readLimits(env), secretFor("daily use", "s".repeat(43))).standing(app.db, owner);
+  };
+  beforeEach(async () => { app = await hostedApp({ sandbox: box }, { ...NORMAL, PROMO_CODE: CODE }); });
+
+  it("gives whoever enters it ten rounds a day, and nobody else", async () => {
+    const [b, other] = [await app.signedIn(1), await app.signedIn(2)];
+    expect(await limits(b)).toMatchObject({ roundsPerDay: 2, promo: true });
+    for (let i = 0; i < 2; i++) await abandon(b, (await start(b)).body.id);
+    expect((await start(b)).status).toBe(429);
+    expect(await enter(b, " friends_OF-2027 ")).toEqual({ status: 200, body: { roundsPerDay: 10, roundsLeft: 8, refusal: null, until: null, promo: false, contact: null } });
+    for (let i = 0; i < 8; i++) await abandon(b, (await start(b)).body.id);
+    expect(await start(b)).toMatchObject({ status: 429, body: { limit: "rounds", error: "You have started 10 rounds today, which is the most for one day." } });
+    now += 24 * HOUR;
+    expect(await limits(b)).toMatchObject({ roundsPerDay: 10, roundsLeft: 10 });
+    expect(await limits(other)).toMatchObject({ roundsPerDay: 2, roundsLeft: 2, promo: true });
+  });
+
+  it("changes no other limit", async () => {
+    const b = await app.signedIn();
+    await enter(b, CODE);
+    const { body: { id } } = await start(b);
+    expect(await start(b)).toMatchObject({ status: 409, body: { limit: "open" } });
+    await abandon(b, id);
+    await app.deps.store.addCloudUse(id, "runs", { from: now - 12 * HOUR, to: now + 9 * HOUR, vcpu: 2, gib: 2 });
+    expect(await start(b)).toMatchObject({ status: 429, body: { limit: "hours" } });
+  });
+
+  it("a wrong one is refused and nothing is kept", async () => {
+    const b = await app.signedIn();
+    for (const code of ["friends_of-2026", "", undefined, 7, [CODE], { code: CODE }]) {
+      expect(await enter(b, code)).toEqual({ status: 400, body: { error: "This promo code is not valid." } });
+    }
+    expect(await app.db.query("select 1 from promo_uses")).toEqual([]);
+    expect((await limits(b)).roundsPerDay).toBe(2);
+  });
+
+  it("only somebody who is signed in can enter it, from the page itself", async () => {
+    const send = (headers: Record<string, string>) => fetch(`http://${app.host}/api/promo`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ code: CODE }) });
+    const b = await app.signedIn();
+    expect((await send({ cookie: b.cookie, origin: "https://elsewhere.example.com" })).status).toBe(403);
+    expect((await send({ origin: "https://rehearse.example.com" })).status).toBeGreaterThanOrEqual(401);
+    expect(await app.db.query("select 1 from promo_uses")).toEqual([]);
+  });
+
+  it("is not stored as it is, entering it twice changes nothing, and it goes with the account", async () => {
+    const b = await app.signedIn();
+    await enter(b, CODE);
+    expect(await enter(b, CODE)).toMatchObject({ status: 200, body: { roundsPerDay: 10 } });
+    const rows = await app.db.query("select code from promo_uses");
+    expect(rows).toHaveLength(1);
+    expect(JSON.stringify(rows).toLowerCase()).not.toContain("friends");
+    expect((await b.go("/api/account", undefined, {}, "DELETE")).status).toBe(200);
+    expect(await app.db.query("select 1 from promo_uses")).toEqual([]);
+  });
+
+  it("ends for everybody when it is changed or taken away", async () => {
+    await enter(await app.signedIn(), CODE);
+    expect(await again({ PROMO_CODE: CODE.toUpperCase() })).toMatchObject({ roundsPerDay: 10, promo: false });
+    expect(await again({ PROMO_CODE: "another-code" })).toMatchObject({ roundsPerDay: 2, promo: true });
+    expect(await again({})).toMatchObject({ roundsPerDay: 2, promo: false });
+  });
+
+  it("never gives fewer rounds than everybody has", async () => {
+    await enter(await app.signedIn(), CODE);
+    expect(await again({ PROMO_CODE: CODE, LIMIT_ROUNDS_PER_DAY: "12" })).toMatchObject({ roundsPerDay: 12, promo: false });
+  });
+
+  it("without one, the page does not speak of it and none is valid", async () => {
+    await app.close();
+    app = await hostedApp({ sandbox: box }, NORMAL);
+    const b = await app.signedIn();
+    expect((await limits(b)).promo).toBe(false);
+    expect((await enter(b, "")).status).toBe(400);
+  });
+});
+
 describe("an account without limits", () => {
   beforeEach(async () => { app = await hostedApp({ sandbox: box }, { ...NORMAL, LIMIT_NOT_FOR: "7, 12", ROUNDS_UNTIL: "2027-01-10" }); });
 
   it("starts rounds although each limit is reached, and nobody else does", async () => {
     const [owner, other] = [await app.signedIn(12), await app.signedIn(1)];
     for (let i = 0; i < 4; i++) expect((await start(owner)).status).toBe(201);
-    expect(await limits(owner)).toEqual({ roundsPerDay: 2, roundsLeft: null, refusal: null, until: null, contact: null });
+    expect(await limits(owner)).toEqual({ roundsPerDay: 2, roundsLeft: null, refusal: null, until: null, promo: false, contact: null });
     expect((await start(other)).status).toBe(201);
     expect(await start(other)).toMatchObject({ status: 409, body: { limit: "open" } });
     // The shared hours are used up, by the owner too.
@@ -205,7 +293,7 @@ describe("the last day for new rounds", () => {
     app = await hostedApp({ sandbox: box }, LAST);
     const b = await app.signedIn();
     now = Date.parse("2027-01-17T23:59:59Z");
-    expect(await limits(b)).toMatchObject({ refusal: null, until: null, contact: null });
+    expect(await limits(b)).toMatchObject({ refusal: null, until: null, promo: false, contact: null });
     now = Date.parse("2027-01-18T00:00:00Z");
     expect(await limits(b)).toMatchObject({ refusal: null, until: END });
     for (const at of ["2027-01-30T12:00:00Z", "2027-01-31T00:00:00Z", "2027-01-31T23:59:59Z"]) {
@@ -224,7 +312,7 @@ describe("the last day for new rounds", () => {
     now = Date.parse(END);
     const error = "No new rounds can start for now. Rounds in progress go on, and your reports and replays stay here.";
     // Also with a round in progress: ending it would not help.
-    expect(await limits(b)).toMatchObject({ refusal: { limit: "ended", again: null, message: error }, until: null, contact: null });
+    expect(await limits(b)).toMatchObject({ refusal: { limit: "ended", again: null, message: error }, until: null, promo: false, contact: null });
     expect(await start(b)).toEqual({ status: 403, body: { limit: "ended", again: null, error } });
     expect(box.start).toHaveBeenCalledTimes(2);
     expect(await last(await b.go(`/api/attempts/${open}/test-runs`, {}))).toMatchObject({ status: "scored" });

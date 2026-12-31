@@ -13,7 +13,7 @@ export const roundsLeftText = (n: number) => `${n} ${n === 1 ? "round" : "rounds
 export const LIMIT_NOTICE_ID = "limit-notice";
 
 /** Why no round can be started now, in the server's words, and from when on it is possible again. */
-export function LimitNotice({ refusal, contact, now }: { refusal: NonNullable<Limits["refusal"]>; contact?: string | null; now?: Date }) {
+export function LimitNotice({ refusal, contact, onPromo, now }: { refusal: NonNullable<Limits["refusal"]>; contact?: string | null; /** Given when a promo code would help. */ onPromo?: () => void; now?: Date }) {
   const [, what, more] = /^(.*?\.)(?:\s+(.*))?$/s.exec(refusal.message) ?? [null, refusal.message, ""];
   const again = refusal.again && `You can start a new round ${againText(refusal.again, now)}.`;
   return (
@@ -28,6 +28,7 @@ export function LimitNotice({ refusal, contact, now }: { refusal: NonNullable<Li
         )}
         {refusal.limit !== "open" && <span>There are no limits when you <a href="/#start">run Rehearse on your own computer</a>.</span>}
       </p>
+      {refusal.limit === "rounds" && onPromo && <button type="button" className="small" onClick={onPromo}>Enter a promo code</button>}
     </div>
   );
 }

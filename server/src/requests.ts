@@ -9,6 +9,8 @@ import { HttpError } from "./errors.js";
  */
 export const PER_PERSON = 600;
 export const PER_ADDRESS = 60;
+/** Promo codes one person may try, so that nobody finds one by guessing. */
+export const PROMO_TRIES = 10;
 const MINUTE = 60_000;
 
 /** The sign-in cookie. Its value is checked by the library; here it only tells requests apart. */
@@ -45,6 +47,10 @@ export class RequestLimit {
 
   person(id: string): void {
     this.count(`person ${id}`, PER_PERSON);
+  }
+
+  promo(id: string): void {
+    this.count(`promo ${id}`, PROMO_TRIES);
   }
 
   /** A request of nobody who is signed in. */

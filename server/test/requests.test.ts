@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { clock } from "../src/clock.js";
-import { networkOf, PER_ADDRESS, PER_PERSON, RequestLimit } from "../src/requests.js";
+import { networkOf, PER_ADDRESS, PER_PERSON, PROMO_TRIES, RequestLimit } from "../src/requests.js";
 import { hostedApp } from "./hostedApp.js";
 import type { Browser } from "./people.js";
 
@@ -21,6 +21,13 @@ describe("counting", () => {
     limit.stranger(from("192.0.2.2"));
     now += 40_000;
     limit.stranger(from("192.0.2.1"));
+  });
+  it("lets one person try only a few promo codes a minute", () => {
+    const limit = new RequestLimit(false);
+    times(PROMO_TRIES, () => limit.promo("one"));
+    expect(() => limit.promo("one")).toThrow("Too many requests. Wait 60 seconds");
+    limit.promo("two");
+    limit.person("one");
   });
   it("behind CloudFront only its own header says who it is; elsewhere nobody can use it", () => {
     const online = new RequestLimit(true);

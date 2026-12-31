@@ -8,6 +8,7 @@ import { Wordmark } from "./Logo";
 import { EndRoundDialog, LastDayNotice, LIMIT_NOTICE_ID, LimitNotice, roundsLeftText } from "./Limits";
 import { ContinueRound, roundToContinue } from "./MyRounds";
 import { PickerTour, tourSteps } from "./PickerTour";
+import { PromoCodeDialog } from "./PromoCode";
 import { StackChoice } from "./StackChoice";
 import { ThemeToggle } from "./ThemeToggle";
 import { defaultTemplate, initials, misfit, neverWrites, stackKind, templateRules, templateSpecs, type TemplateSpec } from "./rounds";
@@ -135,6 +136,7 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, account
   const [open, setOpen] = useState<RoundEntry | null | undefined>(account ? undefined : null);
   const [limits, setLimits] = useState<Limits | null>(null);
   const [ending, setEnding] = useState(false);
+  const [promo, setPromo] = useState(false);
   /** Look up both. Returns why no round can be started, if so. */
   const look = async () => {
     const [rounds, now] = await Promise.all([api.rounds().then((r) => r.rounds, () => []), api.limits().catch(() => null)]);
@@ -235,7 +237,7 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, account
         {stacks.length > 1 && <div data-tour="stack"><StackChoice names={stacks} chosen={stack!} onChoose={chooseStack} /></div>}
       </div>
       {limits?.until && <LastDayNotice until={limits.until} />}
-      {refusal && <LimitNotice refusal={refusal} contact={limits?.contact} />}
+      {refusal && <LimitNotice refusal={refusal} contact={limits?.contact} onPromo={limits?.promo ? () => setPromo(true) : undefined} />}
       {(challenges === null || open === undefined) && !error && (
         <div className="skeleton-card" role="status" aria-label="Loading challenges">
           <span className="skeleton w60" />
@@ -285,7 +287,12 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, account
       <div className="picker-side">
       <div className="picker-section-head">
         <h2 className="picker-section-label">Round</h2>
-        {limits && limits.roundsLeft !== null && !refusal && <span className="rounds-left">{roundsLeftText(limits.roundsLeft)}</span>}
+        {limits && limits.roundsLeft !== null && !refusal && (
+          <span className="rounds-left">
+            {roundsLeftText(limits.roundsLeft)}
+            {limits.promo && <button type="button" className="promo-open" onClick={() => setPromo(true)}>Promo code</button>}
+          </span>
+        )}
       </div>
       <section className="round-pick" aria-labelledby="round-pick-h">
         <h2 id="round-pick-h" className="sr-only">Round format</h2>
@@ -539,6 +546,7 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, account
       </dl>
     </main>
     {touring && templates && <PickerTour steps={tourSteps(templates, limits !== null && limits.roundsLeft !== null)} onClose={() => setTouring(false)} />}
+    {promo && <PromoCodeDialog onUsed={setLimits} onClose={() => setPromo(false)} />}
     {ending && open && (
       <EndRoundDialog
         round={open}

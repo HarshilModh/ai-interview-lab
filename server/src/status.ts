@@ -38,7 +38,7 @@ export async function readStatus({ query }: Pick<Db, "query">, now: number): Pro
 export function describeStatus(s: Status, limits: LimitSettings, signUps: boolean): string {
   const lines: [string, string, string][] = [
     ["People with a round today", `${s.people}`, ""],
-    ["Rounds started today", `${s.roundsStarted}`, `at most ${limits.roundsPerDay} per person`],
+    ["Rounds started today", `${s.roundsStarted}`, `at most ${limits.roundsPerDay} per person${limits.promo ? `, ${limits.promo.roundsPerDay} with the promo code` : ""}`],
     ["Sandbox time today", `${s.hoursUsed.toFixed(1)} h`, `of ${limits.serviceHoursPerDay} h for everybody`],
     ["New accounts today", `${s.newAccounts}`, `sign-ups are ${signUps ? "open" : "closed"}`],
     ["Accounts", `${s.accounts}`, ""],

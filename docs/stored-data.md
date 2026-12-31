@@ -24,6 +24,7 @@ The two texts were drafted with care, but they were not checked by a lawyer.
 | round_runs | round, run, output, result | kept-rounds |
 | round_documents | round, kind, content, markdown | kept-rounds |
 | ai_keys | owner, provider, sealed | kept-keys |
+| promo_uses | owner, code, used_at | kept-promo |
 | daily_use | day, person, rounds, seconds | kept-use |
 | server_state | name, value | not personal |
 | schema_version | number, name, applied_at | not personal |

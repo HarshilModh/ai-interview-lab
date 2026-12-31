@@ -13,7 +13,7 @@ export const roundsLeftText = (n: number) => `${n} ${n === 1 ? "round" : "rounds
 export const LIMIT_NOTICE_ID = "limit-notice";
 
 /** Why no round can be started now, in the server's words, and from when on it is possible again. */
-export function LimitNotice({ refusal, now }: { refusal: NonNullable<Limits["refusal"]>; now?: Date }) {
+export function LimitNotice({ refusal, contact, now }: { refusal: NonNullable<Limits["refusal"]>; contact?: string | null; now?: Date }) {
   const [, what, more] = /^(.*?\.)(?:\s+(.*))?$/s.exec(refusal.message) ?? [null, refusal.message, ""];
   const again = refusal.again && `You can start a new round ${againText(refusal.again, now)}.`;
   return (
@@ -21,6 +21,11 @@ export function LimitNotice({ refusal, now }: { refusal: NonNullable<Limits["ref
       <p>
         <strong>{what}</strong>
         <span>{[again, more].filter(Boolean).join(" ")}</span>
+        {refusal.limit === "rounds" && contact && (
+          <span>
+            Need more? Write to <a href={`mailto:${contact}?subject=${encodeURIComponent("More rounds on Rehearse")}`}>{contact}</a> with your GitHub username.
+          </span>
+        )}
       </p>
     </div>
   );

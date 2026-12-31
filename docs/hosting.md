@@ -220,6 +220,10 @@ The same three steps. Make the new value first, and delete the old one at Neon, 
 
 `LIMIT_NOT_FOR=` with the number of your GitHub account, with the same three steps. `https://api.github.com/users/YOUR-NAME` shows it as `id`. That account can always start a round, also after the last day, and its rounds have no limit of sandbox time. What it uses still counts for the hours that everybody shares, and it costs credit at E2B.
 
+### Say whom people can write to
+
+`CONTACT_NAME=` and `CONTACT_EMAIL=`, with the same three steps. Both are then in the terms and the privacy policy, and somebody who has started all rounds of a day is told to write to that address with their GitHub username. Everybody can read them. To let that person play more, add the number of their account to `LIMIT_NOT_FOR`.
+
 ### Update the system
 
 Once a month, on the server. It is away for about a minute.

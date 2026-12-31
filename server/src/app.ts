@@ -267,7 +267,8 @@ export function createApp(deps: Deps) {
     }));
     // Whether a round can be started now, and if not, why and from when on.
     app.get("/api/limits", wrap(async (_req, res) => {
-      res.json((await deps.limits?.standing(personId(res)!)) ?? null);
+      const standing = await deps.limits?.standing(personId(res)!);
+      res.json(standing ? { ...standing, contact: deps.contact?.email ?? null } : null);
     }));
   }
 

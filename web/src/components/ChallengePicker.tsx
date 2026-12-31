@@ -232,7 +232,7 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, account
         {stacks.length > 1 && <StackChoice names={stacks} chosen={stack!} onChoose={chooseStack} />}
       </div>
       {limits?.until && <LastDayNotice until={limits.until} />}
-      {refusal && <LimitNotice refusal={refusal} />}
+      {refusal && <LimitNotice refusal={refusal} contact={limits?.contact} />}
       {(challenges === null || open === undefined) && !error && (
         <div className="skeleton-card" role="status" aria-label="Loading challenges">
           <span className="skeleton w60" />

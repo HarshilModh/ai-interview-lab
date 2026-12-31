@@ -86,6 +86,8 @@ export interface Limits {
   refusal: { limit: "ended" | "open" | "rounds" | "hours"; message: string; /** From when on it is possible again (ISO 8601). */ again: string | null } | null;
   /** Until when rounds can be started (ISO 8601), once that is near. */
   until: string | null;
+  /** The email address of whoever runs the service, when there is one. */
+  contact: string | null;
 }
 
 // ---------------- THE ASSISTANT ----------------

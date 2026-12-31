@@ -95,7 +95,7 @@ describe("rounds of one person", () => {
 
   it("the third of a day is refused until midnight in UTC, also after a restart, and somebody else's is not", async () => {
     const b = await app.signedIn();
-    expect(await limits(b)).toEqual({ roundsPerDay: 2, roundsLeft: 2, refusal: null, until: null });
+    expect(await limits(b)).toEqual({ roundsPerDay: 2, roundsLeft: 2, refusal: null, until: null, contact: null });
     for (const left of [1, 0]) {
       const { body } = await start(b);
       expect(await limits(b)).toMatchObject({ roundsLeft: left, refusal: { limit: "open", again: null } });
@@ -104,7 +104,7 @@ describe("rounds of one person", () => {
     const refusal = { limit: "rounds", again: "2027-01-11T00:00:00.000Z" };
     const error = "You have started 2 rounds today, which is the most for one day.";
     expect(await start(b)).toEqual({ status: 429, body: { ...refusal, error } });
-    expect(await limits(b)).toEqual({ roundsPerDay: 2, roundsLeft: 0, refusal: { ...refusal, message: error }, until: null });
+    expect(await limits(b)).toEqual({ roundsPerDay: 2, roundsLeft: 0, refusal: { ...refusal, message: error }, until: null, contact: null });
     // Nothing about it is only in memory: what is counted is in the table.
     expect(await app.db.query("select day::text, rounds from daily_use")).toEqual([{ day: "2027-01-10", rounds: 2 }]);
     now = Date.parse("2027-01-10T23:59:59Z");
@@ -125,6 +125,12 @@ describe("rounds of one person", () => {
     expect(await app.db.query("select person, rounds from daily_use")).toEqual([{ ...before, rounds: 2 }]);
   });
 
+  it("the page learns whom to write to, when that is set", async () => {
+    await app.close();
+    app = await hostedApp({ sandbox: box }, { ...NORMAL, CONTACT_EMAIL: "me@example.com" });
+    expect(await limits(await app.signedIn())).toMatchObject({ contact: "me@example.com" });
+  });
+
   it("a start that failed does not count", async () => {
     const b = await app.signedIn();
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -132,7 +138,7 @@ describe("rounds of one person", () => {
       box.start.mockRejectedValueOnce(new SandboxError("The cloud sandbox could not be reached. Try again in a moment."));
       expect((await start(b)).status).toBe(503);
     }
-    expect(await limits(b)).toEqual({ roundsPerDay: 2, roundsLeft: 2, refusal: null, until: null });
+    expect(await limits(b)).toEqual({ roundsPerDay: 2, roundsLeft: 2, refusal: null, until: null, contact: null });
     await abandon(b, (await start(b)).body.id);
     expect((await start(b)).status).toBe(201);
   });
@@ -161,7 +167,7 @@ describe("an account without limits", () => {
   it("starts rounds although each limit is reached, and nobody else does", async () => {
     const [owner, other] = [await app.signedIn(12), await app.signedIn(1)];
     for (let i = 0; i < 4; i++) expect((await start(owner)).status).toBe(201);
-    expect(await limits(owner)).toEqual({ roundsPerDay: 2, roundsLeft: null, refusal: null, until: null });
+    expect(await limits(owner)).toEqual({ roundsPerDay: 2, roundsLeft: null, refusal: null, until: null, contact: null });
     expect((await start(other)).status).toBe(201);
     expect(await start(other)).toMatchObject({ status: 409, body: { limit: "open" } });
     // The shared hours are used up, by the owner too.
@@ -199,7 +205,7 @@ describe("the last day for new rounds", () => {
     app = await hostedApp({ sandbox: box }, LAST);
     const b = await app.signedIn();
     now = Date.parse("2027-01-17T23:59:59Z");
-    expect(await limits(b)).toMatchObject({ refusal: null, until: null });
+    expect(await limits(b)).toMatchObject({ refusal: null, until: null, contact: null });
     now = Date.parse("2027-01-18T00:00:00Z");
     expect(await limits(b)).toMatchObject({ refusal: null, until: END });
     for (const at of ["2027-01-30T12:00:00Z", "2027-01-31T00:00:00Z", "2027-01-31T23:59:59Z"]) {
@@ -218,7 +224,7 @@ describe("the last day for new rounds", () => {
     now = Date.parse(END);
     const error = "No new rounds can start for now. Rounds in progress go on, and your reports and replays stay here.";
     // Also with a round in progress: ending it would not help.
-    expect(await limits(b)).toMatchObject({ refusal: { limit: "ended", again: null, message: error }, until: null });
+    expect(await limits(b)).toMatchObject({ refusal: { limit: "ended", again: null, message: error }, until: null, contact: null });
     expect(await start(b)).toEqual({ status: 403, body: { limit: "ended", again: null, error } });
     expect(box.start).toHaveBeenCalledTimes(2);
     expect(await last(await b.go(`/api/attempts/${open}/test-runs`, {}))).toMatchObject({ status: "scored" });

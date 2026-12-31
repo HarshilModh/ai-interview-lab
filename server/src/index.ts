@@ -22,7 +22,7 @@ try {
   deps = await createServices(mode);
   if (mode === "hosted") {
     deps.work = new Work();
-    deps.pages = readPages(config.appDir, config.siteDir) ?? undefined;
+    deps.pages = readPages(config.appDir, config.siteDir, deps.contact) ?? undefined;
     if (!deps.pages && host !== "127.0.0.1") throw new Error("PUBLIC_SERVICE is on, but the page is not built. Run `npm run build -w web`, then start again.");
   }
 } catch (e) {

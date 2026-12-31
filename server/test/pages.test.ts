@@ -53,6 +53,28 @@ const get = (target: string, { host = "rehearse.example", method = "GET", ...hea
     req.on("error", reject).end();
   });
 
+describe("who runs the service", () => {
+  const site = config.siteDir;
+  const text = (at: string, contact?: { name?: string; email?: string }) => {
+    const { file, text } = readPages(path.join(root, "web/dist"), site, contact)!.files.get(at)!;
+    return text ?? fs.readFileSync(file, "utf8");
+  };
+  it("is put into the terms and the privacy policy, and nothing stays open", () => {
+    for (const at of ["/terms", "/terms.html", "/privacy", "/privacy.html"]) {
+      const page = text(at, { name: "A <b> & $& C", email: "me@example.com" });
+      expect(page).not.toContain('class="open"');
+      expect(page).toContain("A &#60;b&#62; &#38; $&#38; C");
+      expect(page).toContain('<a href="mailto:me@example.com">me@example.com</a>');
+    }
+  });
+  it("what is not set stays marked", () => {
+    expect(text("/terms")).toContain("[contact address]");
+    const some = text("/terms", { email: "me@example.com" });
+    expect(some).toContain("[name of the person responsible]");
+    expect(some).not.toContain("[contact address]");
+  });
+});
+
 describe("the pages of hosted mode", () => {
   it("serves the landing page, the app and their files, with the type of each", async () => {
     for (const [target, text, type] of [

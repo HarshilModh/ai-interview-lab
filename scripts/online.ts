@@ -8,7 +8,7 @@ import { loadDotEnv, maxCloudSandboxes, readHostedSettings, readLimits, ROOT, ty
 export const ONLINE_FILE = path.join(ROOT, ".env.online");
 
 /** What the server online uses. Everything else stays out of AWS, an AI key of the owner for example. */
-const USED = /^(DATABASE_URL|GITHUB_CLIENT_ID|GITHUB_CLIENT_SECRET|REHEARSE_SECRET|E2B_API_KEY|PUBLIC_URL|PUBLIC_SERVICE|SIGN_UPS|CLOUD_MAX_SANDBOXES|ROUNDS_UNTIL|LIMIT_[A-Z_]+|(GEMINI|CLAUDE)_(MODEL_STRONG|MODEL_WEAK|CONTEXT_WINDOW|EFFORT)|ASSISTANT_(TIER|PROVIDER|MESSAGE_BUDGET|TOKEN_CAP))$/;
+const USED = /^(DATABASE_URL|GITHUB_CLIENT_ID|GITHUB_CLIENT_SECRET|REHEARSE_SECRET|E2B_API_KEY|PUBLIC_URL|PUBLIC_SERVICE|SIGN_UPS|CONTACT_NAME|CONTACT_EMAIL|CLOUD_MAX_SANDBOXES|ROUNDS_UNTIL|LIMIT_[A-Z_]+|(GEMINI|CLAUDE)_(MODEL_STRONG|MODEL_WEAK|CONTEXT_WINDOW|EFFORT)|ASSISTANT_(TIER|PROVIDER|MESSAGE_BUDGET|TOKEN_CAP))$/;
 
 export const template = (secret: string): string => `# The settings of the public service. docs/hosting.md explains them. Never commit this file.
 # After a change: npm run secrets:hosted, then \`sudo rehearse restart\` on the server.
@@ -32,6 +32,9 @@ SIGN_UPS=closed
 # The last day (in UTC) on which rounds can start
 ROUNDS_UNTIL=2027-01-31
 CLOUD_MAX_SANDBOXES=10
+# Whom people can write to. Everybody can read both, in the terms, the privacy policy and the message about the daily limit
+CONTACT_NAME=
+CONTACT_EMAIL=
 `;
 
 /** Make the file when it is not there. Returns whether it did. */

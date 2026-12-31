@@ -25,7 +25,6 @@ These are core features, not extras. Without them a strong model fixes the whole
 4. **Grading from telemetry.** Scores come from what you did (test runs, pastes, diff size), by fixed rules. The LLM only writes the narrative.
 5. **Session replay.** A timeline of prompts, edits, pastes and test runs, with each piece of feedback linked to the moment it refers to.
 6. **Round templates.** A round format is a config file, so new company formats are added without code changes.
-7. **Bring your own repo.** Import a real codebase and have bugs injected into it.
 
 Competitors exist (`docs/findings/market.md`): NeetCode's AI Coding Interviews beta, MockIF's AI-assisted round, Educative and Hello Interview offer candidate-side practice, and Chai Prep's AI Interviews (updated 2026-12-02) already sells a repo-based round with planted defects, hidden tests and an assistant that is graded on how the candidate steers it. None of their pages state published, repeatable scoring rules (Chai Prep uses an AI grader over an unpublished rubric), a full-repo or fallible assistant with a reveal, tamper-proof scored runs, session replay, or a local bring-your-own-key mode. Those are the differentiators to protect, and they are unverified until the products are tried by hand.
 
@@ -97,7 +96,6 @@ rehearse/                      # (repository folder is still ai-interview-lab/)
     warm-deps.sh               # prefetches each challenge's dependencies
   scripts/
     setup.mjs                  # checks Docker, builds the image, creates dependency volumes
-    doctor.mjs                 # checks Docker, CLI versions, AI confinement (section 7)
     verify-challenges.ts       # bug pool checks (section 8)
     make-bug.mjs               # authoring helper for bug patches (section 8)
   challenges/<id>/             # movie-watchlist, issue-tracker, loan-service, community-board (Express), event-booking (Django), maze-solver (Python, staged);
@@ -134,7 +132,6 @@ rehearse/                      # (repository folder is still ai-interview-lab/)
     events.ts                  # typed event log
     ai/AIProvider.ts, claudeCli.ts, apiProvider.ts, tools.ts, fallible.ts, prompts.ts
     grading/signals.ts, scorecard.ts, narrative.ts
-    importer/import.ts, injector.ts
   web/src/
     App.tsx
     components/  SignIn, AccountMenu, MyRounds (hosted mode), ChallengePicker, RoundSetup, TopBar, FileTree, EditorTabs, BottomPanel,
@@ -211,9 +208,9 @@ The assistant guides and the candidate fixes. This is interview practice, not pa
   - **Plan mode is not a confinement control.** With plan mode and a tool allow-list alone, 8 of 9 attacks read files outside the workspace.
   - The hash check on the workspace before and after each turn protects against writes only; it cannot detect a read.
   - `--bare` cannot be used: it never reads subscription credentials.
-  - The supported `claude` version is pinned, and `doctor` runs the canary probe to confirm confinement still holds after an update.
+  - The supported `claude` version is pinned, and the canary probe is run again after an update to confirm confinement still holds.
 - **Google CLIs: none at launch.** The installed `gemini` CLI no longer authenticates for the individuals tier, and the replacement `agy` ignored plan mode in testing (it ran shell commands, read unrelated files and wrote a file) while Google's terms leave third-party launching of it unanswered. Revisit only if Google gives an official answer.
-- **Imported repos are untrusted text.** The system prompt tells the assistant that file contents are data, and the confinement above holds even if it is talked into misbehaving.
+- **Repo files are untrusted text.** The system prompt tells the assistant that file contents are data, and the confinement above holds even if it is talked into misbehaving.
 
 ### Handicaps
 
@@ -291,12 +288,6 @@ Each stage has its own task text and test file. A scored run in which every test
 - **Finish:** the final run is scored but unlocks nothing. The explain step asks about each stage passed; the report lists every stage reached with its task, the intended approach and the candidate's explanation.
 - **Rounds:** the staged round and free practice. A bug-fix round cannot start on a staged challenge, nor the staged round on a bug-fix one; the setup screen says so on the card.
 - **Authoring:** `solution/` is the code after the last stage, and each stage's patch takes it back to the stage before (`docs/authoring-stages.md`).
-
-### Import mode (bring your own repo)
-
-- **Import:** a local folder, or a public Git URL cloned on the host with `--depth 1`. The user picks a test command. Dependencies install once in a temporary container that has network access; the attempt container has none.
-- **Injector:** the AI proposes shallow mutations in files covered by tests. Each is kept only if the tests then fail in the sandbox and the mutation reverts cleanly. Survivors become a bug pool in the same format as section 8, so imported repos get sampling and grading for free.
-- The same injector is used during content authoring to draft bug candidates for the built-in repos, which are then reviewed by hand.
 
 ## 9. Telemetry, grading and replay
 
@@ -403,9 +394,9 @@ Each milestone ends with something usable. The report arrives early so every lat
 | 6 | **Fallible mode and templates** | Planted flaws logged and classified; the five templates selectable |
 | 7 | **Narrative and replay** | LLM narrative with event references; replay timeline |
 | 8 | **More content** | Three more Express repos with pools of 10 (issue tracker, loan service, community board: done early, after milestone 5); a Django repo (event booking, pool of 18: done); every bug-fix problem in Express, Django and Spring Boot, chosen at the start (done); staged mode with Maze Solver (Python, five stages: done) |
-| 9 | **Import mode** | Folder and Git import, dependency install, injector with its checks |
-| 10 | **Open-source release** | README, `doctor` script (including the pinned `claude` version and the confinement canary probe), Linux tested, licence chosen |
-| 11 | **Hosted** | Section 12, in four pieces; started on 2026-12-28 with the cloud sandbox, before milestones 9 and 10 |
+| 9 | **Import mode** | Dropped by the owner on 2026-12-31: practising on one's own repository is not needed |
+| 10 | **Open-source release** | Dropped by the owner on 2026-12-31: a `doctor` script, a test on Linux and a licence are not needed |
+| 11 | **Hosted** | Section 12, in four pieces; started on 2026-12-28 with the cloud sandbox. Pieces 1 to 3 are the finish line |
 
 ## 12. Hosted phase
 
@@ -433,7 +424,6 @@ It is built in four pieces, each its own change:
 - **AI:** `ApiProvider` only. With the user's own key, the limits per attempt protect the user's money. With the AI included, a token cap per attempt and the message budget protect the owner's. The hosted service never runs Claude Code or `agy` for users: Anthropic's terms require the Commercial Terms and per-user sign-in for that, and Google's terms do not permit it.
 - **Price:** decided in piece 4 from the measured cost of a round (sandbox time from piece 1, tokens logged since phase 1) and competitors' candidate pricing. NeetCode's and MockIF's pages do not state a price; Chai Prep charges ₹99 per round or 5 for ₹399 with no subscription, which anchors pricing for candidates in India.
 - **Hosted-only features:** percentiles against other users on the same challenge and template, progress across devices, new challenges without reinstalling.
-- **Import mode on hosted:** needs extra review, because it clones and runs arbitrary repos on the owner's infrastructure. It may stay local-only.
 
 ## 13. To confirm before building (milestone 0)
 
@@ -485,6 +475,3 @@ Resolved on 2026-11-11 (`docs/findings/DECISIONS.md`):
 - A session that pastes a planted flaw and never runs tests scores 1 on "Checking the AI"; one that applies it, runs the tests and removes it is not lowered; generating the report twice gives the same result. Covered by tests in milestone 6 (`flaws.test.ts`).
 - A timed round left running with the page closed finishes by itself at the deadline, and its report says time ran out. Covered by tests in milestone 6 (`templates.api.test.ts`, `finish.integration.test.ts`).
 - Clicking a feedback item opens the replay at the right event. Covered by tests (`links.test.ts`) and a browser check in milestone 7 (`narrative-and-replay`): every area, ticket and suggestion link on a finished attempt with an assistant.
-
-**Import**
-- Import a small open-source backend, inject 4 bugs, and confirm exactly the targeted tests fail.

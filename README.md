@@ -43,7 +43,7 @@ There are two modes, and they never mix. They share no rounds, and one is never 
 | Rounds are kept in | `attempts/` | the database (`attempts-hosted/` holds working copies) |
 | AI keys | in `.env` or a file in your home folder | each account saves its own, encrypted in the database; the keys in `.env` are not used |
 
-Hosted mode is the start of an online version. For now you run it yourself: the server listens on this computer only.
+Hosted mode is the start of an online version. For now you run it yourself: the server listens on this computer only, unless `PUBLIC_SERVICE` is on.
 
 ### Set up hosted mode
 
@@ -57,6 +57,8 @@ You need three accounts of your own. All three have a free plan that is enough t
 ```bash
 node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 ```
+
+5. **Sign-ups** are closed at first, so that nobody makes an account by surprise. Set `SIGN_UPS=open` to make your own; you can close them again afterwards, and people who have an account can still sign in.
 
 Keep the secret. When it changes, everybody has to sign in and save their AI keys again; no round is lost.
 
@@ -72,19 +74,51 @@ npm run dev:hosted
 
 Open http://localhost:5173/app and sign in with GitHub. If a setting is missing, the server stops and names it.
 
+### Run it as a container
+
+The container holds the server and the built page. It holds no secrets, no rounds and no Docker, and does not run as root. It is meant for a server on the internet, behind something that adds https:
+
+```bash
+docker build --platform linux/arm64 -t rehearse .
+```
+
+- [docs/hosting.md](docs/hosting.md) describes how the public service is put online at AWS, step by step.
+- Give it the settings of "Hosted mode" when it starts, with `PUBLIC_SERVICE=on` and the `https` address as `PUBLIC_URL`. It listens on port 4310.
+- `/api/health/live` says whether it runs, without using the database.
+- Give it 60 seconds to stop (`docker stop -t 60`). It finishes or interrupts what runs and stores everything. Open rounds go on with the next start, and the page connects again by itself.
+
 ### Accounts and rounds
 
 - **My rounds**, under your name at the top right, lists your rounds. An open one can be continued on any computer that uses the same database, and an ended one shows its report.
 - Another account cannot open your rounds, and is not told that they exist.
 - Signing out does not end a round, so a timer goes on.
 - For the assistant, save your own AI key in the assistant settings.
-- An account or a round cannot be deleted in the app yet.
+- **Delete a round** with the bin beside it in My rounds, once it has ended. It still counts as one of its day.
+- **Delete your account** in the menu under your name. Everything of yours is removed at once, also an open round and its sandbox. Only the code that counts your rounds stays, for at most two days.
+- Neon keeps a history of up to 6 hours, so the last copy of deleted data is gone after that.
+- `/terms` and `/privacy` hold the terms of use and the privacy policy. [docs/stored-data.md](docs/stored-data.md) is the list the policy is written from.
+
+### Limits
+
+Hosted mode has limits, so that one person cannot use up what everybody shares. `.env.example` lists the settings.
+
+| Limit | At first | When it is reached |
+|---|---|---|
+| Rounds per person and day | 2 | the start screen says when the next one can start |
+| Open rounds per person | 1 | the start screen offers to continue or end it |
+| Sandbox time per round | 3 hours | terminal and test runs stop; the round can be edited, finished and scored |
+| Sandbox time of everybody per day | 20 hours | no new rounds until the next day; rounds in progress go on |
+| Stored data per round | 20 MB | later versions of files are missing from the replay |
+| Last day for new rounds (`ROUNDS_UNTIL`) | none | the start screen says it two weeks before; after it no round can start, and rounds in progress go on |
+| Requests per minute | 600 per person, 60 per address without a sign-in | the answer says how long to wait |
+
+A day is a day in UTC. A round that could not start does not count. Local mode has none of these limits.
 
 **What is stored where:**
 
 | Where | What |
 |---|---|
-| Database | your name, email address and GitHub ID; your rounds with their files, saved versions, session log, chat, results and reports; your AI key, encrypted |
+| Database | your name, email address and GitHub ID; your rounds with their files, saved versions, session log, chat, results and reports; your AI key, encrypted; for two days, how many rounds you started, under a code |
 | E2B | the files of an open round, until it ends |
 | `attempts-hosted/` | working copies, which are made again when they are missing |
 | Browser | a sign-in cookie for 7 days, which pages cannot read, and your choices such as the theme |
@@ -94,6 +128,11 @@ GitHub is asked only for your email address and your public profile. Its access 
 **What is sent to E2B:** the files of your round (the repository with its bugs, its tests and your changes), what you type in the terminal and what it prints, the lists of packages for the images, and labels with random IDs. **What is not:** your AI key, your chat with the assistant, the session log, the solutions and the descriptions of the bugs. The sandbox has no internet access and cannot be reached from outside.
 
 **What it costs:** E2B gives a new account $100 of credit once, without a payment card. A sandbox costs about $0.13 for an hour of running, so a one-hour round with its test runs costs about $0.14. To save credit, a round that is not used for 10 minutes is paused, which costs nothing. Opening a file or pressing a key in the terminal continues it, with the programs that were running. In a long round the sandbox is refreshed after about 50 minutes, because the free plan allows no more than an hour at a time; this takes a second or two, and the terminal says so. E2B deletes a round that was paused for 7 days; it then goes on from the last saved versions of the files.
+
+**When the credit ends**, E2B starts no more sandboxes for an account without a payment card, and bills nothing. Everybody plays on your E2B account, so this ends all rounds, also open ones; accounts, reports and replays stay. Set `ROUNDS_UNTIL` to a day before that, so that nobody is cut off in the middle of a round. Your choices are then:
+
+- **Do nothing.** No new rounds start. This costs nothing at E2B.
+- **Go on.** Add a payment card at E2B, set a monthly spending limit there, and remove `ROUNDS_UNTIL` or move it. With 20 shared hours a day (`LIMIT_SERVICE_HOURS_PER_DAY`), a month costs about $80 at most; fewer hours cost less.
 
 At most 4 sandboxes run at once, and one place is kept for test runs. So three rounds can be in use at the same time. `CLOUD_MAX_SANDBOXES` changes the number.
 
@@ -168,6 +207,8 @@ npm run verify-challenges
 ```
 
 `npm test` runs the server's and the web app's tests; tests that need Docker are skipped with a notice when the engine is not running. The assistant is tested with a scripted fake model, so no key is needed. `npm run verify-challenges` proves that each challenge's solution passes its tests, that each bug in its pool breaks exactly the tests it declares without breaking the type check, and that bugs drawn together never interfere; for a staged challenge, that each stage's reference code passes every stage up to it and fails the next (it can take more than an hour for every version; `-- --problem <id>` checks one problem in all its stacks, `-- --challenge <id>` one version). `npm run compare-versions -- <problem>` sends the same requests to a problem's versions and compares the answers. `docs/authoring-bugs.md` explains how to add a bug, and `docs/authoring-stages.md` how to write a staged challenge.
+
+The type checks and `npm test` also run at GitHub for every pull request (`.github/workflows/check.yml`).
 
 Accounts and the database are tested inside the test process, with a stand-in for GitHub. The tests that use the real E2B and the real database are skipped unless you ask for them, because they use some of your credit (a few cents). They need `E2B_API_KEY` and `DATABASE_URL` in `.env`, and Docker for comparing the scores of both modes. In the database they use a schema of their own and remove it afterwards. In a macOS or Linux shell, in `server/`:
 

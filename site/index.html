@@ -42,7 +42,7 @@ document.documentElement.classList.add("js");
         <svg class="icon-sun" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="12" r="4.25"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>
         <svg class="icon-moon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/></svg>
       </button>
-      <a href="#start" class="btn-primary">Run it locally</a>
+      <a href="/app/" class="btn-primary">Open the app</a>
     </nav>
   </header>
 
@@ -50,16 +50,14 @@ document.documentElement.classList.add("js");
 
   <section id="top" class="hero" aria-labelledby="hero-h">
     <div class="hero-top">
-      <a href="#status" class="eyebrow-pill rise"><span class="ep-dot" aria-hidden="true"></span>An early, open project · runs on your machine<svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <a href="#status" class="eyebrow-pill rise"><span class="ep-dot" aria-hidden="true"></span>An early, open project · cloud or local<svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
       <h1 id="hero-h">Rehearse the AI-assisted coding round. <span class="hl-accent">See how you actually work.</span></h1>
       <div class="hero-row rise" style="animation-delay: 90ms">
         <p class="lede">Fix seeded bugs in a real repository, with a sandboxed terminal and tests that cannot be gamed. Rehearse scores the habits behind your fixes, not only the fixes.</p>
-        <div class="hero-cmd"><label for="install-cmd" class="visually-hidden">Install command</label>
-        <div class="cmd">
-          <input id="install-cmd" readonly="readonly" value="npm install &amp;&amp; npm run setup &amp;&amp; npm run dev">
-          <button type="button" id="copy-btn" class="btn-primary">Copy</button>
+        <div class="hero-cta">
+          <div class="hero-actions"><a href="/app/" class="btn-primary">Open the app</a><a href="#start" class="btn-ghost">Run it locally</a></div>
+          <p class="cta-note">In the cloud you sign in with GitHub and need only a browser. New accounts are not open yet. On your own machine it needs Node 22 and Docker, and no account.</p>
         </div>
-        <p class="cta-note">Runs on your machine with Node 22 and Docker. Then open <a href="/app/"><code>127.0.0.1:5173/app</code></a>.</p></div>
       </div>
     </div>
     <figure class="scene scene-hero rise" style="animation-delay: 160ms" aria-label="The Rehearse workspace, 26 minutes into a round: the file tree, the editor with the fix for one ticket, the test results, the six tickets, and the assistant answering a question. Example session.">
@@ -312,26 +310,27 @@ document.documentElement.classList.add("js");
       <li><span class="st works">Works</span><b>An assistant that can be wrong</b><span>Planted flaws in the untrusted round; the report shows what became of each</span></li>
       <li><span class="st works">Works</span><b>Session replay</b><span>Step through an ended attempt; feedback links to the moment</span></li>
       <li><span class="st works">Works</span><b>Written narrative of a report</b><span>Only when you ask, on your own key; never changes a score</span></li>
-      <li><span class="st next">Next</span><b>Rounds in the cloud</b><span>Built and tested, not online yet: a hosted sandbox instead of Docker, and an account that keeps your rounds</span></li>
+      <li><span class="st works">Works</span><b>Rounds in the cloud</b><span>A hosted sandbox instead of Docker, and an account that keeps your rounds; new accounts are not open yet</span></li>
       <li><span class="st later">Later</span><b>Graded explanations</b><span>Your answers are recorded today, not yet graded</span></li>
-      <li><span class="st later">Later</span><b>Your own repo</b><span>Imported codebases, more stacks and more staged challenges</span></li>
+      <li><span class="st later">Later</span><b>More content</b><span>More stacks and more staged challenges</span></li>
     </ol>
   </section>
 
   <section id="cloud" class="sec" data-eyebrow="07 · The cloud" aria-labelledby="cloud-h">
     <div class="soon">
       <div class="soon-copy">
-        <span class="soon-pill"><span class="soon-dot" aria-hidden="true"></span>Coming soon</span>
+        <span class="soon-pill"><span class="soon-dot" aria-hidden="true"></span>New accounts open soon</span>
         <h2 id="cloud-h" class="reveal">Rehearse in the cloud.</h2>
-        <p class="sec-lede">Today every round runs in Docker on your machine. The cloud version is built and tested, and not online yet: sign in with GitHub, and the round runs in a hosted E2B sandbox. All you need is a browser.</p>
+        <p class="sec-lede">Sign in with GitHub, and the round runs in a hosted E2B sandbox. All you need is a browser. New accounts are not open yet, while the last checks are made.</p>
         <ul class="soon-points">
           <li><b>No Docker, no setup</b><span>Open a link and start the round.</span></li>
           <li><b>Your rounds, on any computer</b><span>Go on with an open round, or read an old report again.</span></li>
           <li><b>The same rules</b><span>A fresh, isolated sandbox for every round, and the same scoring.</span></li>
-          <li><b>Local stays</b><span>Running everything on your own machine remains an option.</span></li>
+          <li><b>Or everything on your machine</b><span>The same rounds run locally in Docker, without an account.</span></li>
         </ul>
+        <div class="close-actions"><a href="/app/" class="btn-primary">Open the app</a></div>
       </div>
-      <figure class="soon-art" aria-label="Not online yet: your browser shows the list of your rounds with their scores, and connects to a hosted E2B sandbox instead of Docker on your machine. Example rounds.">
+      <figure class="soon-art" aria-label="Your browser shows the list of your rounds with their scores, and connects to a hosted E2B sandbox instead of Docker on your machine. Example rounds.">
         <div class="sa-node sa-browser" aria-hidden="true">
           <div class="sa-bar"><i></i><i></i><i></i><span>My rounds</span></div>
           <ul class="sa-rounds"><li><b>Event Booking</b><span>In progress</span></li><li><b>Loan Service</b><span>5 of 6 fixed</span></li><li><b>Maze Solver</b><span>3 of 5 stages</span></li></ul>
@@ -344,7 +343,7 @@ document.documentElement.classList.add("js");
           <span class="sa-sub">Isolated · one per round</span>
           <ul class="sa-providers"><li>E2B</li></ul>
         </div>
-        <div class="sa-today" aria-hidden="true"><span class="st works">Today</span>Docker on your machine</div>
+        <div class="sa-today" aria-hidden="true"><span class="st works">Or</span>Docker on your machine</div>
       </figure>
     </div>
   </section>
@@ -357,11 +356,11 @@ document.documentElement.classList.add("js");
     <div class="faq">
       <details>
         <summary>What do I need to run it?</summary>
-        <p>Node 22 and Docker. Setup downloads the sandbox image and dependencies once; after that, practice without the assistant runs offline.</p>
+        <p>For the cloud version, a browser and a GitHub account. On your own machine, Node 22 and Docker: setup downloads the sandbox image and dependencies once; after that, practice without the assistant runs offline.</p>
       </details>
       <details>
         <summary>Do I need an account?</summary>
-        <p>Not on your own machine. The cloud version, which is not online yet, asks you to sign in with GitHub. It stores your name, email address and GitHub ID, your rounds, and your AI key in encrypted form if you save one. It gets no access to your repositories.</p>
+        <p>Not on your own machine. The cloud version asks you to sign in with GitHub. It stores your name, email address and GitHub ID, your rounds, and your AI key in encrypted form if you save one. It gets no access to your repositories.</p>
       </details>
       <details>
         <summary>Do I need an API key?</summary>
@@ -381,7 +380,7 @@ document.documentElement.classList.add("js");
       </details>
       <details>
         <summary>Which languages and stacks can I practise?</summary>
-        <p>Today, bug-fix rounds on five services: a movie watchlist, an issue tracker, a loan service, a community board and event booking. You choose the stack when you start: Express with TypeScript, Django with Python, or Spring Boot with Java. There is also a staged round in plain Python: a maze solver you build in five stages. Practising on your own repository is planned for later.</p>
+        <p>Today, bug-fix rounds on five services: a movie watchlist, an issue tracker, a loan service, a community board and event booking. You choose the stack when you start: Express with TypeScript, Django with Python, or Spring Boot with Java. There is also a staged round in plain Python: a maze solver you build in five stages.</p>
       </details>
     </div>
   </section>
@@ -389,7 +388,7 @@ document.documentElement.classList.add("js");
   <section id="start" class="sec" aria-labelledby="start-h">
     <div class="close night">
       <div>
-        <h2 id="start-h" class="reveal">Your next round starts in three commands.</h2>
+        <h2 id="start-h" class="reveal">On your own machine, a round starts in three commands.</h2>
         <p class="sec-lede">Setup downloads the sandbox image and dependencies once. After that, practice without the assistant runs offline. Then open <a href="/app/"><code>127.0.0.1:5173/app</code></a>.</p>
         <div class="close-actions">
           <a href="/app/" class="btn-primary">Open the app</a>
@@ -445,7 +444,7 @@ If a step fails, read the error, fix the cause and retry, and tell me what you c
     <div class="foot-in">
       <a href="#top" class="brand"><svg aria-hidden="true" width="32" height="32" viewBox="0 0 64 64"><path class="logo-line" d="M12.9 14.1H35A8.9 8.9 0 0 0 41.29 11.49L46.06 6.73L51.86 12.53L47.09 17.29A17.1 17.1 0 0 1 35 22.3H29.5A8 8 0 1 0 34.56 24.1H35A18.9 18.9 0 0 0 43.47 22.1A16.2 16.2 0 0 1 29.5 46.5A16.2 16.2 0 0 1 13.3 30.3H12.9Z"/><path class="logo-letter" d="M4.5 14.1H13.3V61H4.5ZM30.74 48.26A18 18 0 0 0 40.3 44.7L54.6 61H41.4Z"/><path class="logo-tip" d="M55.75 1.75A0.9 0.9 0 0 1 56.83 2.83L53.3 17.68A0.9 0.9 0 0 1 51.79 18.11L40.47 6.8A0.9 0.9 0 0 1 40.9 5.29Z"/></svg><span>Rehearse</span></a>
       <p>Practice for AI-assisted coding rounds. Original practice repositories; no real assessment content.</p>
-      <nav aria-label="Footer" class="foot-links"><a href="#round">How a round works</a><a href="#honest">Scoring</a><a href="#report">The report</a><a href="#status">Status</a><a href="/app/">Open the app</a></nav>
+      <nav aria-label="Footer" class="foot-links"><a href="#round">How a round works</a><a href="#honest">Scoring</a><a href="#report">The report</a><a href="#status">Status</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/app/">Open the app</a></nav>
     </div>
   </footer>
 <script src="script.js"></script>

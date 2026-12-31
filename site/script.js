@@ -25,27 +25,6 @@
   }
   applyLabel();
 
-
-  var copy = document.getElementById("copy-btn");
-  var input = document.getElementById("install-cmd");
-  var timer = null;
-  if (copy && input) {
-    copy.addEventListener("click", function () {
-      var done = function () {
-        copy.textContent = "Copied";
-        clearTimeout(timer);
-        timer = setTimeout(function () { copy.textContent = "Copy"; }, 1600);
-      };
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(input.value).then(done, function () { input.select(); done(); });
-      } else {
-        input.select();
-        try { document.execCommand("copy"); } catch (e) {}
-        done();
-      }
-    });
-  }
-
   // ---- header state, active section, spotlight, tilt, count-up ----
   var reduce = false;
   try { reduce = matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) {}

@@ -49,6 +49,20 @@ Search results also reported (secondary, not independently verified): account su
 
 Separately from the terms, the installed `gemini` CLI no longer works for the individuals tier (see [cli-behaviour.md](cli-behaviour.md)), so it is not a candidate in any case.
 
+### E2B (cloud sandboxes)
+
+Source: [E2B Terms of Service](https://e2b.dev/terms), retrieved 2026-12-30. The page shows no date. Under "Prohibited Conduct" it does not allow, without E2B's permission in writing:
+
+- giving others access to the service, whether sold, rented or free;
+- making third-party applications that work with the service.
+
+Reading for this project: playing alone in hosted mode is not affected. Letting other people play is, both on the owner's key and on their own key in our app. **Outcome: permission is needed before opening to others. The owner decided on 2026-12-30 not to ask for now, and accepts that E2B may block the account.**
+
+| | |
+|---|---|
+| Asked | no |
+| Answer | none |
+
 ## Evidence
 
 The URLs above, retrieved 2026-11-11. The Anthropic and Google clause wording was read from the provider pages; forum and repository replies were read from the threads themselves.

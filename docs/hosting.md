@@ -1,6 +1,6 @@
 # Hosting the public service
 
-How to put hosted mode online by hand, in the AWS console, and how to look after it. All of it is in the region **US East (Ohio), `us-east-2`**, except the certificate, one alarm and CloudFront itself, which AWS keeps in **US East (N. Virginia), `us-east-1`**. The region is at the top right of the console.
+How to put hosted mode online by hand, in the AWS console, and how to look after it. All of it is in the region **US East (Ohio), `us-east-2`**, except the certificate, which CloudFront takes only from **US East (N. Virginia), `us-east-1`**. The region is at the top right of the console.
 
 ```
 browser ── https ──> CloudFront ── private ──> one server, one container ──> Neon, E2B, AI providers
@@ -15,11 +15,13 @@ browser ── https ──> CloudFront ── private ──> one server, one c
 | Its disk, 20 GB | the system and two versions of the app | $1.60 |
 | CloudFront and the private way to the server | the https address | $0 up to 1 TB |
 | Certificate, settings, roles | | $0 |
-| Log, 2 own numbers, 3 alarms, emails | | $0 at this size |
+| Log, 2 own numbers, 2 alarms, emails | | $0 at this size |
 
-**About $5 to $6 a month, all from the $200 credit.** The account is on AWS's Free plan, so no card is charged. That plan ends on **30 June 2027**: AWS closes the account then, unless it is changed to the Paid plan, which costs the amount above. Decide by 1 June 2027. [Moving to another host](#move-to-another-host) is possible at any time, because the server keeps nothing: rounds and accounts are at Neon.
+**About $5 to $6 a month, all from the $200 credit.** The account is on AWS's Free plan, so no card is charged. That plan ends on **30 June 2027**: AWS closes the account then, unless it is changed to the Paid plan, which costs the amount above. Decide by 1 June 2027. The Free plan does without some things: only one region can be chosen in the console, and IAM has no identity providers. This guide needs neither, so there is no reason to change the plan for it. [Moving to another host](#move-to-another-host) is possible at any time, because the server keeps nothing: rounds and accounts are at Neon.
 
 Names in AWS are part of the setup. Use exactly these: `rehearse` (server), `/rehearse/server` (log), `/rehearse/...` (settings).
+
+For a copy of this project under another GitHub account, first put its own image name into `REPOSITORY` in `deploy/server.sh` and `IMAGE` in `.github/workflows/deploy.yml`.
 
 ## Set it up
 
@@ -39,7 +41,8 @@ The first run makes the file `.env.online`, which git ignores. Fill in:
 - `DATABASE_URL`: make a new project at [Neon](https://console.neon.tech), region **AWS US East 2 (Ohio)**. Under "Connect", switch off "Connection pooling" and copy the address.
 - `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`: make a new [OAuth app](https://github.com/settings/developers). Homepage: your `PUBLIC_URL`. Callback: `https://rehearse.example.com/api/auth/callback/github`.
 - `E2B_API_KEY`: make a second key at [E2B](https://e2b.dev/dashboard), in the project you already use, and call it "online". The prepared images are in that project already.
-- `SIGN_UPS`: set it to `open` for now. You need it to make the first account, your own (step 9).
+- `SIGN_UPS`: `open` lets everybody make an account. With `closed` nobody can, you included, so begin with `open` (step 9).
+- `CONTACT_EMAIL`: whom people can write to. Everybody can read it.
 
 ### 2. Send the settings to AWS
 
@@ -90,11 +93,11 @@ Check after about three minutes: select the server, **Connect > Session Manager 
 sudo rehearse status
 ```
 
-It says `Now: nothing`. If it says "command not found", wait a minute and try again.
+It says `Now: nothing`, or already names a version, when there is one at GitHub. If it says "command not found", wait a minute and try again.
 
 ### 6. How a new version gets there
 
-Nothing to set up. GitHub tests and builds every change of `main` and gives the image the tag `online`. The server looks at that tag every minute and changes to it. So GitHub needs no way into AWS, and no AWS key is stored there.
+Nothing to set up. The server got what it needs with the "User data" of step 5. GitHub tests and builds every change of `main` and gives the image the tag `online`. The server looks at that tag every minute and changes to it. So GitHub needs no way into AWS, and no AWS key is stored there.
 
 ### 7. Hear when a new version is not online
 
@@ -108,7 +111,13 @@ After each change GitHub then waits until that address answers with the new vers
 
 ### 8. The address
 
-**The certificate.** Change the region to **N. Virginia**. **Certificate Manager > Request > public certificate**, name `rehearse.example.com`, export disabled, DNS validation. It shows a CNAME record. Add it where the domain's DNS is managed (for a domain at Name.com: **My Domains > the domain > Manage DNS Records**):
+**The certificate.** It must be in N. Virginia. On the Free plan the region menu does not offer that, but this address opens the right page:
+
+```
+https://us-east-2.console.aws.amazon.com/acm/certificates/list?region=us-east-2&requiredRegion=us-east-1
+```
+
+**Request > public certificate**, name `rehearse.example.com`, export disabled, DNS validation. It shows a CNAME record. Add it where the domain's DNS is managed (for a domain at Name.com: **My Domains > the domain > Manage DNS Records**):
 
 | Type | Host | Answer |
 |---|---|---|
@@ -135,7 +144,7 @@ Wait until the certificate says **Issued**, usually some minutes. Leave the reco
 | Certificate | the one you just made |
 | Standard logging | off (it would store visitors' addresses) |
 
-**Point the name to it.** Copy the distribution's domain name (`d....cloudfront.net`) and add a second record:
+**Point the name to it.** Copy the distribution's domain name (`d....cloudfront.net`, without `https://`) and add a second record:
 
 | Type | Host | Answer |
 |---|---|---|
@@ -145,29 +154,30 @@ Until the first version is online, the address answers with an error of CloudFro
 
 ### 9. The first version
 
-1. At GitHub: **Actions > Deploy > Run workflow**, branch `main`. The first run stops with "The package is still private".
+1. At GitHub: **Actions > Deploy > Run workflow**, branch `main`. The first run ever stops with "The package is still private".
 2. Open the package (your GitHub profile > **Packages** > `ai-interview-lab`) **> Package settings > Change visibility > Public**. It holds the same files as this repository and no secrets.
-3. Run the workflow again. A minute after it ends, `sudo rehearse status` on the server shows the version.
+3. Run the workflow again. A minute or two after it ends, `sudo rehearse status` on the server shows the version. From now on this happens by itself.
 4. Open your address and sign in. This makes your account.
-5. Close sign-ups again: set `SIGN_UPS=closed` in `.env.online`, then [send it and restart](#change-a-limit-or-another-setting).
+5. If nobody else should join yet, [close sign-ups](#close-or-open-sign-ups).
 
 ### 10. The alarms
 
-**CloudWatch > Alarms > Create alarm**. For the first alarm in each region choose **Create new topic** and enter your email address; click the link in the email you get. Use a topic of the same region again for later ones.
+**CloudWatch > Alarms > Create alarm** (Ohio). For the first alarm choose **Create new topic** and enter your email address, then **click the link in the email you get**: without it no alarm reaches you. Use the same topic for the second one.
 
-| Alarm | Region | Metric | Condition |
-|---|---|---|---|
-| No answer | Ohio | Rehearse > `Answers`, Minimum, 1 minute | lower than 1, **5 out of 5**; missing data: **treat as bad** |
-| Needs the owner | Ohio | Rehearse > `Alerts` (see below), Sum, 5 minutes | 1 or more, 1 out of 1; missing data: treat as good |
-| Failed requests | N. Virginia | CloudFront > Per-Distribution > `5xxErrorRate`, Average, 5 minutes | higher than 5, 3 out of 3; missing data: treat as good |
+| Alarm | Metric | Condition |
+|---|---|---|
+| No answer | Rehearse > Metrics with no dimensions > `Answers`, **Minimum, 1 minute** | lower than 1; under "Additional configuration" **5 out of 5** and missing data: **treat as bad** |
+| Needs the owner | Rehearse > `Alerts` (see below), Sum, 5 minutes | 1 or more, 1 out of 1; missing data: treat as good |
+
+The words in bold are not what the form offers at first. Without them, every new version can send an email for nothing, and a server that is gone sends none.
 
 `Answers` is sent every minute by the server, which opens the public address like a visitor does. If the server itself is gone, nothing is sent, and the alarm takes that as bad.
 
 `Alerts` counts lines of the log. Make it before its alarm: **CloudWatch > Log groups > `/rehearse/server` > Metric filters > Create**, pattern `"[alert]"` **with the quotes**, name `alert`, namespace `Rehearse`, metric `Alerts`, value `1`. Such a line is written when the database is over 80% full, when 80% of a day's shared sandbox time is used, and when E2B refuses the key or runs nothing any more.
 
-**Cost:** **Billing > Budgets > Create budget > Customize > Cost budget**. Monthly, $10, and under the advanced options leave **credits out**, so that it counts what the credit pays too. Alert at 80% actual cost.
+**Cost:** **Billing > Budgets > Create budget > Customize > Cost budget**. Monthly, $10. Under "Scope", choose **Filter specific AWS cost dimensions** and add the filter **Charge type, Excludes, Credit**, so that it counts what the credit pays too. Alert at 80% of actual cost. AWS sends an email to verify the address first.
 
-Check: on the server, `sudo docker stop rehearse`. The email comes within 10 minutes. Then `sudo docker start rehearse`.
+Check: on the server (not on your computer), `sudo docker stop rehearse`. The email comes within 10 minutes. Then `sudo docker start rehearse`: after a stop by hand it does not start again by itself.
 
 ## Look after it
 
@@ -259,9 +269,9 @@ In this order, because each part holds on to the next one:
 1. CloudFront: disable the distribution, wait until it is deployed, delete it.
 2. CloudFront: delete the VPC origin and wait until it is gone.
 3. EC2: switch off termination protection, terminate the server, delete the security group `rehearse`.
-4. Certificate Manager (N. Virginia): delete the certificate. At the DNS provider: delete the two records.
-5. CloudWatch: the alarms in both regions and the log group. SNS: the topics in both regions. Billing: the budget.
-6. Systems Manager: the document and the settings below `/rehearse/`. IAM: both roles and the identity provider.
-7. GitHub: the two secrets and the package.
+4. Certificate Manager (the address in step 8): delete the certificate. At the DNS provider: delete the two records.
+5. CloudWatch: the two alarms and the log group. SNS: the topic. Billing: the budget.
+6. Systems Manager: the settings below `/rehearse/`. IAM: the role `RehearseServer`.
+7. GitHub: the secret `PUBLIC_URL`, the package, and the workflow **Deploy**, or it goes on making versions.
 
 People's data is not at AWS. It is deleted with the Neon project, and the open sandboxes with the key at E2B.

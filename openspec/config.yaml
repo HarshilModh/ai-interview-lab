@@ -8,11 +8,14 @@ context: |
   Constraints that cannot be inferred from code:
   - No company names in the product, repo, or content. Describe formats as
     "bug-fix round" and "staged round". Never use real or leaked assessment content.
-  - Phase 1 is local and open source, and stays fully usable without any cloud
-    service. Local mode is entirely local and hosted mode entirely hosted; no
+  - Phase 1 is local, and stays fully usable without any cloud service, account or
+    limit. Local mode is entirely local and hosted mode entirely hosted; no
     setting mixes them. All variation points sit behind three interfaces: Sandbox, AIProvider,
-    Store. Phase 2 (hosted) is built in the four pieces of PLAN.md section 12; code
-    of a later piece (accounts, Postgres, payments) is out of scope until its change.
+    Store. Phase 2 (hosted) is built in the four pieces of PLAN.md section 12. Pieces 1
+    to 3 are built and online; payments (piece 4) are out of scope until their change.
+  - Every change of main goes online by itself. Tables may only be extended, so that
+    the version before still works. The real address, names and account numbers of the
+    owner never go into the repository, which is public.
   - The AI assistant is read-only and confined to the attempt workspace by
     enforcement (own tool loop, or CLI path-checking hook), never by prompt alone.
   - Anything the candidate must not see or edit (meta/, solution/, bugs/) is never
@@ -20,7 +23,8 @@ context: |
   - Scores come from fixed rules over telemetry; the LLM only writes narrative and
     must not change a score.
   - Stack: Node 22, TypeScript, Vite + React, Express, Monaco, xterm.js, Docker.
-    Server listens on 127.0.0.1 only.
+    Hosted mode adds Postgres (pg, plain SQL), Better Auth and E2B. The server listens
+    on 127.0.0.1 only, except in the public service (PUBLIC_SERVICE=on).
 
 rules:
   proposal:

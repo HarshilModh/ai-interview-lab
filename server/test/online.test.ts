@@ -19,7 +19,7 @@ const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "lab-online-")
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 const GOOD = {
-  PUBLIC_URL: "https://rehearse.example.com", DATABASE_URL: "postgresql://u:db-pass@ep-one.example.com/n", GITHUB_CLIENT_ID: "online-id", GITHUB_CLIENT_SECRET: "github-secret",
+  PUBLIC_URL: "https://rehearse.my-own.test", DATABASE_URL: "postgresql://u:db-pass@ep-one.example.com/n", GITHUB_CLIENT_ID: "online-id", GITHUB_CLIENT_SECRET: "github-secret",
   E2B_API_KEY: "e2b_key", REHEARSE_SECRET: "s".repeat(43), PUBLIC_SERVICE: "on", SIGN_UPS: "closed", ROUNDS_UNTIL: "2027-01-31",
 };
 
@@ -46,6 +46,7 @@ describe("the settings of the public service", () => {
   it.each([
     ["a missing one", { GITHUB_CLIENT_SECRET: "" }, "GITHUB_CLIENT_SECRET"],
     ["an address without https", { PUBLIC_URL: "http://localhost:5173" }, "PUBLIC_URL"],
+    ["the address of the guide", { PUBLIC_URL: "https://rehearse.example.com" }, "PUBLIC_URL"],
     ["a service that nobody can reach", { PUBLIC_SERVICE: "off" }, "PUBLIC_SERVICE"],
     ["a wrong contact address", { CONTACT_EMAIL: "me@example" }, "CONTACT_EMAIL"],
     ["two contact addresses", { CONTACT_EMAIL: "me@example.com,you@example.com" }, "CONTACT_EMAIL"],

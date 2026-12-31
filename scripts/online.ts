@@ -55,9 +55,10 @@ export function checkOnline(env: Env, own: Env): { send: Map<string, string>; le
     const filled = Object.entries(env).flatMap(([name, value]) => (value?.trim() ? [[name, value.trim()] as const] : []));
     const send = new Map(filled.filter(([name]) => USED.test(name)));
     if (!send.has("E2B_API_KEY")) throw new Error("E2B_API_KEY is missing in .env.");
-    const { databaseUrl, publicService } = readHostedSettings(env);
+    const { databaseUrl, publicService, publicUrl } = readHostedSettings(env);
     readLimits(env);
     maxCloudSandboxes(env);
+    if (/(^|\.)example\.(com|org|net)$/.test(new URL(publicUrl).hostname)) throw new Error("PUBLIC_URL in .env is still the example of the guide. Put your own address there.");
     if (!publicService) throw new Error("PUBLIC_SERVICE in .env must be on.");
     if (new URL(databaseUrl).hostname.split(".")[0].endsWith("-pooler")) throw new Error('DATABASE_URL in .env is a pooled connection. Switch off "Connection pooling" at Neon and copy the address again.');
     // What is tried out on this computer must never reach the data of other people.

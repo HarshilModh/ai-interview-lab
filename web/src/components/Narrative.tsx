@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
-import { api, type NarrativeParagraph, type NarrativeState } from "../api";
+import { api, type Judgement, type NarrativeParagraph, type NarrativeState } from "../api";
 import { providerLabel } from "./chatModel";
-import { citationPieces, missingCitations } from "./narrativeModel";
+import { citationPieces, missingCitations, VERDICT_TEXT } from "./narrativeModel";
 import { replayHash } from "./replayModel";
 
 /**
@@ -102,6 +102,26 @@ export function AreaNote({ attemptId, paragraph }: { attemptId: string; paragrap
   );
 }
 
+const VERDICT_BADGE: Record<Judgement["verdict"], string> = { right: "ok", partly: "warn", wrong: "bad" };
+
+/** What the candidate wrote about a fix and, once the narrative is written, the model's judgement of it. */
+export function Explanation({ text, judgement }: { text: string; judgement: Judgement | undefined }) {
+  return (
+    <>
+      <dt>Your explanation</dt>
+      <dd>{text}</dd>
+      {judgement && (
+        <>
+          <dt>The model's view</dt>
+          <dd className="judgement">
+            <span className={`badge ${VERDICT_BADGE[judgement.verdict]}`}>{VERDICT_TEXT[judgement.verdict]}</span> {judgement.text}
+          </dd>
+        </>
+      )}
+    </>
+  );
+}
+
 /** The button, who would write, the overview and the label. */
 export function NarrativeSection({ attemptId, state, writing: busy, error, onWrite }: NarrativeView & { attemptId: string }) {
   const narrative = state?.narrative ?? null;
@@ -140,7 +160,7 @@ export function NarrativeSection({ attemptId, state, writing: busy, error, onWri
             {busy
               ? "Writing the narrative. This can take a minute."
               : writer?.available
-                ? `${providerLabel(writer.provider)} (${writer.modelId}) writes it with your key. It is sent your scores and a summary of your session log, including your prompts and terminal commands, not your files.`
+                ? `${providerLabel(writer.provider)} (${writer.modelId}) writes it with your key. It also judges your explanations. It is sent your scores, your explanations with the correct fixes, and a summary of your session log, including your prompts and terminal commands, not your files.`
                 : `It cannot be written now: ${writer?.reason ?? ""}`}
           </p>
         </div>

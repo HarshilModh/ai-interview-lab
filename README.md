@@ -1,8 +1,15 @@
 # Rehearse
 
-Rehearse is a local practice environment for AI-assisted coding interviews. You get a realistic multi-file repository with seeded bugs to fix or a feature to build in stages, a browser editor, and a sandboxed test runner that scores how many bugs you have fixed or stages you have passed.
+Rehearse is a practice environment for AI-assisted coding interviews. It runs on your own computer, without an account and without limits, or as a public service that you open in the browser. You get a realistic multi-file repository with seeded bugs to fix or a feature to build in stages, a browser editor, and a sandboxed test runner that scores how many bugs you have fixed or stages you have passed.
 
-This is an early version: five bug-fix challenges, each drawing six bugs from its pool: a movie watchlist, an issue tracker, a loan service, a community board and event booking. You play each one in the tech stack you choose: Express (TypeScript), Django or Spring Boot. It is the same service with the same tickets, API and tests in all three; one staged challenge in Python (a maze solver, five stages); a terminal, a recorded session log and an optional read-only AI assistant that you power with your own Gemini or Claude API key. See `PLAN.md` for where it is going.
+What is in it:
+
+- **Five bug-fix challenges**, each drawing six bugs from its pool: a movie watchlist, an issue tracker, a loan service, a community board and event booking. You play each one in the tech stack you choose: Express (TypeScript), Django or Spring Boot. It is the same service with the same tickets, API and tests in all three.
+- **One staged challenge** in Python: a maze solver, built in five stages.
+- **A terminal, a recorded session log and an optional read-only AI assistant** that you power with your own Gemini or Claude API key.
+- **A report and a replay** of how you worked.
+
+`PLAN.md` holds the design and the decisions behind it.
 
 ## Prerequisites
 
@@ -43,7 +50,7 @@ There are two modes, and they never mix. They share no rounds, and one is never 
 | Rounds are kept in | `attempts/` | the database (`attempts-hosted/` holds working copies) |
 | AI keys | in `.env` or a file in your home folder | each account saves its own, encrypted in the database; the keys in `.env` are not used |
 
-Hosted mode is the start of an online version. For now you run it yourself: the server listens on this computer only, unless `PUBLIC_SERVICE` is on.
+The public service is hosted mode on a server, online since 31 December 2026: free, with sign-ups open to everybody and the limits below. You can also run hosted mode yourself, as described here. The server then listens on this computer only, unless `PUBLIC_SERVICE` is on.
 
 ### Set up hosted mode
 
@@ -82,7 +89,7 @@ The container holds the server and the built page. It holds no secrets, no round
 docker build --platform linux/arm64 -t rehearse .
 ```
 
-- [docs/hosting.md](docs/hosting.md) describes how the public service is put online at AWS, step by step.
+- [docs/hosting.md](docs/hosting.md) describes how the public service is put online at AWS, step by step, and how each change of `main` gets there by itself.
 - Give it the settings of "Hosted mode" when it starts, with `PUBLIC_SERVICE=on` and the `https` address as `PUBLIC_URL`. It listens on port 4310.
 - `/api/health/live` says whether it runs, without using the database.
 - Give it 60 seconds to stop (`docker stop -t 60`). It finishes or interrupts what runs and stores everything. Open rounds go on with the next start, and the page connects again by itself.
@@ -178,7 +185,7 @@ During the attempt the chat shows what it can see, a model menu (you can switch 
 
 Before Claude was added, the Gemini model settings were called `ASSISTANT_MODEL_STRONG`, `ASSISTANT_MODEL_WEAK` and `ASSISTANT_CONTEXT_WINDOW`. Those names still work for Gemini, and the server prints a warning naming the new one.
 
-What leaves your machine: with the assistant on, your prompts, the open file or selection and the files the assistant reads are sent to the provider you chose (Google or Anthropic) through your key. The key stays on the server; it is not sent to the browser or written to the attempt folder, the session log or error messages. Hosted mode also sends the files of a round to E2B and keeps rounds in the database, as described above. Asking for a written narrative of a report also sends its scores and a summary of that session's log, including your prompts and terminal commands, but no files. In local mode, with the assistant off and no narrative asked for, nothing is sent anywhere.
+What leaves your machine: with the assistant on, your prompts, the open file or selection and the files the assistant reads are sent to the provider you chose (Google or Anthropic) through your key. The key stays on the server; it is not sent to the browser or written to the attempt folder, the session log or error messages. Hosted mode also sends the files of a round to E2B and keeps rounds in the database, as described above. Asking for a written narrative of a report also sends its scores, your explanations with the reference fixes, and a summary of that session's log, including your prompts and terminal commands, but no files. In local mode, with the assistant off and no narrative asked for, nothing is sent anywhere.
 
 ## How scoring stays honest
 
@@ -194,7 +201,7 @@ In the app, open a finished attempt's report and choose **Replay**, or **Show in
 
 ## Narrative
 
-On a finished report, **Write the narrative** asks a model to describe the session: an overview and a paragraph per scored area, with citations that open the replay at that moment. It needs a saved API key, costs one call each time, and does not change any score. It is saved as `meta/narrative.md` in the attempt's folder, or in the database in hosted mode.
+On a finished report, **Write the narrative** asks a model to describe the session: an overview and a paragraph per scored area, with citations that open the replay at that moment. It also judges each explanation you gave (right, partly right or not right, and why) against the reference fix. It needs a saved API key, costs one call each time, and does not change any score. It is saved as `meta/narrative.md` in the attempt's folder, or in the database in hosted mode.
 
 ## Checks
 

@@ -100,7 +100,8 @@ a narrative of their report (`GET` / `POST /api/attempts/:id/narrative`). Nothin
 
 - **What is sent:** the report's scorecard, band, ticket outcomes, suggestions and signals, and a
   numbered one-line summary of each logged event. That includes the candidate's prompts and
-  terminal commands (cut short, with anything shaped like a key masked). No file content, no
+  terminal commands (cut short, with anything shaped like a key masked), and each explanation
+  they gave with the reference fix in words, which the model judges it by. No file content, no
   snapshot, no key, no fallible round's rate or cap, no planted flaw's code.
 - **Which provider:** the round's, if it is still usable; otherwise the default usable one, also
   for a round that had no assistant. The strong model.

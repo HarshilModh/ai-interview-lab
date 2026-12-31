@@ -84,7 +84,7 @@ A change of the main branch SHALL be online within ten minutes without the owner
 - **THEN** it does not go online, and the owner gets an email
 
 ### Requirement: The owner learns of trouble
-The owner SHALL get an email when the service does not answer, when many requests fail, and when the cost at AWS passes a set amount. Logs and emails MUST NOT contain names, email addresses, keys, visitors' network addresses or the content of rounds.
+The owner SHALL get an email when the service does not answer, when the app itself reports trouble, and when the cost at AWS passes a set amount. Logs and emails MUST NOT contain names, email addresses, keys, visitors' network addresses or the content of rounds.
 
 #### Scenario: Server stopped
 - **WHEN** the application stops and does not come back

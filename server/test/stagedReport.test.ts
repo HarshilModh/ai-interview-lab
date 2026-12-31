@@ -3,7 +3,7 @@ import type { ChallengeFacts, DiffStats, StageFact } from "../src/grading/facts.
 import { buildReport, renderMarkdown, type Report, type ReportStage } from "../src/grading/report.js";
 import { buildAreas, buildScorecard, buildSuggestions, type AreaKey } from "../src/grading/scorecard.js";
 import type { Signals } from "../src/grading/signals.js";
-import { compactLog, narrativeInput } from "../src/narrative/input.js";
+import { compactLog, explained, narrativeInput } from "../src/narrative/input.js";
 import { feedbackLinks } from "../src/replay/links.js";
 import { buildTimeline } from "../src/replay/timeline.js";
 import type { AssistantSettings, LabEvent, StageProgress } from "../src/store/Store.js";
@@ -301,5 +301,11 @@ describe("links, timeline and narrative of a staged round", () => {
     expect(text).toContain('{"number":4,"status":"not reached"}');
     expect(text).toContain('"stageCount":5');
     expect(text).not.toMatch(/\bbugs?\b|bugCount|tickets?\b|Approach|id-[45]|test_stage_[45]/i);
+  });
+
+  it("an explained stage is judged by its own approach, under the id S1", () => {
+    const s = play(session(), [5]);
+    s.ev(6, "explain-submit", { answers: { S1: "I walked back." } });
+    expect(explained(s.report())).toEqual([{ id: "S1", problem: "Title 1", reference: "Approach 1.", explanation: "I walked back." }]);
   });
 });

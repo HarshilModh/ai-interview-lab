@@ -265,7 +265,7 @@ export function buildAreas(s: Signals, hadAssistant = false): Area[] {
     time(s),
     hadAssistant ? prompts(s) : notScored("prompts", "Prompt quality", NO_ASSISTANT),
     hadAssistant ? checking(s) : notScored("checking", "Checking the AI", NO_ASSISTANT),
-    notScored("explanation", "Explanation", "explanations are recorded and will be graded when a judge is available"),
+    notScored("explanation", "Explanation", "the model judges your explanations when you ask for the narrative; that never counts towards the band"),
   ];
 }
 

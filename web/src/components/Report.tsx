@@ -1,7 +1,8 @@
-import type { NarrativeParagraph, Report as ReportData, ReportArea, ReportFlaws, ReportStage } from "../api";
+import type { Narrative, NarrativeParagraph, Report as ReportData, ReportArea, ReportFlaws, ReportStage } from "../api";
 import { CountUp } from "./CountUp";
 import { CheckIcon, HelpIcon, MinusIcon } from "./Icons";
-import { AreaNote, NarrativeSection, useNarrative } from "./Narrative";
+import { AreaNote, Explanation, NarrativeSection, useNarrative } from "./Narrative";
+import { explanationSummary } from "./narrativeModel";
 import { replayHash } from "./replayModel";
 import { mayBeWrongNote } from "./rounds";
 import { TaskText } from "./TaskText";
@@ -138,7 +139,7 @@ const STAGE_STATUS: Record<ReportStage["status"], { text: string; mark: string; 
 };
 
 /** The stages of a staged round, in place of the tickets. One that was not reached is only a number. */
-function Stages({ stages, report }: { stages: ReportStage[]; report: ReportData }) {
+function Stages({ stages, report, narrative }: { stages: ReportStage[]; report: ReportData; narrative: Narrative | null | undefined }) {
   return (
     <section aria-labelledby="stages-h">
       <h3 id="stages-h">Stages</h3>
@@ -165,12 +166,7 @@ function Stages({ stages, report }: { stages: ReportStage[]; report: ReportData 
                   <dl>
                     <dt>Intended approach</dt>
                     <dd>{s.approach}</dd>
-                    {s.explanation && (
-                      <>
-                        <dt>Your explanation</dt>
-                        <dd>{s.explanation}</dd>
-                      </>
-                    )}
+                    {s.explanation && <Explanation text={s.explanation} judgement={narrative?.explanations?.find((j) => j.id === `S${s.number}`)} />}
                   </dl>
                 </>
               )}
@@ -256,7 +252,8 @@ export function Report({ report, onFiles, onBack }: Props) {
               {report.areas.map((a, i) => (
                 <AreaRow
                   key={a.key}
-                  area={a}
+                  // What reports saved earlier say here ("when a judge is available") is no longer true.
+                  area={a.key === "explanation" ? { ...a, reason: explanationSummary(report, written) } : a}
                   index={i}
                   attemptId={report.attemptId}
                   seq={report.links?.areas[a.key]?.[0]}
@@ -314,7 +311,7 @@ export function Report({ report, onFiles, onBack }: Props) {
         {report.plantedFlaws && <PlantedFlaws flaws={report.plantedFlaws} />}
 
         {report.stages ? (
-          <Stages stages={report.stages} report={report} />
+          <Stages stages={report.stages} report={report} narrative={written} />
         ) : (
         <section aria-labelledby="tickets-h">
           <h3 id="tickets-h">Tickets</h3>
@@ -338,12 +335,7 @@ export function Report({ report, onFiles, onBack }: Props) {
                   </dd>
                   <dt>Fix</dt>
                   <dd>{t.fix}</dd>
-                  {t.explanation && (
-                    <>
-                      <dt>Your explanation</dt>
-                      <dd>{t.explanation}</dd>
-                    </>
-                  )}
+                  {t.explanation && <Explanation text={t.explanation} judgement={written?.explanations?.find((j) => j.id === t.id)} />}
                 </dl>
               </li>
             ))}

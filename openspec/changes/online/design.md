@@ -105,7 +105,7 @@ Alternative: each person's own E2B key. It costs the owner nothing, but every vi
 - `daily_use` holds day, person, rounds started and seconds. Seconds are only in the row of everybody, because no limit uses them per person: the time of a round is in its own record. The person is an HMAC of their GitHub ID, so the row says nothing by itself, survives deleting an account and is removed after two days. The shared total is one more row.
 - A start takes a lock per person in the database, checks, counts, and gives the count back if the sandbox does not start. Limits therefore hold for requests at the same moment and after a restart.
 - Seconds are added where `cloudUsage` is stored, in the same transaction.
-- At 20 hours a day the credit lasts for 36 full days, so it covers the time until 1 February. A monthly spending limit in E2B's console is the last stop, in case our own counting is wrong.
+- At 20 hours a day the credit lasts for 36 full days, so it covers the time until 1 February. The account at E2B has no payment card, so nothing can be billed even if our own counting is wrong.
 - When a round has used its hours, its terminals close with a message, the last files are brought to the server and a version of each goes into the log, and its sandbox is removed. The time is told every five minutes and when a sandbox pauses or stops, so a round can run a few minutes longer. Files can be read and saved on the server's copy, and the final run has a sandbox of its own.
 - Of the storage limit, versions of files may take three quarters, so that the log always has room. At the end of the limit, terminal commands, opened files, pastes and saves are no longer logged either. What scoring needs is always stored.
 - Requests per minute are counted in memory: 600 per person, 60 per network address without a sign-in. CloudFront passes the visitor's address in a header that the server trusts only in public mode.
@@ -138,7 +138,7 @@ A deploy stops the old container before starting the new one, because two server
 ### 9. Watching
 - `/api/health/live` answers without the database, so that watching does not keep Neon awake. The server's own log goes to CloudWatch for 14 days. Access logs stay off, because they would store visitors' addresses.
 - The server opens the public address every minute, like a visitor, and tells CloudWatch whether it answered. No number for five minutes counts as no answer, so this also covers a server that is gone.
-- Alarms by email: the server or the app does not answer for 5 minutes, more than 5% failed requests, a line marked `[alert]` (database over 80% full, 80% of a day's shared sandbox time used, E2B refuses or runs nothing), and AWS cost.
+- Alarms by email: the server or the app does not answer for 5 minutes, a line marked `[alert]` (database over 80% full, 80% of a day's shared sandbox time used, E2B refuses or runs nothing), and AWS cost.
 - `npm run service:status` shows today's numbers. It gives counts only.
 
 ### 10. Terms and privacy

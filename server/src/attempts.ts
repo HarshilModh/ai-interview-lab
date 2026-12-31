@@ -22,7 +22,7 @@ import { addStageFiles, loadStage, matchBaselineToStages, stageFiles, stageTask,
 import { contentHash, RoundGone, type AttemptRecord, type Score, type StageProgress, type Store } from "./store/Store.js";
 import { packFolder } from "./startingFiles.js";
 import { ensureFolders, ensureRoundSandbox, makeReadOnly, OUTDATED } from "./workingCopy.js";
-import type { Contact, LimitSettings } from "./config.js";
+import type { LimitSettings } from "./config.js";
 import type { Standing } from "./limits.js";
 import type { Pages } from "./pages.js";
 import type { RequestLimit } from "./requests.js";
@@ -48,7 +48,7 @@ export interface Deps {
   /** Hosted mode only: how much people may use (limits.ts). */
   limits?: { settings: LimitSettings; standing(owner: string): Promise<Standing>; tidy(): Promise<void> };
   /** Hosted mode only: whom people can write to. */
-  contact?: Contact;
+  contactEmail?: string;
   /** Hosted mode only: requests per minute. */
   requests?: RequestLimit;
   /** Called when a person signed out, so the terminals of that sign-in can be closed. */

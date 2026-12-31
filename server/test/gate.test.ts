@@ -386,7 +386,7 @@ it("nothing is sent to the database while nobody asks for anything", async () =>
 describe("the settings", () => {
   const good = { ...env };
   it("are read, with one address by default", () => {
-    expect(readHostedSettings(good)).toEqual({ databaseUrl: env.DATABASE_URL, github: { clientId: "github-id", clientSecret: "github-secret" }, secret: env.REHEARSE_SECRET, publicUrl: "http://localhost:5173", publicService: false, signUps: false, contact: {} });
+    expect(readHostedSettings(good)).toEqual({ databaseUrl: env.DATABASE_URL, github: { clientId: "github-id", clientSecret: "github-secret" }, secret: env.REHEARSE_SECRET, publicUrl: "http://localhost:5173", publicService: false, signUps: false });
     expect(readHostedSettings({ ...good, PUBLIC_URL: "https://app.example/" }).publicUrl).toBe("https://app.example");
   });
   it.each(Object.keys(env))("%s is missed by its name", (name) => {

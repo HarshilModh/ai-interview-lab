@@ -222,7 +222,7 @@ The same three steps. Make the new value first, and delete the old one at Neon, 
 
 ### Say whom people can write to
 
-`CONTACT_NAME=` and `CONTACT_EMAIL=`, with the same three steps. Both are then in the terms and the privacy policy, and somebody who has started all rounds of a day is told to write to that address with their GitHub username. Everybody can read them. To let that person play more, add the number of their account to `LIMIT_NOT_FOR`.
+`CONTACT_EMAIL=`, with the same three steps. The address is then in the terms and the privacy policy, and somebody who has started all rounds of a day is told to write to that address with their GitHub username. Everybody can read it. To let that person play more, add the number of their account to `LIMIT_NOT_FOR`.
 
 ### Update the system
 

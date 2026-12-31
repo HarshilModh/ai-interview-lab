@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import express, { type Router } from "express";
-import type { Contact } from "./config.js";
 
 /**
  * The pages of hosted mode: the landing page at / and the app at /app/. In development Vite
@@ -15,18 +14,15 @@ export interface Pages {
   inlineScripts: string[];
 }
 
-/** Put in who runs the service. What is not set stays marked as open. It is a setting, because the code is public. */
-function withContact(html: string, { name, email }: Contact): string {
-  const put = (page: string, gap: string, text: string | undefined) => (text ? page.replaceAll(`<mark class="open">[${gap}]</mark>`, () => text) : page);
-  const safe = name?.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-  return put(put(html, "name of the person responsible", safe), "contact address", email && `<a href="mailto:${email}">${email}</a>`);
-}
+/** Put in whom people can write to. Without the setting it stays marked as open. It is a setting, because the code is public. */
+const withContact = (html: string, email: string | undefined) =>
+  email ? html.replaceAll('<mark class="open">[contact address]</mark>', `<a href="mailto:${email}">${email}</a>`) : html;
 
 /**
  * Look once at what there is. A request is only looked up in the result, so no address, however it
  * is written, leads to a file outside the two folders. Links are left out. Null: the app is not built.
  */
-export function readPages(appDir: string, siteDir: string, contact: Contact = {}): Pages | null {
+export function readPages(appDir: string, siteDir: string, contactEmail?: string): Pages | null {
   if (!fs.existsSync(path.join(appDir, "index.html"))) return null;
   const files: Pages["files"] = new Map();
   const inlineScripts = new Set<string>();
@@ -38,7 +34,7 @@ export function readPages(appDir: string, siteDir: string, contact: Contact = {}
       if (entry.isDirectory()) add(file, `${at}${entry.name}/`);
       if (!entry.isFile()) continue;
       const page = entry.name.endsWith(".html") ? fs.readFileSync(file, "utf8") : undefined;
-      const filled = page && withContact(page, contact);
+      const filled = page && withContact(page, contactEmail);
       files.set(at + entry.name, { file, hashed: at.startsWith("/app/assets/"), ...(filled !== page ? { text: filled } : {}) });
       if (page === undefined) continue;
       // /terms is terms.html.

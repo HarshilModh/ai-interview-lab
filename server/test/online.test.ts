@@ -38,8 +38,8 @@ describe("the settings of the public service", () => {
   });
 
   it("only what the server uses is sent", () => {
-    const { send, left } = checkOnline({ ...GOOD, GEMINI_API_KEY: "my-own-key", LIMIT_ROUNDS_PER_DAY: "3", LIMIT_OPEN_ROUNDS: " ", CONTACT_EMAIL: "me@example.com", CONTACT_NAME: "Some One" }, {});
-    expect([...send.keys()].sort()).toEqual([...Object.keys(GOOD), "LIMIT_ROUNDS_PER_DAY", "CONTACT_EMAIL", "CONTACT_NAME"].sort());
+    const { send, left } = checkOnline({ ...GOOD, GEMINI_API_KEY: "my-own-key", LIMIT_ROUNDS_PER_DAY: "3", LIMIT_OPEN_ROUNDS: " ", CONTACT_EMAIL: "me@example.com" }, {});
+    expect([...send.keys()].sort()).toEqual([...Object.keys(GOOD), "LIMIT_ROUNDS_PER_DAY", "CONTACT_EMAIL"].sort());
     expect(left).toEqual(["GEMINI_API_KEY"]);
   });
 

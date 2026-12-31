@@ -1,16 +1,15 @@
 import { useRef } from "react";
-import { nextIndex, type Problem } from "./stacks";
+import { nextIndex } from "./stacks";
 
-/** Which tech stack to play a problem in. One radio group: Tab enters it, the arrow keys move and choose. */
-export function StackChoice({ problem, chosen, onChoose }: { problem: Problem; chosen: string; onChoose: (stack: string) => void }) {
+/** Which tech stack to play in, for every problem that has it. One radio group: Tab enters it, the arrow keys move and choose. */
+export function StackChoice({ names, chosen, onChoose }: { names: string[]; chosen: string; onChoose: (stack: string) => void }) {
   const group = useRef<HTMLDivElement>(null);
-  const names = problem.versions.map((v) => v.stackName ?? v.stack);
   return (
     <div
       ref={group}
       className="stack-choice"
       role="radiogroup"
-      aria-label={`Tech stack for ${problem.title}`}
+      aria-label="Tech stack"
       onKeyDown={(e) => {
         const to = nextIndex(e.key, names.indexOf(chosen), names.length);
         if (to === null) return;

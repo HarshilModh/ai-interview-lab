@@ -95,6 +95,7 @@ export function AssistantSettings({ onClose, onChanged }: Props) {
               <ProviderSection
                 key={p.id}
                 provider={p}
+                kept={settings.keysKept}
                 busy={busy}
                 onSave={(key) => change(() => api.saveProviderKey(p.id, key))}
                 onRemove={() => change(() => api.removeProviderKey(p.id))}
@@ -111,8 +112,8 @@ export function AssistantSettings({ onClose, onChanged }: Props) {
                 <dd>{settings.defaults.tokenCap.toLocaleString("en")} (approximate)</dd>
               </div>
             </dl>
-            <p className="muted small-print">These come from the .env file and apply to attempts you start from now on.</p>
-            <Disclosure provider={usableCount === 1 ? defaultName : "the provider you choose"} />
+            <p className="muted small-print">These {settings.keysKept === "account" ? "are the same for everybody" : "come from the .env file"} and apply to attempts you start from now on.</p>
+            <Disclosure provider={usableCount === 1 ? defaultName : "the provider you choose"} kept={settings.keysKept} />
           </>
         )}
 
@@ -131,13 +132,14 @@ export function AssistantSettings({ onClose, onChanged }: Props) {
 
 interface SectionProps {
   provider: ProviderSettings;
+  kept: Settings["keysKept"];
   busy: boolean;
   onSave: (key: string) => Promise<boolean>;
   onRemove: () => Promise<boolean>;
 }
 
 /** One provider: its status, its key form (or a note when the key comes from the environment) and its models. */
-function ProviderSection({ provider, busy, onSave, onRemove }: SectionProps) {
+function ProviderSection({ provider, kept, busy, onSave, onRemove }: SectionProps) {
   const facts = FACTS[provider.id];
   const [key, setKey] = useState("");
   const input = useRef<HTMLInputElement>(null);
@@ -147,7 +149,7 @@ function ProviderSection({ provider, busy, onSave, onRemove }: SectionProps) {
     ? "No key is set."
     : provider.keySource === "environment"
       ? `A key is set in the environment${facts ? ` (${facts.envVar})` : ""}.`
-      : "A key is saved in your settings file.";
+      : kept === "account" ? "A key is saved in your account." : "A key is saved in your settings file.";
 
   return (
     <section className="settings-provider" aria-labelledby={`${provider.id}-h`}>
@@ -189,7 +191,7 @@ function ProviderSection({ provider, busy, onSave, onRemove }: SectionProps) {
             )}
           </div>
           <p className="muted small-print">
-            Get a key from <a href={facts.keyPage} target="_blank" rel="noreferrer noopener">{facts.keyPageName}</a>. It is stored only on this computer, in a file only you can read, and is never shown again. {facts.billing}
+            Get a key from <a href={facts.keyPage} target="_blank" rel="noreferrer noopener">{facts.keyPageName}</a>. {kept === "account" ? "It is stored encrypted in your account" : "It is stored only on this computer, in a file only you can read"}, and is never shown again. {facts.billing}
           </p>
         </form>
       ) : provider.keySource === "environment" ? (

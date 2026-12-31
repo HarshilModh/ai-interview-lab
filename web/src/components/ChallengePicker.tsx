@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
-import { api, type AssistantContext, type AssistantSettings, type AssistantStart, type ChallengeInfo, type TemplateInfo, type Tier } from "../api";
+import { api, type RoundEntry, type AssistantContext, type AssistantSettings, type AssistantStart, type ChallengeInfo, type TemplateInfo, type Tier } from "../api";
 import type { ThemeName } from "../theme/tokens";
+import { AccountMenu, type Account } from "./AccountMenu";
 import { Disclosure } from "./Disclosure";
-import { ArrowIcon, ChatIcon, CheckIcon, ClockIcon, CloseIcon, EyeIcon, GaugeIcon, ProviderIcon, SlidersIcon, WarnIcon } from "./Icons";
+import { ArrowIcon, ChatIcon, CheckIcon, ClockIcon, CloseIcon, EyeIcon, GaugeIcon, LockIcon, ProviderIcon, SlidersIcon, WarnIcon } from "./Icons";
 import { Wordmark } from "./Logo";
+import { ContinueRound, roundToContinue } from "./MyRounds";
 import { StackChoice } from "./StackChoice";
 import { ThemeToggle } from "./ThemeToggle";
 import { defaultTemplate, initials, misfit, neverWrites, stackKind, templateRules, templateSpecs, type TemplateSpec } from "./rounds";
-import { chosenVersion, groupProblems, readStack, saveStack } from "./stacks";
+import { chosenVersion, groupProblems, readStack, saveStack, stackNames } from "./stacks";
 
 interface Props {
   disabled: boolean;
@@ -15,6 +17,8 @@ interface Props {
   ready: boolean | null;
   theme: ThemeName;
   onToggleTheme: () => void;
+  /** Who is signed in, in hosted mode. */
+  account: Account | null;
   /** Start an attempt with the chosen round template and, where the template allows, the assistant choice. */
   onStart: (id: string, templateId: string, assistant?: Partial<AssistantStart>) => Promise<void>;
   /** Changes whenever a key was saved or removed in the settings dialog, so usability is checked again. */
@@ -68,7 +72,7 @@ function AssistantCan({ style, mode }: { style: "guide" | "proposes"; mode: Temp
   );
 }
 
-export function ChallengePicker({ disabled, ready, theme, onToggleTheme, onStart, settingsVersion, onOpenSettings }: Props) {
+export function ChallengePicker({ disabled, ready, theme, onToggleTheme, account, onStart, settingsVersion, onOpenSettings }: Props) {
   const [challenges, setChallenges] = useState<ChallengeInfo[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState<string | null>(null);
@@ -116,11 +120,30 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, onStart
 
   // Each problem once, in the stack chosen last wherever it has it.
   const problems = challenges && groupProblems(challenges);
-  const [stack, setStack] = useState(readStack);
+  const stacks = problems ? stackNames(problems) : [];
+  const [remembered, setStack] = useState(readStack);
+  const stack = stacks.find((n) => n === remembered) ?? stacks[0] ?? null;
   const chooseStack = (name: string) => {
     setStack(name);
     saveStack(name);
   };
+
+  // Hosted mode: the newest round that can still be played. undefined while it is looked up, so the list does not move under the pointer.
+  const [open, setOpen] = useState<RoundEntry | null | undefined>(account ? undefined : null);
+  useEffect(() => {
+    if (!account) return;
+    api.rounds().then(
+      ({ rounds }) => setOpen(roundToContinue(rounds)),
+      () => setOpen(null),
+    );
+  }, []);
+
+  // Rounds that wait for a key say so once, above the list.
+  const needsKey = (t: TemplateInfo) =>
+    settings !== null && !usable && !t.available && t.assistant.enabled && t.assistant.locked && (t.mode === "any" || !!challenges?.some((c) => c.mode === t.mode));
+  const waiting = templates?.filter(needsKey).length ?? 0;
+  // What is wrong beyond a key that was never given, in the server's words.
+  const otherReasons = settings?.providers.map((p) => p.reason).filter((r) => r && !/^No \w+ API key\./.test(r)) ?? [];
 
   const start = async (id: string) => {
     if (!template) return;
@@ -175,6 +198,7 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, onStart
           {ready === null ? "Checking the sandbox…" : ready ? "Sandbox ready" : "Sandbox not ready"}
         </span>
         <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+        {account && <AccountMenu account={account} />}
       </div>
     </header>
     <main className="picker">
@@ -183,13 +207,14 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, onStart
         <p className="lede">You get a repository, a test suite, and either seeded bugs to fix or a feature to build in stages. Your report shows <mark>how you worked</mark>.</p>
       </section>
       {error && <div className="error-banner">{error}</div>}
+      {open && <ContinueRound round={open} />}
       <div className="picker-grid">
       <div className="picker-main">
       <div className="picker-section-head">
         <h2 className="picker-section-label">Challenges{challenges ? <span className="count">{problems?.length}</span> : null}</h2>
-        <p className="picker-section-note">Your score is the number of tickets or stages whose tests pass.</p>
+        {stacks.length > 1 && <StackChoice names={stacks} chosen={stack!} onChoose={chooseStack} />}
       </div>
-      {challenges === null && !error && (
+      {(challenges === null || open === undefined) && !error && (
         <div className="skeleton-card" role="status" aria-label="Loading challenges">
           <span className="skeleton w60" />
           <span className="skeleton w40" />
@@ -197,7 +222,7 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, onStart
       )}
       {challenges?.length === 0 && <p className="muted">No challenges are installed.</p>}
       <ul className="challenge-list">
-        {problems?.map((p, i) => {
+        {open !== undefined && problems?.map((p, i) => {
           const c = chosenVersion(p, stack);
           const unfit = template ? misfit(template, c.mode) : null;
           return (
@@ -206,37 +231,20 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, onStart
             <div className="challenge-main">
               <h2>{c.title}</h2>
               {c.summary && <p className="challenge-summary">{c.summary}</p>}
-              {p.versions.length > 1 && <StackChoice problem={p} chosen={c.stackName ?? c.stack} onChoose={chooseStack} />}
               <div className="challenge-meta">
                 <ul className="chips" aria-label="Stack">
                   {c.stack.split(" + ").map((t) => (
                     <li key={t} className={`stk stk-${stackKind(t)}`}>{t}</li>
                   ))}
                 </ul>
-                {c.mode === "staged" ? (
-                <span className="bug-pool">
-                  <span className="bug-segs" aria-hidden="true">
-                    {Array.from({ length: c.stageCount }, (_, k) => <i key={k} className={k === 0 ? "on" : undefined} />)}
-                  </span>
-                  <span>
-                    <span className="num">{c.stageCount}</span> stages<span className="muted">, unlocked one at a time</span>
-                  </span>
-                </span>
-                ) : (
-                // The bugs each attempt seeds, out of the pool they are drawn from.
-                <span className="bug-pool">
-                  <span className="bug-segs" aria-hidden="true">
-                    {Array.from({ length: Math.max(c.poolSize, c.bugCount) }, (_, k) => <i key={k} className={k < c.bugCount ? "on" : undefined} />)}
-                  </span>
-                  <span>
-                    <span className="num">{c.bugCount}</span> bugs
-                    {c.poolSize > c.bugCount ? <span className="muted">, drawn from <span className="num">{c.poolSize}</span></span> : null}
-                  </span>
-                </span>
-                )}
               </div>
               {unfit && <p id={`unfit-${c.id}`} className="challenge-unfit">{unfit}</p>}
             </div>
+            {/* The bugs each attempt seeds, out of the pool they are drawn from. */}
+            <p className="challenge-size">
+              <span><span className="num">{c.mode === "staged" ? c.stageCount : c.bugCount}</span> {c.mode === "staged" ? "stages" : "bugs"}</span>
+              <span className="muted">{c.mode === "staged" ? "one at a time" : c.poolSize > c.bugCount ? <>from a pool of <span className="num">{c.poolSize}</span></> : null}</span>
+            </p>
             <button
               className="primary"
               disabled={disabled || starting !== null || !template || unfit !== null}
@@ -261,12 +269,21 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, onStart
             <span className="skeleton w40" />
           </div>
         )}
+        {waiting > 0 && (
+          <div className="key-notice">
+            <p>
+              <strong>{waiting === 1 ? "One round needs" : `${waiting} rounds need`} your own AI key</strong>
+              <span>Gemini or Claude. Free practice works without one.</span>
+              {otherReasons.map((r) => <span key={r}>{r}</span>)}
+            </p>
+            <button className="small" onClick={onOpenSettings}>Add a key</button>
+          </div>
+        )}
         <div className="tpl-list" role="radiogroup" aria-labelledby="round-pick-h">
-          {templates?.map((t) => {
+          {templates && [...templates].sort((a, b) => Number(b.available) - Number(a.available)).map((t) => {
             const rules = templateRules(t, settings?.defaults.messageBudget ?? null);
             const specs = templateSpecs(t, settings?.defaults.messageBudget ?? null);
-            const playable = t.mode === "any" || !!challenges?.some((c) => c.mode === t.mode);
-            const needsKey = !t.available && playable && t.assistant.enabled && t.assistant.locked && !usable;
+            const keyless = needsKey(t);
             const selected = template?.id === t.id;
             return (
               <div key={t.id} className={`tpl-card${t.available ? "" : " unavailable"}`}>
@@ -279,7 +296,7 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, onStart
                   className="tpl-choice"
                   onClick={() => setTemplateChoice(t.id)}
                 >
-                  <span className="tpl-radio" aria-hidden="true" />
+                  {keyless ? <LockIcon className="tpl-lock" width={16} height={16} /> : <span className="tpl-radio" aria-hidden="true" />}
                   <span className="tpl-body">
                     <span className="tpl-name">
                       {t.name}
@@ -304,20 +321,12 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, onStart
                     </span>
                     <span className="sr-only">
                       {rules.join(". ")}.{t.assistant.enabled || !t.assistant.locked ? ` ${t.mayBeWrongText}` : ""}
+                      {keyless ? " Needs your own AI key." : ""}
                     </span>
                     {selected && <span className="tpl-summary">{t.summary}</span>}
                   </span>
                 </button>
-                {!t.available && (
-                  <p className="tpl-why">
-                    <span>{t.unavailableReason}</span>
-                    {needsKey && (
-                      <button className="small" onClick={onOpenSettings}>
-                        <SlidersIcon width={12} height={12} /> Set up a key
-                      </button>
-                    )}
-                  </p>
-                )}
+                {!t.available && !keyless && <p className="tpl-why">{t.unavailableReason}</p>}
               </div>
             );
           })}
@@ -362,14 +371,14 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, onStart
             )}
             {settingsError && <p className="field-error">Could not check the assistant: {settingsError}</p>}
             {providerField}
-            {on && <Disclosure provider={usableProviders.map((p) => p.name)} />}
+            {on && <Disclosure provider={usableProviders.map((p) => p.name)} kept={settings?.keysKept ?? "file"} />}
           </>
         ) : (
           <>
         <div className="assist-pick-head">
           <div>
             <h2 id="assist-pick-h">AI assistant</h2>
-            <p className="muted">Optional in this round.</p>
+            <p className="muted">{settings && !usable ? "Optional, and needs your own AI key." : "Optional in this round."}</p>
           </div>
           <label className="switch" title={usable ? undefined : "Set up an API key to turn the assistant on"}>
             <input type="checkbox" role="switch" checked={on} disabled={!usable} onChange={(e) => setWantAssistant(e.target.checked)} aria-label="Use the AI assistant in this attempt" />
@@ -377,14 +386,6 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, onStart
           </label>
         </div>
         <AssistantCan style="guide" mode={template.mode} />
-        {settings && !usable && (
-          <p className="assist-why">
-            <span>{settings.providers.map((p) => p.reason).filter(Boolean).join(" ") || "The assistant is not available."}</span>
-            <button className="small" onClick={onOpenSettings}>
-              <SlidersIcon width={12} height={12} /> Set up a key
-            </button>
-          </p>
-        )}
         {settingsError && <p className="field-error">Could not check the assistant: {settingsError}</p>}
         {on && settings && provider && (
           <>
@@ -426,7 +427,7 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, onStart
               <span className="small-print">Each prompt that gets a reply uses one. Fixed for the attempt.</span>
             </div>
             <p className={`tpl-wrong${template.mayBeWrong ? " fallible" : ""}`} role="note">{template.mayBeWrongText}</p>
-            <Disclosure provider={usableProviders.map((p) => p.name)} />
+            <Disclosure provider={usableProviders.map((p) => p.name)} kept={settings?.keysKept ?? "file"} />
           </>
         )}
           </>

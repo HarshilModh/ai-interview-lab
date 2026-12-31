@@ -1,15 +1,20 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 
 // Ports can be overridden so a second instance can run beside the first.
 const apiPort = process.env.API_PORT ?? "4310";
 const webPort = Number(process.env.WEB_PORT ?? 5173);
 
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 /** The landing page: plain static files, also deployable on their own. */
-const SITE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "site");
+const SITE_DIR = path.join(ROOT, "site");
+/** Hosted mode's one address, or null in local mode. Only this setting is read from .env, no secrets. */
+const publicUrl = process.env.REHEARSE_MODE === "hosted"
+  ? loadEnv("", ROOT, "PUBLIC_URL").PUBLIC_URL?.trim() || "http://localhost:5173"
+  : null;
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
@@ -31,6 +36,12 @@ function landingPage(): Plugin {
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const url = (req.url ?? "/").split("?")[0].split("#")[0];
+        // The sign-in is valid at one address only, so the app opened at 127.0.0.1 is sent there.
+        if (publicUrl && /^\/app(\/|$)/.test(url) && URL.canParse(publicUrl) && req.headers.host !== new URL(publicUrl).host) {
+          res.writeHead(302, { Location: new URL(publicUrl).origin + req.url });
+          res.end();
+          return;
+        }
         if (url === "/app") {
           res.writeHead(301, { Location: "/app/" });
           res.end();

@@ -2,7 +2,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { useEffect, useRef, useState } from "react";
-import { api } from "../api";
+import { api, SIGNED_IN_EVENT } from "../api";
 import { ansi, editorColors, type ThemeName } from "../theme/tokens";
 
 function xtermTheme(name: ThemeName) {
@@ -108,6 +108,13 @@ export function TerminalPanel({ attemptId, visible, onCommand, theme }: Props) {
       if (wsRef.current === ws) wsRef.current = null;
     };
   }, [attemptId, generation]);
+
+  // A terminal that was closed while nobody was signed in connects again with the new sign-in.
+  useEffect(() => {
+    const onSignedIn = () => !wsRef.current && setGeneration((g) => g + 1);
+    window.addEventListener(SIGNED_IN_EVENT, onSignedIn);
+    return () => window.removeEventListener(SIGNED_IN_EVENT, onSignedIn);
+  }, []);
 
   // Switching theme repaints the terminal in place: the session and scrollback stay.
   useEffect(() => {

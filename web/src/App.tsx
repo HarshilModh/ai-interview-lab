@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, ApiError, PASTE_MATCH_CHARS, TIME_UP_EVENT, type AssistantStart, type AssistantView, type Attempt, type Health, type Report as ReportData, type RunResult, type TreeNode } from "./api";
+import { api, ApiError, PASTE_MATCH_CHARS, SIGNED_IN_EVENT, TIME_UP_EVENT, type AssistantStart, type AssistantView, type Attempt, type Health, type Report as ReportData, type RunResult, type TreeNode } from "./api";
+import type { Account } from "./components/AccountMenu";
 import { AssistantSettings } from "./components/AssistantSettings";
 import { BlockingNotice } from "./components/BlockingNotice";
 import { BottomPanel } from "./components/BottomPanel";
@@ -9,6 +10,7 @@ import { layoutStyle, Splitter, useLayout } from "./components/Splitter";
 import { EditorTabs, type Buffer } from "./components/EditorTabs";
 import { ExplainStep } from "./components/ExplainStep";
 import { FileTree } from "./components/FileTree";
+import { MyRounds } from "./components/MyRounds";
 import { Replay } from "./components/Replay";
 import { parseRoute, reportHash } from "./components/replayModel";
 import { Report } from "./components/Report";
@@ -16,7 +18,7 @@ import { TaskPanel } from "./components/TaskPanel";
 import { TopBar } from "./components/TopBar";
 import { secondsLeftAt, stageNews } from "./components/rounds";
 import { monaco } from "./monaco";
-import { useTheme } from "./theme/theme";
+import type { ThemeName } from "./theme/tokens";
 
 /**
  * Report a paste for the session log. The server matches the text against the assistant's
@@ -39,8 +41,14 @@ function setModelValue(attemptId: string, path: string, value: string) {
   if (model && model.getValue() !== value) model.setValue(value);
 }
 
-export function App() {
-  const { theme, toggle: toggleTheme } = useTheme();
+interface Props {
+  theme: ThemeName;
+  onToggleTheme: () => void;
+  /** Who plays, in hosted mode. */
+  account: Account | null;
+}
+
+export function App({ theme, onToggleTheme: toggleTheme, account }: Props) {
   const [health, setHealth] = useState<Health | null>(null);
   // Whether the assistant is replying, for the dot on its tab.
   const [chatStreaming, setChatStreaming] = useState(false);
@@ -56,6 +64,8 @@ export function App() {
   const [activePath, setActivePath] = useState<string | null>(null);
   const [buffers, setBuffers] = useState<Record<string, Buffer>>({});
   const [notice, setNotice] = useState<string | null>(null);
+  /** The `filesRestored` the candidate has read about. */
+  const [knowsRestored, setKnowsRestored] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [output, setOutput] = useState("");
   const [result, setResult] = useState<RunResult | null>(null);
@@ -125,7 +135,8 @@ export function App() {
     const tick = () =>
       api.health().then(
         (h) => !stop && (setHealth(h), setHealthError(null)),
-        (e) => !stop && setHealthError(e.message),
+        // Nobody signed in is not a server that cannot be reached: Root.tsx asks for the sign-in.
+        (e) => !stop && e.status !== 401 && setHealthError(e.message),
       );
     tick();
     const t = setInterval(tick, 4000);
@@ -142,6 +153,8 @@ export function App() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
+  /** Goes up when loading the attempt is worth another try. */
+  const [again, setAgain] = useState(0);
   useEffect(() => {
     setAttempt(null);
     setTree([]);
@@ -178,7 +191,7 @@ export function App() {
     return () => {
       stale = true;
     };
-  }, [attemptId]);
+  }, [attemptId, again]);
 
   // When the engine comes back, refresh the attempt (the server restarts its sandbox).
   const engineUp = !!health?.ready && !healthError;
@@ -275,7 +288,7 @@ export function App() {
     return () => {
       stale = true;
     };
-  }, [attemptId, status]);
+  }, [attemptId, status, again]);
 
   const dirty = useMemo(
     () => new Set(Object.entries(buffers).filter(([, b]) => b.current !== b.saved).map(([p]) => p)),
@@ -374,6 +387,19 @@ export function App() {
       }
     }
   }, [attemptId, patchBuffer]);
+
+  // The person of this round signed in again. What is open stays; only what could not be loaded is asked for again.
+  useEffect(() => {
+    const onSignedIn = () => {
+      setNotice(null);
+      if (!attempt) return setAgain((n) => n + 1);
+      if (attempt.status === "ended") return report ? undefined : setAgain((n) => n + 1);
+      api.attempt(attempt.id).then(setAttempt, () => {});
+      void refreshFromDisk(true);
+    };
+    window.addEventListener(SIGNED_IN_EVENT, onSignedIn);
+    return () => window.removeEventListener(SIGNED_IN_EVENT, onSignedIn);
+  }, [attempt, report, refreshFromDisk]);
 
   // Refresh shortly after terminal commands (several can finish in a burst) and when the window regains focus.
   const refreshTimer = useRef<number | null>(null);
@@ -575,6 +601,8 @@ export function App() {
     <AssistantSettings onClose={() => setSettingsOpen(false)} onChanged={() => setSettingsVersion((n) => n + 1)} />
   );
 
+  if (account && route.rounds) return <MyRounds account={account} theme={theme} onToggleTheme={toggleTheme} />;
+
   if (!attemptId) {
     return (
       <>
@@ -583,6 +611,7 @@ export function App() {
           ready={health === null && healthError === null ? null : engineUp}
           theme={theme}
           onToggleTheme={toggleTheme}
+          account={account}
           onStart={startAttempt}
           settingsVersion={settingsVersion}
           onOpenSettings={() => setSettingsOpen(true)}
@@ -618,6 +647,8 @@ export function App() {
         timeUp={timeUp && attempt.status === "active"}
         theme={theme}
         onToggleTheme={toggleTheme}
+        account={account}
+        mayLeave={() => dirty.size === 0 || window.confirm("Leave this round? Changes you have not saved are lost.")}
         engineUp={engineUp}
         running={running}
         onRun={runTests}
@@ -655,6 +686,14 @@ export function App() {
               </button>
             </span>
           )}
+        </div>
+      )}
+      {attempt.filesRestored && !ended && knowsRestored !== attempt.filesRestored && (
+        <div className="warn-banner" role="status">
+          The sandbox was lost, so your files were restored from the last saved versions. Later changes made in the terminal are gone.{" "}
+          <button className="small" onClick={() => setKnowsRestored(attempt.filesRestored ?? null)}>
+            Dismiss
+          </button>
         </div>
       )}
       {healthError && !ended && (

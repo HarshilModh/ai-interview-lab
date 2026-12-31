@@ -67,6 +67,8 @@ export interface Attempt {
   finalRunPending: boolean;
   /** Only while finishing: the server finished the attempt because its time ran out. */
   timeRanOut?: boolean;
+  /** When the files had to be restored from the saved versions, without the sandbox (ISO 8601). */
+  filesRestored?: string | null;
   running?: boolean;
   /** The assistant in this attempt: off (with why, if it was asked for), or its settings and what is left. */
   assistant: AssistantView;
@@ -154,7 +156,7 @@ export interface ProviderSettings {
   usable: boolean;
   reason: string | null;
   keySet: boolean;
-  keySource: "environment" | "settings-file" | null;
+  keySource: "environment" | "settings-file" | "account" | null;
   canChangeKey: boolean;
   models: Record<Tier, string>;
   contextWindow: number;
@@ -163,6 +165,8 @@ export interface ProviderSettings {
 /** The settings screen (keySettings.ts, settingsView): every provider, the default one, and the defaults. */
 export interface AssistantSettings {
   providers: ProviderSettings[];
+  /** Where a saved key is kept: a file on this computer, or encrypted with the account (hosted mode). */
+  keysKept: "file" | "account";
   /** What a new attempt gets without a choice; null when no provider is usable. */
   defaultProvider: string | null;
   defaults: { messageBudget: number; maxMessageBudget: number; tokenCap: number; tier: Tier };
@@ -442,6 +446,27 @@ export type ReportAssistant =
       /** Absent on reports from before model switching. */
       modelsUsed?: { modelId: string; replies: number }[];
     };
+/** Who is signed in. Local mode has no accounts. */
+export interface Person {
+  name: string;
+  email: string;
+}
+export type Me = { mode: "local" } | { mode: "hosted"; user: Person | null };
+
+/** One entry of "My rounds" (the server's rounds.ts). */
+export interface RoundEntry {
+  id: string;
+  title: string;
+  stackName: string | null;
+  template: string | null;
+  startedAt: string;
+  state: "open" | "explaining" | "finished" | "abandoned";
+  /** Finished rounds only; null also when nothing was scored. */
+  score: { passed: number; total: number; unit: "bugs" | "stages" } | null;
+  /** False when the challenge is no longer installed. */
+  opens: boolean;
+}
+
 export const EXPLANATION_LIMIT = 600;
 export interface TreeNode {
   name: string;
@@ -488,8 +513,14 @@ export class ApiError extends Error {
  * so the page can move to the finishing view whatever the request was.
  */
 export const TIME_UP_EVENT = "rehearse:time-up";
-const noteTimeUp = (json: any) => {
-  if (json?.timeUp === true && typeof window !== "undefined") window.dispatchEvent(new Event(TIME_UP_EVENT));
+/** Sent on `window` when the server refuses something because nobody is signed in (hosted mode). */
+export const SIGNED_OUT_EVENT = "rehearse:signed-out";
+/** Sent on `window` when the person of an open round has signed in again: what failed meanwhile can be asked for again. */
+export const SIGNED_IN_EVENT = "rehearse:signed-in";
+const noteRefusal = (status: number, json?: any) => {
+  if (typeof window === "undefined") return;
+  if (json?.timeUp === true) window.dispatchEvent(new Event(TIME_UP_EVENT));
+  if (status === 401) window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
 };
 
 // Shown when fetch itself fails: the server is not running or not reachable.
@@ -514,7 +545,7 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
     /* not JSON (for example a proxy error page) */
   }
   if (!res.ok) {
-    noteTimeUp(json);
+    noteRefusal(res.status, json);
     throw new ApiError(res.status, json?.error ?? `Cannot reach the server (${res.status}).`, json?.conflict === true);
   }
   return json as T;
@@ -523,6 +554,14 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
 const file = (id: string, path: string) => `/api/attempts/${id}/file?path=${encodeURIComponent(path)}`;
 
 export const api = {
+  me: () => request<Me>("GET", "/api/me"),
+  /** Where to go to sign in at GitHub, and where GitHub sends the person afterwards. */
+  signIn: (back: { callbackURL: string; errorCallbackURL: string }) =>
+    request<{ url: string }>("POST", "/api/auth/sign-in/social", { provider: "github", ...back }),
+  signOut: () => request<unknown>("POST", "/api/auth/sign-out", {}),
+  /** The rounds of the account, newest first. `before`: the id of the last one shown. */
+  rounds: (before?: string) =>
+    request<{ rounds: RoundEntry[]; more: boolean }>("GET", `/api/attempts${before ? `?before=${encodeURIComponent(before)}` : ""}`),
   health: () => request<Health>("GET", "/api/health"),
   challenges: () => request<{ challenges: ChallengeInfo[] }>("GET", "/api/challenges").then((r) => r.challenges),
   templates: () => request<{ templates: TemplateInfo[] }>("GET", "/api/templates").then((r) => r.templates),
@@ -558,7 +597,7 @@ export const api = {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ type, data }),
-    }).catch(() => {});
+    }).then((res) => noteRefusal(res.status), () => {});
   },
   terminalUrl(id: string, cols: number, rows: number): string {
     const scheme = window.location.protocol === "https:" ? "wss" : "ws";
@@ -628,7 +667,7 @@ async function streamTurn(url: string, body: TurnRequest, onEvent: (e: TurnEvent
   // A refusal is plain JSON with an error message, sent before the stream opens.
   if (!res.ok || !res.body) {
     const j = await res.json().catch(() => null);
-    noteTimeUp(j);
+    noteRefusal(res.status, j);
     throw new ApiError(res.status, j?.error ?? `The assistant could not answer (${res.status}).`);
   }
   try {
@@ -648,7 +687,7 @@ async function streamRun(url: string, onOutput: (chunk: string) => void): Promis
   }
   if (!res.ok || !res.body) {
     const j = await res.json().catch(() => null);
-    noteTimeUp(j);
+    noteRefusal(res.status, j);
     throw new ApiError(res.status, j?.error ?? `The test run could not start (${res.status}).`);
   }
   let result: RunResult | null = null;

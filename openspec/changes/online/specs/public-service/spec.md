@@ -70,7 +70,18 @@ When the server is stopped for a new version, it SHALL first store what it still
 
 #### Scenario: Broken version
 - **WHEN** a new version does not start
-- **THEN** the previous version goes back online without the owner doing anything on the server
+- **THEN** the previous version goes back online without the owner doing anything on the server, and the broken one is not tried again
+
+### Requirement: New versions go online by themselves
+A change of the main branch SHALL be online within ten minutes without the owner doing anything, when it passes the type checks and tests. No key for the hosting service SHALL be stored at GitHub.
+
+#### Scenario: Merge
+- **WHEN** a change that passes the tests is merged
+- **THEN** the public address answers with it within ten minutes
+
+#### Scenario: Broken test
+- **WHEN** a change is merged with which a test fails
+- **THEN** it does not go online, and the owner gets an email
 
 ### Requirement: The owner learns of trouble
 The owner SHALL get an email when the service does not answer, when many requests fail, and when the cost at AWS passes a set amount. Logs and emails MUST NOT contain names, email addresses, keys, visitors' network addresses or the content of rounds.

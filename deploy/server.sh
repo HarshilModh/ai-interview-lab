@@ -9,6 +9,10 @@
 #   rehearse restart           start the same version again, with the settings as they are now
 #   rehearse status            which version runs, and which one was before
 #   rehearse check             tell the alarm whether the public address answers (runs every minute)
+#   rehearse follow            change to the newest version when there is a new one (runs every minute)
+#
+# New versions come by themselves: GitHub gives the tag `online` to a version that passed the tests, and
+# `follow` looks at it. Nobody, GitHub included, needs a way into this server or a key for AWS.
 #
 # It holds no secrets. The settings come from AWS's Parameter Store, below /rehearse/.
 # Three containers can exist: `rehearse` runs, `rehearse-previous` is stopped and keeps the version
@@ -22,9 +26,19 @@ NAME=rehearse
 FOLDER=/var/lib/rehearse
 # How long a new version has until it answers.
 PATIENCE=90
+# The newest version, as the address of exactly that image. Asked without a sign-in, like anybody can.
+newest() {
+  local path=${REPOSITORY#ghcr.io/} token digest
+  token=$(curl -fsS -m 10 "https://ghcr.io/token?scope=repository:$path:pull" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
+  digest=$(curl -fsSI -m 10 -H "Authorization: Bearer $token" -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json" \
+    "https://ghcr.io/v2/$path/manifests/online" | tr -d '\r' | sed -n 's/^[Dd]ocker-[Cc]ontent-[Dd]igest: *//p')
+  echo "$REPOSITORY@$digest"
+}
 # The tests try this file on another computer, without AWS.
 if [ -n "${REHEARSE_TRY:-}" ]; then . "$REHEARSE_TRY"; fi
 SETTINGS=$FOLDER/settings
+# The newest version that `follow` has tried, whether it came online or not.
+TRIED=$FOLDER/tried
 
 say() { echo "[rehearse] $*"; }
 fail() { say "$*" >&2; exit 1; }
@@ -90,6 +104,8 @@ change() {
   if ! docker image inspect "$image" > /dev/null 2>&1; then
     docker pull -q "$image" > /dev/null || fail "The version could not be downloaded. Nothing was changed. Is the package public at GitHub?"
   fi
+  # From here on it counts as tried. Otherwise a broken version would stop the service again every minute.
+  if [ -n "${FOLLOWING:-}" ]; then echo "$image" > "$TRIED"; fi
   # New tables come first, while the old version still runs: it works with them too.
   docker run --rm --env-file "$SETTINGS" "$image" node --import tsx src/prepare.ts || fail "The database could not be prepared. Nothing was changed."
 
@@ -145,12 +161,25 @@ check() {
   aws cloudwatch put-metric-data --region "$AWS_REGION" --namespace Rehearse --metric-name Answers --value "$value"
 }
 
+# Each new version is tried once. So one that does not start, or that was taken back by hand, stays away
+# until there is another one.
+follow() {
+  local image
+  image=$(newest) || exit 0 # GitHub does not answer: the next minute will do
+  [[ $image =~ $IMAGE_RULE ]] || exit 0
+  [ "$image" != "$(cat "$TRIED" 2> /dev/null || true)" ] || exit 0
+  if [ "$image" = "$(image_of "$NAME")" ]; then echo "$image" > "$TRIED"; exit 0; fi
+  FOLLOWING=yes
+  change "$image"
+}
+
+# Can be run again on a server that is in use, to give it a newer text of this file.
 install() {
-  dnf install -y docker
+  command -v docker > /dev/null || dnf install -y docker
   systemctl enable --now docker
   mkdir -p "$FOLDER"
   chmod 700 "$FOLDER"
-  cp "$0" /usr/local/bin/rehearse
+  [ "$0" -ef /usr/local/bin/rehearse ] || cp "$0" /usr/local/bin/rehearse
   chmod 755 /usr/local/bin/rehearse
   cat > /etc/systemd/system/rehearse-check.service <<'UNIT'
 [Unit]
@@ -168,9 +197,17 @@ AccuracySec=1s
 [Install]
 WantedBy=timers.target
 UNIT
+  cat > /etc/systemd/system/rehearse-follow.service <<'UNIT'
+[Unit]
+Description=Change to the newest version when there is a new one
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/rehearse follow
+UNIT
+  sed 's/^Description=.*/Description=Look for a new version every minute/' /etc/systemd/system/rehearse-check.timer > /etc/systemd/system/rehearse-follow.timer
   systemctl daemon-reload
-  systemctl enable --now rehearse-check.timer
-  say "This server is ready for its first version."
+  systemctl enable --now rehearse-check.timer rehearse-follow.timer
+  say "Ready. New versions come online by themselves."
 }
 
 command=${1:-install}
@@ -197,7 +234,10 @@ case $command in
     now=$(image_of "$NAME") before=$(image_of "$NAME-previous")
     say "Now:    ${now:-nothing}$(running "$NAME" && answers && echo ', and it answers')"
     say "Before: ${before:-nothing}"
+    tried=$(cat "$TRIED" 2> /dev/null || true)
+    if [ -n "$tried" ] && [ "$tried" != "$now" ]; then say "Newest: $tried, which did not start or was taken back"; fi
     ;;
   check) check ;;
-  *) fail "Use one of: version <image>, back, restart, status, check" ;;
+  follow) follow ;;
+  *) fail "Use one of: version <image>, back, restart, status, check, follow" ;;
 esac

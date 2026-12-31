@@ -18,7 +18,7 @@
 - [x] 2.4 Signs of life on streams and terminals. Verify in tests with a fake clock: a comment after 15 silent seconds, a ping every 30, early errors still JSON, and a sandbox still pauses after 10 idle minutes.
 - [x] 2.5 Orderly stop. Verify in a test: entries waiting for a slow database are stored, a test run is reported as interrupted, and the page connects again by itself.
 - [x] 2.6 Container image for arm64, not run as root. Verify: a round in hosted mode runs from the container on this computer, and the image holds no `.env` and no rounds.
-- [ ] 2.7 Workflow for pull requests: type checks and tests. Verify: it passes on this change's pull request and fails on a broken test.
+- [ ] 2.7 Workflow for `main`: type checks and tests. It ran for pull requests until 31 December 2026, and is a part of deploying since then. Verify: it passes on this change, and a version with a broken test does not go online.
 
 ## 3. Limits
 

@@ -1,13 +1,20 @@
-# Puts the newest version of main online. Started by hand: Actions > Deploy > Run workflow. See docs/hosting.md.
-# No AWS key is stored here: AWS gives this workflow on main, and nothing else, a role for a few minutes.
-# That role can do one thing: ask the server to change to a version of this project.
+# Puts every change of main online by itself. Nobody has to wait for it or press anything. See docs/hosting.md.
+#
+# The tests and the image are made at the same time. When both are fine, the image gets the tag `online`.
+# The server looks at that tag every minute and changes to it (deploy/server.sh, `follow`). So GitHub needs
+# no way into AWS, and no key for it is stored here.
 name: Deploy
 
 on:
+  push:
+    branches: [main]
+    # What is not in the image. A change of these only would interrupt people for nothing.
+    paths-ignore: ["*.md", "docs/**", "openspec/**", "deploy/**"]
   workflow_dispatch:
 
 permissions: {}
 
+# One after the other. Of several that wait, only the newest is made.
 concurrency:
   group: deploy
   cancel-in-progress: false
@@ -16,29 +23,29 @@ env:
   IMAGE: ghcr.io/harshilmodh/ai-interview-lab
 
 jobs:
+  check:
+    name: Tests
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/check.yml
+    permissions:
+      contents: read
+
   image:
     name: Build the version
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04-arm # the server has the same kind of processor
     timeout-minutes: 20
     permissions:
-      actions: read
       contents: read
       packages: write
     outputs:
       digest: ${{ steps.push.outputs.digest }}
     steps:
-      - name: The tests must have passed for exactly this version
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          passed=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow check.yml --branch main --commit "$GITHUB_SHA" --status success --json databaseId --jq length)
-          if [ "$passed" = 0 ]; then echo "::error::The workflow Check has not passed for this version yet. Wait for it, then run this again."; exit 1; fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Build
-        run: docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$IMAGE:$GITHUB_SHA" .
+        run: docker build --build-arg "REVISION=$GITHUB_SHA" --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$IMAGE:$GITHUB_SHA" .
       - name: Put it on GitHub's registry
         id: push
         env:
@@ -55,34 +62,39 @@ jobs:
             exit 1
           fi
 
-  server:
-    name: Change the server to it
-    needs: image
+  publish:
+    name: Make it the newest version
+    needs: [check, image]
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     permissions:
-      id-token: write
+      packages: write
     steps:
-      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
-        with:
-          role-to-assume: ${{ secrets.AWS_ROLE }}
-          aws-region: us-east-2
-          mask-aws-account-id: true
-      - name: Change the version
+      - name: Give it the tag that the server looks at
         env:
-          INSTANCE: ${{ secrets.AWS_INSTANCE }}
+          TOKEN: ${{ github.token }}
           DIGEST: ${{ needs.image.outputs.digest }}
         run: |
-          id=$(aws ssm send-command --document-name Rehearse-Version --instance-ids "$INSTANCE" --parameters "Image=$IMAGE@$DIGEST" --query Command.CommandId --output text)
-          state=Pending
-          # A version that does not answer takes the server about three minutes, going back included.
-          for _ in $(seq 120); do
-            sleep 5
-            state=$(aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE" --query Status --output text 2> /dev/null || echo Pending)
-            case $state in Pending | InProgress | Delayed) ;; *) break ;; esac
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create --prefer-index=false -t "$IMAGE:online" "$IMAGE@$DIGEST"
+          docker logout ghcr.io
+
+  online:
+    name: See it online
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      # GitHub sends an email when this fails. The address is a secret only to keep it out of the code.
+      - name: Wait until the public address answers with this version
+        env:
+          PUBLIC_URL: ${{ secrets.PUBLIC_URL }}
+        run: |
+          if [ -z "$PUBLIC_URL" ]; then echo "::warning::The secret PUBLIC_URL is not set, so nobody looked whether it is online."; exit 0; fi
+          for _ in $(seq 48); do
+            if curl -fsS -m 10 "$PUBLIC_URL/api/health/live" 2> /dev/null | grep -q "\"$GITHUB_SHA\""; then echo "Online."; exit 0; fi
+            sleep 10
           done
-          # Everybody can read this page, so only the script's own lines are shown.
-          for stream in StandardOutputContent StandardErrorContent; do
-            aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE" --query "$stream" --output text | grep '^\[rehearse\]' || true
-          done
-          [ "$state" = Success ] || { echo "::error::The new version is not online ($state). The lines above say what happened."; exit 1; }
+          echo "::error::The new version is not online after 8 minutes. The version before should still run. On the server, \`sudo rehearse status\` says more."
+          exit 1

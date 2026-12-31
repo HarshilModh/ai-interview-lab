@@ -26,6 +26,7 @@ export function LimitNotice({ refusal, contact, now }: { refusal: NonNullable<Li
             Need more? Write to <a href={`mailto:${contact}?subject=${encodeURIComponent("More rounds on Rehearse")}`}>{contact}</a> with your GitHub username.
           </span>
         )}
+        {refusal.limit !== "open" && <span>There are no limits when you <a href="/#start">run Rehearse on your own computer</a>.</span>}
       </p>
     </div>
   );

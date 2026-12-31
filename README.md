@@ -208,7 +208,7 @@ npm run verify-challenges
 
 `npm test` runs the server's and the web app's tests; tests that need Docker are skipped with a notice when the engine is not running. The assistant is tested with a scripted fake model, so no key is needed. `npm run verify-challenges` proves that each challenge's solution passes its tests, that each bug in its pool breaks exactly the tests it declares without breaking the type check, and that bugs drawn together never interfere; for a staged challenge, that each stage's reference code passes every stage up to it and fails the next (it can take more than an hour for every version; `-- --problem <id>` checks one problem in all its stacks, `-- --challenge <id>` one version). `npm run compare-versions -- <problem>` sends the same requests to a problem's versions and compares the answers. `docs/authoring-bugs.md` explains how to add a bug, and `docs/authoring-stages.md` how to write a staged challenge.
 
-The type checks and `npm test` also run at GitHub for every pull request (`.github/workflows/check.yml`).
+The type checks and `npm test` also run at GitHub for every change of `main`, before it goes online (`.github/workflows/check.yml`).
 
 Accounts and the database are tested inside the test process, with a stand-in for GitHub. The tests that use the real E2B and the real database are skipped unless you ask for them, because they use some of your credit (a few cents). They need `E2B_API_KEY` and `DATABASE_URL` in `.env`, and Docker for comparing the scores of both modes. In the database they use a schema of their own and remove it afterwards. In a macOS or Linux shell, in `server/`:
 

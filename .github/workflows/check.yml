@@ -1,18 +1,13 @@
-# Type checks and tests, for every pull request and for main. No secrets are used here.
-# Tests that need Docker or a real service skip themselves.
+# Type checks and tests. The workflow Deploy runs them for every change of main, and they can be started by hand.
+# No secrets are used here. Tests that need Docker or a real service skip themselves.
 name: Check
 
 on:
-  pull_request:
-  push:
-    branches: [main]
+  workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  group: check-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   check:

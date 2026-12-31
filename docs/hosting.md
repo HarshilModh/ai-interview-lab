@@ -19,7 +19,7 @@ browser ── https ──> CloudFront ── private ──> one server, one c
 
 **About $5 to $6 a month, all from the $200 credit.** The account is on AWS's Free plan, so no card is charged. That plan ends on **30 June 2027**: AWS closes the account then, unless it is changed to the Paid plan, which costs the amount above. Decide by 1 June 2027. [Moving to another host](#move-to-another-host) is possible at any time, because the server keeps nothing: rounds and accounts are at Neon.
 
-Names in AWS are part of the setup. Use exactly these: `rehearse` (server), `Rehearse-Version` (document), `/rehearse/server` (log), `/rehearse/...` (settings).
+Names in AWS are part of the setup. Use exactly these: `rehearse` (server), `/rehearse/server` (log), `/rehearse/...` (settings).
 
 ## Set it up
 
@@ -94,20 +94,17 @@ It says `Now: nothing`. If it says "command not found", wait a minute and try ag
 
 ### 6. How a new version gets there
 
-**Systems Manager > Documents > Create document > Command or Session** (Ohio). Name `Rehearse-Version`, target type `/AWS::EC2::Instance`, document type Command, content JSON: [`deploy/aws/change-version.json`](../deploy/aws/change-version.json).
+Nothing to set up. GitHub tests and builds every change of `main` and gives the image the tag `online`. The server looks at that tag every minute and changes to it. So GitHub needs no way into AWS, and no AWS key is stored there.
 
-### 7. GitHub's way in
+### 7. Hear when a new version is not online
 
-No AWS key is stored at GitHub. AWS trusts one workflow of this repository, and only on `main`.
+In the repository's folder, with your address:
 
-1. **IAM > Identity providers > Add provider**: OpenID Connect, URL `https://token.actions.githubusercontent.com`, audience `sts.amazonaws.com`.
-2. **IAM > Roles > Create role > Custom trust policy**: paste [`deploy/aws/github-trust.json`](../deploy/aws/github-trust.json) and put your 12-digit account number in place of `ACCOUNT_ID`. Choose no permission. Name `RehearseDeploy`.
-3. Open the role, **Create inline policy > JSON**: [`deploy/aws/github-permissions.json`](../deploy/aws/github-permissions.json), name it `rehearse`.
-4. At GitHub, in the repository: **Settings > Secrets and variables > Actions > New repository secret**, twice:
-   - `AWS_ROLE`: the ARN of the role `RehearseDeploy`
-   - `AWS_INSTANCE`: the server's instance ID (`i-...`)
+```bash
+gh secret set PUBLIC_URL --body https://rehearse.example.com
+```
 
-The numbers in the trust policy are GitHub's IDs of the owner and the repository. For a fork, get them with `gh api repos/OWNER/REPO/actions/oidc/customization/sub`.
+After each change GitHub then waits until that address answers with the new version, and sends you an email if it does not. The address is a secret only to keep it out of the public log.
 
 ### 8. The address
 
@@ -150,7 +147,7 @@ Until the first version is online, the address answers with an error of CloudFro
 
 1. At GitHub: **Actions > Deploy > Run workflow**, branch `main`. The first run stops with "The package is still private".
 2. Open the package (your GitHub profile > **Packages** > `ai-interview-lab`) **> Package settings > Change visibility > Public**. It holds the same files as this repository and no secrets.
-3. Run the workflow again. It ends with `[rehearse] Online: ...`.
+3. Run the workflow again. A minute after it ends, `sudo rehearse status` on the server shows the version.
 4. Open your address and sign in. This makes your account.
 5. Close sign-ups again: set `SIGN_UPS=closed` in `.env.online`, then [send it and restart](#change-a-limit-or-another-setting).
 
@@ -184,11 +181,13 @@ It shows the people, rounds and sandbox time of today beside their limits, and h
 
 ### Put a new version online
 
-1. Merge to `main` and wait for the workflow **Check**.
-2. If the packages of a problem or the files in `sandbox/` changed, run `npm run setup:hosted` first, with the key of the same E2B project. It makes the missing images.
-3. **Actions > Deploy > Run workflow**.
+1. Run `npm test` and `npm run typecheck --workspaces --if-present`.
+2. If the packages of a problem or the files in `sandbox/` changed, run `npm run setup:hosted` **before the merge**, with the key of the same E2B project. It makes the missing images.
+3. Merge to `main`. The rest goes by itself and takes about five minutes: **Actions > Deploy** shows it. A version that does not pass the tests is not put online. Changes of documents only are skipped.
 
-New tables are added first, then the old version stops and the new one starts. The page is away for less than a minute and connects again by itself. If the new version stops or does not answer for 90 seconds, the old one goes back online without you, and the workflow is red. The reason is in the log group `/rehearse/server`.
+New tables are added first, then the old version stops and the new one starts. The page is away for less than a minute and connects again by itself. If the new version stops or does not answer for 90 seconds, the old one goes back online without you. It is not tried again; the next version is. The reason is in the log group `/rehearse/server`, and `sudo rehearse status` on the server says which version was tried.
+
+To put the same version online once more, or a certain one: `sudo rehearse version ghcr.io/...@sha256:...` on the server.
 
 ### Go back to the version before
 
@@ -198,7 +197,7 @@ On the server (**EC2 > the server > Connect > Session Manager**):
 sudo rehearse back
 ```
 
-This also works when GitHub does not. Tables are only ever extended, so the version before works with the newer ones. `sudo rehearse status` shows both versions.
+This also works when GitHub does not. The version you left is not tried again, so the server stays where you put it until the next change of `main`. Tables are only ever extended, so the version before works with the newer ones. `sudo rehearse status` shows both versions.
 
 ### Change a limit or another setting
 
@@ -234,7 +233,13 @@ sudo dnf upgrade --releasever=latest -y && sudo reboot
 
 ### Change the script on the server
 
-`deploy/server.sh` is not part of a version. After a change, paste its text into `/usr/local/bin/rehearse` on the server.
+`deploy/server.sh` is not part of a version, so that nothing at GitHub can change it by itself. After a change was merged, on the server:
+
+```bash
+curl -fsSLo /tmp/rehearse.sh https://raw.githubusercontent.com/HarshilModh/ai-interview-lab/main/deploy/server.sh && sudo bash /tmp/rehearse.sh install
+```
+
+It does not stop what runs.
 
 ## Move to another host
 

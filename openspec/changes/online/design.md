@@ -125,12 +125,14 @@ On `SIGTERM`: refuse new work, say goodbye to open terminals with a reason that 
 A deploy stops the old container before starting the new one, because two servers would both keep timers. That is an interruption of under a minute; the page shows "connecting again".
 
 ### 8. Deploying
-- GitHub Actions runs the type checks and tests on every pull request, without secrets. The repository is public, so this costs nothing.
-- A second workflow, started by hand, builds the image and puts it on GitHub's registry. It holds the same files as the public repository. Then it asks the server, over Systems Manager, to change to exactly that image. It signs in to AWS with a role that only this workflow on `main` can take, so no AWS key is stored at GitHub.
+- Every change of `main` goes online by itself (decided on 31 December 2026). GitHub Actions runs the type checks and tests and builds the image at the same time. When both are fine, the image gets the tag `online`. Pull requests wait for nothing; the tests are run on the own computer before.
+- The server asks GitHub's registry every minute for that tag and changes to a new version. This replaces the first plan, in which GitHub signed in to AWS and asked the server: an account on AWS's Free plan cannot have an identity provider. It is also the smaller risk, because nothing outside has rights at AWS.
+- Each version is tried once. One that does not start, or that the owner took back, stays away until the next one, because every try interrupts people.
+- After a change the workflow waits until the public address names the new commit. If it does not, GitHub sends the owner an email.
 - On the server a script applies new tables, starts the new version, asks `/api/health/live` and goes back to the previous image if it does not answer in 90 seconds.
 - Going back must work after new tables were added. So tables may only be extended, and the server accepts a structure that is newer than its own, instead of only the same.
 - Secrets are in AWS's Parameter Store. The owner puts them there with `npm run secrets:hosted`, which reads a separate file, `.env.online`, and prints names only.
-- The script is on the server and not in the image. The workflow's role may only start one command document, which takes nothing but an image of this project by its digest. So GitHub cannot run other commands there.
+- The script is on the server and not in the image, and takes nothing but an image of this project by its digest. So GitHub cannot run other commands there, or change the script.
 - The public service has its own Neon project, GitHub sign-in and `REHEARSE_SECRET`. `secrets:hosted` refuses those of development. The E2B project is the same one, with a key of its own: sandboxes carry a label of the installation, so neither removes the other's, and the prepared images are there already. Development never touches people's data.
 
 ### 9. Watching

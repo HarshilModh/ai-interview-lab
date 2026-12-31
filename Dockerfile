@@ -37,6 +37,9 @@ EXPOSE 4310
 # Without the database, so that watching does not keep it awake.
 HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=3 \
   CMD ["node", "-e", "fetch(`http://127.0.0.1:${process.env.API_PORT || 4310}/api/health/live`).then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+# The commit it was made from, so that anybody can see which version is online. Last, because it changes every time.
+ARG REVISION=
+ENV REVISION=$REVISION
 WORKDIR /app/server
 # Node itself, not npm, gets the signal to stop. The server needs up to 40 seconds after it.
 CMD ["node", "--import", "tsx", "src/index.ts"]

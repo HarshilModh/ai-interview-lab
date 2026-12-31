@@ -3,10 +3,11 @@ import { api, type RoundEntry, type AssistantContext, type AssistantSettings, ty
 import type { ThemeName } from "../theme/tokens";
 import { AccountMenu, type Account } from "./AccountMenu";
 import { Disclosure } from "./Disclosure";
-import { ArrowIcon, ChatIcon, CheckIcon, ClockIcon, CloseIcon, EyeIcon, GaugeIcon, LockIcon, ProviderIcon, SlidersIcon, WarnIcon } from "./Icons";
+import { ArrowIcon, ChatIcon, CheckIcon, ClockIcon, CloseIcon, EyeIcon, GaugeIcon, HelpIcon, LockIcon, ProviderIcon, SlidersIcon, WarnIcon } from "./Icons";
 import { Wordmark } from "./Logo";
 import { EndRoundDialog, LastDayNotice, LIMIT_NOTICE_ID, LimitNotice, roundsLeftText } from "./Limits";
 import { ContinueRound, roundToContinue } from "./MyRounds";
+import { PickerTour, tourSteps } from "./PickerTour";
 import { StackChoice } from "./StackChoice";
 import { ThemeToggle } from "./ThemeToggle";
 import { defaultTemplate, initials, misfit, neverWrites, stackKind, templateRules, templateSpecs, type TemplateSpec } from "./rounds";
@@ -77,6 +78,7 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, account
   const [challenges, setChallenges] = useState<ChallengeInfo[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState<string | null>(null);
+  const [touring, setTouring] = useState(false);
 
   // The assistant choice. `usable` comes from the server (is there a key?), and is asked again
   // whenever the settings dialog changes the key.
@@ -222,6 +224,7 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, account
       <section className="picker-hero">
         <h1>Pick a challenge</h1>
         <p className="lede">You get a repository, a test suite, and either seeded bugs to fix or a feature to build in stages. Your report shows <mark>how you worked</mark>.</p>
+        <button type="button" className="small tour-open" disabled={!templates || !challenges || open === undefined} onClick={() => setTouring(true)}><HelpIcon width={13} height={13} /> Show me around</button>
       </section>
       {error && <div className="error-banner">{error}</div>}
       {open && <ContinueRound round={open} onEnd={() => setEnding(true)} />}
@@ -229,7 +232,7 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, account
       <div className="picker-main">
       <div className="picker-section-head">
         <h2 className="picker-section-label">Challenges{challenges ? <span className="count">{problems?.length}</span> : null}</h2>
-        {stacks.length > 1 && <StackChoice names={stacks} chosen={stack!} onChoose={chooseStack} />}
+        {stacks.length > 1 && <div data-tour="stack"><StackChoice names={stacks} chosen={stack!} onChoose={chooseStack} /></div>}
       </div>
       {limits?.until && <LastDayNotice until={limits.until} />}
       {refusal && <LimitNotice refusal={refusal} contact={limits?.contact} />}
@@ -245,7 +248,7 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, account
           const c = chosenVersion(p, stack);
           const unfit = template ? misfit(template, c.mode) : null;
           return (
-          <li key={p.id} className="challenge-card" style={{ "--i": i } as React.CSSProperties}>
+          <li key={p.id} data-tour={i === 0 ? "challenge" : undefined} className="challenge-card" style={{ "--i": i } as React.CSSProperties}>
             <span className="challenge-mark" aria-hidden="true">{initials(c.title)}</span>
             <div className="challenge-main">
               <h2>{c.title}</h2>
@@ -266,6 +269,7 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, account
             </p>
             <button
               className="primary"
+              data-tour={i === 0 ? "start" : undefined}
               disabled={disabled || starting !== null || !template || unfit !== null || refusal !== null}
               aria-describedby={refusal ? LIMIT_NOTICE_ID : unfit ? `unfit-${c.id}` : undefined}
               aria-label={p.versions.length > 1 && starting !== c.id ? `Start ${c.title} in ${c.stackName}` : undefined}
@@ -301,7 +305,7 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, account
             <button className="small" onClick={onOpenSettings}>Add a key</button>
           </div>
         )}
-        <div className="tpl-list" role="radiogroup" aria-labelledby="round-pick-h">
+        <div className="tpl-list" data-tour="round" role="radiogroup" aria-labelledby="round-pick-h">
           {templates && [...templates].sort((a, b) => Number(b.available) - Number(a.available)).map((t) => {
             const rules = templateRules(t, settings?.defaults.messageBudget ?? null);
             const specs = templateSpecs(t, settings?.defaults.messageBudget ?? null);
@@ -355,7 +359,7 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, account
         </div>
       </section>
       {template && (template.assistant.enabled || !locked) && (
-      <section className="assist-pick" aria-labelledby="assist-pick-h">
+      <section className="assist-pick" data-tour="assistant" aria-labelledby="assist-pick-h">
         {locked ? (
           <>
             <div className="assist-pick-head">
@@ -534,6 +538,7 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, account
         </div>
       </dl>
     </main>
+    {touring && templates && <PickerTour steps={tourSteps(templates, limits !== null && limits.roundsLeft !== null)} onClose={() => setTouring(false)} />}
     {ending && open && (
       <EndRoundDialog
         round={open}

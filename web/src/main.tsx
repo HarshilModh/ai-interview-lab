@@ -12,6 +12,7 @@ import "./theme/narrative.css";
 import "./theme/finish.css";
 import "./theme/stacks.css";
 import "./theme/accounts.css";
+import "./theme/tour.css";
 import { Root } from "./Root";
 
 createRoot(document.getElementById("root")!).render(

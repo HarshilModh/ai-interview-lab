@@ -1,0 +1,29 @@
+/* The tour of the challenge page: a light on one part of the page, and a card beside it. */
+.tour-open { align-self: center; }
+.tour { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; box-sizing: border-box; margin: 0; padding: 0; border: 0; background: none; color: inherit; overflow: hidden; }
+.tour::backdrop { background: none; }
+.tour-light { position: absolute; border-radius: 14px; box-shadow: 0 0 0 200vmax var(--scrim); outline: 1.5px solid var(--brand-rehearse); transition: left var(--dur-3) var(--ease-out), top var(--dur-3) var(--ease-out), width var(--dur-3) var(--ease-out), height var(--dur-3) var(--ease-out); }
+.tour-card { position: absolute; box-sizing: border-box; width: 348px; max-height: calc(100dvh - 24px); padding: 12px 18px 0; overflow-y: auto; border-radius: var(--rounded-lg); background: var(--surface); box-shadow: var(--shadow-win), var(--shadow-lg); font-size: 13.5px; line-height: 1.5; transition: left var(--dur-3) var(--ease-out), top var(--dur-3) var(--ease-out); }
+.tour-head { display: flex; align-items: center; justify-content: space-between; margin-right: -8px; }
+.tour-count { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.tour-close { display: grid; place-items: center; width: 32px; min-height: 32px; padding: 0; border-color: transparent; background: none; color: var(--muted); }
+.tour-close:hover { color: var(--ink); }
+.tour-card h2 { margin: 2px 0 6px; font: var(--type-card-title); font-weight: 600; letter-spacing: var(--tracking-card-title); }
+.tour-card p { margin: 0; color: var(--text-2); text-wrap: pretty; }
+.tour-card p + p, .tour-card dl + p { margin-top: 8px; }
+.tour-card strong { color: var(--ink); font-weight: 510; }
+.tour-card dl { display: grid; gap: 8px; margin: 10px 0 0; }
+.tour-card dt { display: flex; align-items: center; gap: 6px; color: var(--ink); font-weight: 510; }
+.tour-card dt svg { flex: none; color: var(--muted); }
+.tour-card dd { margin: 0; color: var(--text-2); }
+/* Stays in view when the card is too high for a small screen and scrolls. */
+.tour-foot { position: sticky; bottom: 0; display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; padding: 12px 0 16px; background: var(--surface); }
+
+@media (max-width: 719px) {
+  .tour-card { width: calc(100% - 24px); max-height: 62dvh; }
+  .tour-close, .tour-foot button { min-height: 44px; }
+  .tour-close { width: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour-light, .tour-card { transition: none; }
+}

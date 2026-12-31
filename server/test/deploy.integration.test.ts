@@ -56,10 +56,15 @@ describe.skipIf(!engine)("changing the version on the server", { timeout: 60_000
     for (const v of ["one", "two", "crash", "hang", "tables"]) docker("build", "-q", "-t", image(v), "--build-arg", `V=${v}`, dir);
     fs.writeFileSync(path.join(tmp, "try.sh"), [
       `NAME=${NAME}`, `PORT=${PORT}`, `FOLDER='${tmp}'`, `IMAGE_RULE='^${NAME}:[a-z]+$'`, "PATIENCE=5", "AWS_REGION=nowhere", "CLEAN=", "LOGS='--log-driver json-file'",
+      `newest() { cat '${tmp}/newest'; }`,
       `aws() { if [ "$1" = ssm ]; then cat '${tmp}/parameters'; else echo "$*" >> '${tmp}/aws'; fi; }`,
     ].join("\n"));
   }, 60_000);
-  beforeEach(() => { clean(); settings("5"); });
+  beforeEach(() => {
+    clean();
+    settings("5");
+    for (const f of ["tried", "newest"]) fs.rmSync(path.join(tmp, f), { force: true });
+  });
   afterAll(() => {
     clean();
     for (const v of ["one", "two", "crash", "hang", "tables"]) {
@@ -128,6 +133,48 @@ describe.skipIf(!engine)("changing the version on the server", { timeout: 60_000
     await run("check");
     expect(await answer()).toBe("one 5");
     expect(containers()).toEqual([`${NAME} running`]);
+  });
+
+  describe("following the newest version", () => {
+    const publish = (text: string) => fs.writeFileSync(path.join(tmp, "newest"), text);
+    const started = () => docker("inspect", "-f", "{{.State.StartedAt}}", NAME);
+
+    it("changes to it once, and does nothing while there is no other one", async () => {
+      expect(await run("follow"), "GitHub does not answer").toMatchObject({ code: 0 });
+      publish(image("one"));
+      expect((await run("follow")).out).toContain(`Online: ${image("one")}`);
+      const at = started();
+      publish(`${NAME}@`); // an answer without a version in it
+      await run("follow");
+      publish(image("one"));
+      expect(await run("follow")).toEqual({ code: 0, out: "" });
+      expect(started()).toBe(at);
+      publish(image("two"));
+      await run("follow");
+      expect(await answer()).toBe("two 5");
+    });
+
+    it("tries a broken one a single time, says so, and takes the next one", async () => {
+      await run("version", image("one"));
+      publish(image("crash"));
+      expect(await run("follow")).toMatchObject({ code: 1, out: expect.stringContaining("The version before is online again.") });
+      const at = started();
+      expect(await run("follow")).toEqual({ code: 0, out: "" });
+      expect([started(), await answer()]).toEqual([at, "one 5"]);
+      expect((await run("status")).out).toMatch(/Newest: \S+:crash, which did not start/);
+      publish(image("two"));
+      await run("follow");
+      expect(await answer()).toBe("two 5");
+    });
+
+    it("leaves alone what was taken back by hand", async () => {
+      await run("version", image("one"));
+      publish(image("two"));
+      await run("follow");
+      await run("back");
+      await run("follow");
+      expect(await answer()).toBe("one 5");
+    });
   });
 
   it("refuses anything that is not a version of this project, and never shows a setting", async () => {

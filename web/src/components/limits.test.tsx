@@ -16,16 +16,16 @@ describe("a limit on the start screen", () => {
   it("says what the limit is and when it goes on", () => {
     const notice = (refusal: Parameters<typeof LimitNotice>[0]["refusal"]) => words(renderToStaticMarkup(createElement(LimitNotice, { refusal, now: at(10, 9) })));
     expect(notice({ limit: "rounds", message: "You have started 2 rounds today, which is the most for one day.", again: at(11, 1).toISOString() }))
-      .toBe("You have started 2 rounds today, which is the most for one day. You can start a new round tomorrow at 1:00 AM.");
+      .toBe("You have started 2 rounds today, which is the most for one day. You can start a new round tomorrow at 1:00 AM. There are no limits when you run Rehearse on your own computer .");
     expect(notice({ limit: "hours", message: "The free time is used up. Rounds in progress go on.", again: at(10, 19).toISOString() }))
-      .toBe("The free time is used up. You can start a new round today at 7:00 PM. Rounds in progress go on.");
+      .toBe("The free time is used up. You can start a new round today at 7:00 PM. Rounds in progress go on. There are no limits when you run Rehearse on your own computer .");
     expect(notice({ limit: "open", message: "You have a round in progress. Finish or end it, then start another one.", again: null }))
       .toBe("You have a round in progress. Finish or end it, then start another one.");
   });
   it("says whom to write to for more rounds, only when it is the limit of a day and there is an address", () => {
     const notice = (limit: "rounds" | "open" | "hours", contact: string | null) =>
       renderToStaticMarkup(createElement(LimitNotice, { refusal: { limit, message: "No.", again: null }, contact }));
-    expect(words(notice("rounds", "me@example.com"))).toBe("No. Need more? Write to me@example.com with your GitHub username.");
+    expect(words(notice("rounds", "me@example.com"))).toBe("No. Need more? Write to me@example.com with your GitHub username. There are no limits when you run Rehearse on your own computer .");
     expect(notice("rounds", "me@example.com")).toContain('href="mailto:me@example.com?subject=More%20rounds%20on%20Rehearse"');
     for (const other of [notice("rounds", null), notice("open", "me@example.com"), notice("hours", "me@example.com")]) expect(other).not.toContain("Write to");
   });
@@ -33,7 +33,7 @@ describe("a limit on the start screen", () => {
     const last = words(renderToStaticMarkup(createElement(LastDayNotice, { until: at(31, 19).toISOString() })));
     expect(last).toContain("New rounds can be started until January 31 at 7:00 PM.");
     const ended = words(renderToStaticMarkup(createElement(LimitNotice, { refusal: { limit: "ended", message: "No new rounds can start for now. Rounds in progress go on.", again: null } })));
-    expect(ended).toBe("No new rounds can start for now. Rounds in progress go on.");
+    expect(ended).toBe("No new rounds can start for now. Rounds in progress go on. There are no limits when you run Rehearse on your own computer .");
   });
   it("counts what is left", () => {
     expect([0, 1, 2].map(roundsLeftText)).toEqual(["0 rounds left today", "1 round left today", "2 rounds left today"]);

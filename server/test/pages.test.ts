@@ -114,6 +114,12 @@ describe("the pages of hosted mode", () => {
   it("says that it is alive without a sign-in and without the database", async () => {
     // The store above has no functions at all.
     expect(await get("/api/health/live")).toMatchObject({ status: 200, text: `{"ok":true}` });
+    process.env.REVISION = "abc";
+    try {
+      expect((await get("/api/health/live")).text).toBe(`{"ok":true,"version":"abc"}`);
+    } finally {
+      delete process.env.REVISION;
+    }
     expect((await get("/api/health")).status).toBe(401);
   });
 });

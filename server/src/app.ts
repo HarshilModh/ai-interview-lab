@@ -168,7 +168,7 @@ export function createApp(deps: Deps) {
     next();
   });
   // For whoever watches the server. It asks the database nothing, which can then sleep while nobody plays.
-  app.get("/api/health/live", (_req, res) => void res.set("Cache-Control", "no-store").json({ ok: true }));
+  app.get("/api/health/live", (_req, res) => void res.set("Cache-Control", "no-store").json({ ok: true, version: process.env.REVISION || undefined }));
 
   // ---------------- THE GATE OF HOSTED MODE ----------------
   // Everything registered below it needs a sign-in, so a new route is closed until it is moved

@@ -297,6 +297,21 @@ describe("time limit, countdown and automatic finish (3.1 to 3.3)", () => {
     expect((await s.api("GET", `/api/attempts/${r.json.id}`)).json).toMatchObject({ status: "finishing", finalRunPending: true, timeRanOut: true });
   });
 
+  it("waits for what is left when the timer fires before the clock reaches the deadline", async () => {
+    const t0 = Date.parse("2026-12-06T10:00:00Z");
+    clock.now = () => t0;
+    const s = await serve(fakeAssistant(), { templates: withExtra(short(1)) });
+    const r = await s.start("short-round");
+    const rec = (await s.store.get(r.json.id))!;
+    const deadline = Date.parse(rec.deadline!);
+    clock.now = () => deadline - 20;
+    armDeadline(s.deps, rec); // due in 20 ms, but the clock stands still: the timer fires early
+    await new Promise((res) => setTimeout(res, 100));
+    expect((await s.store.get(rec.id))?.status).toBe("active");
+    clock.now = () => deadline + 1;
+    expect(await waitFor(async () => (await s.store.get(rec.id))?.status === "finishing", 2000)).toBe(true);
+  });
+
   it("stops a streaming reply with the end reason time-up", async () => {
     const a = fakeAssistant({ script: [{ hang: true, text: "Looking at it" }] });
     const s = await serve(a, { templates: withExtra(short(0.02)) }); // 1.2 seconds

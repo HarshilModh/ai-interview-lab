@@ -171,6 +171,9 @@ export function armDeadline(deps: Deps, rec: AttemptRecord): void {
   const ms = Math.max(0, Math.min(Date.parse(rec.deadline) - clock.now(), 2 ** 31 - 1));
   const t = setTimeout(() => {
     timers.delete(rec.id);
+    // Node can fire a timer a moment before the clock reaches the deadline. finishForTimeUp would
+    // do nothing then, and nobody would ask again, so wait for what is left.
+    if (!pastDeadline(rec.deadline)) return armDeadline(deps, rec);
     void finishForTimeUp(deps, rec.id);
   }, ms);
   t.unref?.();

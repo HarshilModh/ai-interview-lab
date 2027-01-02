@@ -66,7 +66,7 @@ export function EditorTabs({ attemptId, tabs, activePath, buffers, readOnly, onS
   const active = activePath ? buffers[activePath] : undefined;
 
   return (
-    <section className="editor">
+    <section className="editor" data-tour="editor">
       <div className="tabs" role="tablist">
         {tabs.map((p) => {
           const b = buffers[p];

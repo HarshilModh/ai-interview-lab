@@ -99,7 +99,7 @@ export function FileTree({ tree, activePath, dirty, readOnly, onOpen, onCreate, 
     );
 
   return (
-    <nav className="filetree" aria-label="Files">
+    <nav className="filetree" aria-label="Files" data-tour="files">
       <div className="panel-head">
         <span>Files</span>
         <span className="head-actions">

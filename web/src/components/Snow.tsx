@@ -1,30 +1,51 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { colors, type ThemeName } from "../theme/tokens";
 import { SnowflakeIcon } from "./Icons";
-import { makeFlakes, moveFlake, rememberSnow, storedSnow, type Flake } from "./snowModel";
+import { makeFlakes, moveFlake, rememberNote, rememberSnow, snowNow, type Flake } from "./snowModel";
 
 /** Whether it snows, remembered on this browser when storage allows. */
-export function useSnow(): { on: boolean; toggle: () => void } {
-  const [on, setOn] = useState(storedSnow);
+export function useSnow() {
+  const [{ on, note }, set] = useState(snowNow);
   const toggle = useCallback(() => {
-    setOn(!on);
+    set({ on: !on, note: false });
     rememberSnow(!on);
   }, [on]);
-  return { on, toggle };
+  const noteDone = useCallback(() => {
+    set((s) => ({ ...s, note: false }));
+    rememberNote();
+  }, []);
+  return { on, note, toggle, noteDone };
 }
 
-export function SnowToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+export type SnowSwitch = ReturnType<typeof useSnow>;
+
+/** As long as the animation of .snow-note, which fades it in and out. */
+const NOTE_MS = 12_000;
+
+/** Says once, for a moment, where snow that nobody asked for is turned off. */
+function SnowNote({ onDone }: { onDone: () => void }) {
+  useEffect(() => {
+    const t = setTimeout(onDone, NOTE_MS);
+    return () => clearTimeout(t);
+  }, [onDone]);
+  return <span className="snow-note" role="note">Turn the snow off here</span>;
+}
+
+export function SnowToggle({ snow: { on, note, toggle, noteDone } }: { snow: SnowSwitch }) {
   return (
-    <button
-      type="button"
-      className="icon-button snow-toggle"
-      aria-pressed={on}
-      aria-label="Snow"
-      title={on ? "Turn snow off" : "Turn snow on"}
-      onClick={onToggle}
-    >
-      <SnowflakeIcon />
-    </button>
+    <span className="snow-spot">
+      {note && <SnowNote onDone={noteDone} />}
+      <button
+        type="button"
+        className="icon-button snow-toggle"
+        aria-pressed={on}
+        aria-label="Snow"
+        title={on ? "Turn snow off" : "Turn snow on"}
+        onClick={toggle}
+      >
+        <SnowflakeIcon />
+      </button>
+    </span>
   );
 }
 

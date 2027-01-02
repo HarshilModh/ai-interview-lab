@@ -4,7 +4,8 @@ import { createElement, Fragment } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { TemplateInfo } from "../api";
-import { placeCard, scrollFor, tourSteps } from "./PickerTour";
+import { tourSteps } from "./PickerTour";
+import { placeCard, scrollFor } from "./Tour";
 
 /** The tour of the challenge page. */
 

@@ -30,7 +30,7 @@ const bugfix = (over: Partial<Attempt> = {}) => attempt([], {
 });
 const topBar = (a: Attempt) => createElement(TopBar, {
   attempt: a, secondsLeft: null, timeUp: false, engineUp: true, running: false, theme: "dark",
-  onToggleTheme: none, snow: false, onToggleSnow: none, onRun: none, onFinish: none, onBack: none, onOpenSettings: none,
+  onToggleTheme: none, snow: { on: false, note: false, toggle: none, noteDone: none }, onTour: none, onRun: none, onFinish: none, onBack: none, onOpenSettings: none,
 });
 const explain = (a: Attempt) => createElement(ExplainStep, { attempt: { ...a, status: "finishing" }, busy: false, error: null, onSubmit: none, onSkip: none });
 
@@ -45,6 +45,10 @@ describe("the top bar", () => {
   it("has the snow switch while the round is open, and not after it ended", () => {
     expect(html(topBar(bugfix()))).toContain('aria-label="Snow"');
     expect(html(topBar(bugfix({ status: "ended" })))).not.toContain('aria-label="Snow"');
+  });
+  it("offers the tour only while the round can be worked on", () => {
+    expect(html(topBar(bugfix()))).toContain('aria-label="Show me around"');
+    for (const status of ["finishing", "ended"] as const) expect(html(topBar(bugfix({ status })))).not.toContain('aria-label="Show me around"');
   });
 });
 

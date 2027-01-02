@@ -17,8 +17,10 @@ import { Report } from "./components/Report";
 import { whenBack } from "./components/reconnect";
 import { Snow, useSnow } from "./components/Snow";
 import { TaskPanel } from "./components/TaskPanel";
+import { Tour } from "./components/Tour";
 import { TopBar } from "./components/TopBar";
 import { secondsLeftAt, stageNews } from "./components/rounds";
+import { workspaceSteps } from "./components/workspaceTour";
 import { monaco } from "./monaco";
 import type { ThemeName } from "./theme/tokens";
 
@@ -92,6 +94,7 @@ export function App({ theme, onToggleTheme: toggleTheme, account }: Props) {
   // The panel sizes the candidate dragged to (Splitter.tsx), remembered on this browser.
   const { layout, set: setPanelSize } = useLayout();
   const snow = useSnow();
+  const [touring, setTouring] = useState(false);
   const [settingsVersion, setSettingsVersion] = useState(0);
   /** What is selected in the editor, for the chat (the text in a ref, the line count in state for the screen). */
   const selectionRef = useRef("");
@@ -666,8 +669,8 @@ export function App({ theme, onToggleTheme: toggleTheme, account }: Props) {
         timeUp={timeUp && attempt.status === "active"}
         theme={theme}
         onToggleTheme={toggleTheme}
-        snow={snow.on}
-        onToggleSnow={snow.toggle}
+        snow={snow}
+        onTour={() => setTouring(true)}
         account={account}
         mayLeave={() => dirty.size === 0 || window.confirm("Leave this round? Changes you have not saved are lost.")}
         engineUp={engineUp}
@@ -840,6 +843,7 @@ export function App({ theme, onToggleTheme: toggleTheme, account }: Props) {
       </div>
       )}
       {snow.on && !ended && <Snow theme={theme} />}
+      {touring && !frozen && <Tour steps={workspaceSteps(attempt)} onClose={() => setTouring(false)} />}
       {settingsDialog}
       {conflict && (
         <div className="blocking" role="dialog" aria-label="File changed on disk">

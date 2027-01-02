@@ -38,7 +38,7 @@ let logged: string[] = [];
 let statements = 0;
 /** What the database does instead of answering. */
 let away: Error | null = null;
-const box = { started: [] as string[], stopped: [] as string[], print: (_: string) => {}, typed: "" };
+const box = { started: [] as string[], stopped: [] as string[], print: (_: string) => {}, shells: 0 };
 
 beforeAll(async () => {
   config.challengesDir = path.join(import.meta.dirname, "fixtures/staged");
@@ -68,7 +68,7 @@ beforeAll(async () => {
         fs.writeFileSync(path.join(spec.outDir, "junit.xml"), `<testsuites><testsuite name="pytest" tests="1"><testcase classname="tests.test_base" name="test_one_word" time="0"/></testsuite></testsuites>`);
         return { exitCode: 0, timedOut: false, output: "it ran" };
       },
-      openShell: async () => ({ onData: (l) => { box.print = (t) => l(Buffer.from(t)); }, onExit: () => {}, write: (d) => { box.typed += d; }, resize: () => {}, kill: () => {} }),
+      openShell: async () => ({ onData: (l) => { box.shells++; box.print = (t) => l(Buffer.from(t)); }, onExit: () => {}, write: () => {}, resize: () => {}, kill: () => {} }),
     },
   };
   app = createApp(deps);
@@ -314,7 +314,6 @@ describe("the terminal", () => {
     ws.on("error", () => {});
     ws.on("close", (code) => resolve(`${said} closed ${code}`));
   });
-  const opened = async (n: string) => vi.waitFor(() => { box.print(n); expect(box.typed).toBeDefined(); });
 
   it("opens for the owner only, and says to a stranger what it says about no round", async () => {
     const [one, two] = [await signedIn(ONE), await signedIn(TWO)];
@@ -334,8 +333,10 @@ describe("the terminal", () => {
     const [here, there] = [await signedIn(ONE), await signedIn(ONE)];
     const id = await start(here);
     let other = "";
+    const before = box.shells;
     const closing = terminal(id, here.cookie);
-    await opened("x");
+    // What is printed goes to the shell that was opened last, so the first must be open before the second is asked for.
+    await vi.waitFor(() => expect(box.shells).toBe(before + 1));
     const ws = new WebSocket(`ws://127.0.0.1:${port}/api/attempts/${id}/terminal?cols=80&rows=24`, { origin: URL_, headers: { cookie: there.cookie } });
     ws.on("message", (d) => { other += d.toString(); });
     await vi.waitFor(() => { box.print("ready"); expect(other).toContain("ready"); });

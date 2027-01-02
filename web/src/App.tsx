@@ -9,6 +9,7 @@ import { ChatPanel } from "./components/ChatPanel";
 import { layoutStyle, Splitter, useLayout } from "./components/Splitter";
 import { EditorTabs, type Buffer } from "./components/EditorTabs";
 import { ExplainStep } from "./components/ExplainStep";
+import { takeTour } from "./components/firstTours";
 import { FileTree } from "./components/FileTree";
 import { MyRounds } from "./components/MyRounds";
 import { Replay } from "./components/Replay";
@@ -618,6 +619,12 @@ export function App({ theme, onToggleTheme: toggleTheme, account }: Props) {
 
   const blocked = !engineUp && (health !== null || healthError !== null);
 
+  // Somebody new is shown around in the first round too (firstTours.ts), once nothing lies over it.
+  const canTour = !!account && attempt?.status === "active" && engineUp;
+  useEffect(() => {
+    if (canTour && takeTour("workspace")) setTouring(true);
+  }, [canTour]);
+
   // The settings dialog is reachable from the picker and from the top bar, so it is made once here.
   const settingsDialog = settingsOpen && (
     <AssistantSettings onClose={() => setSettingsOpen(false)} onChanged={() => setSettingsVersion((n) => n + 1)} />
@@ -669,7 +676,7 @@ export function App({ theme, onToggleTheme: toggleTheme, account }: Props) {
         timeUp={timeUp && attempt.status === "active"}
         theme={theme}
         onToggleTheme={toggleTheme}
-        snow={snow}
+        snow={{ ...snow, note: snow.note && !touring }}
         onTour={() => setTouring(true)}
         account={account}
         mayLeave={() => dirty.size === 0 || window.confirm("Leave this round? Changes you have not saved are lost.")}

@@ -7,6 +7,7 @@ import { ArrowIcon, ChatIcon, CheckIcon, ClockIcon, CloseIcon, EyeIcon, GaugeIco
 import { Wordmark } from "./Logo";
 import { EndRoundDialog, LastDayNotice, LIMIT_NOTICE_ID, LimitNotice, roundsLeftText } from "./Limits";
 import { ContinueRound, roundToContinue } from "./MyRounds";
+import { takeTour } from "./firstTours";
 import { tourSteps } from "./PickerTour";
 import { Tour } from "./Tour";
 import { PromoCodeDialog } from "./PromoCode";
@@ -136,11 +137,13 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, account
   // Hosted mode: the newest round that can still be played. undefined while it is looked up, so the list does not move under the pointer.
   const [open, setOpen] = useState<RoundEntry | null | undefined>(account ? undefined : null);
   const [limits, setLimits] = useState<Limits | null>(null);
+  /** Hosted mode: this person has no round at all, so they are new. */
+  const [fresh, setFresh] = useState(false);
   const [ending, setEnding] = useState(false);
   const [promo, setPromo] = useState(false);
   /** Look up both. Returns why no round can be started, if so. */
   const look = async () => {
-    const [rounds, now] = await Promise.all([api.rounds().then((r) => r.rounds, () => []), api.limits().catch(() => null)]);
+    const [rounds, now] = await Promise.all([api.rounds().then((r) => (setFresh(r.rounds.length === 0), r.rounds), () => []), api.limits().catch(() => null)]);
     // The one that is in the way of a new round goes first.
     setOpen((now?.refusal?.limit === "open" && rounds.find((r) => r.opens && r.state === "open")) || roundToContinue(rounds));
     setLimits(now);
@@ -149,6 +152,11 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, account
   useEffect(() => {
     if (account) void look();
   }, []);
+  // Somebody new is shown around once, as soon as the page is complete and nothing lies over it.
+  const canTour = !!templates && !!challenges && open !== undefined;
+  useEffect(() => {
+    if (fresh && canTour && ready && takeTour("challenges")) setTouring(true);
+  }, [fresh, canTour, ready]);
   const refusal = limits?.refusal ?? null;
   // The page may stay open until the limit is over, also in a computer that sleeps.
   const again = refusal?.again ?? limits?.until;
@@ -227,7 +235,7 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, account
       <section className="picker-hero">
         <h1>Pick a challenge</h1>
         <p className="lede">You get a repository, a test suite, and either seeded bugs to fix or a feature to build in stages. Your report shows <mark>how you worked</mark>.</p>
-        <button type="button" className="small tour-open" disabled={!templates || !challenges || open === undefined} onClick={() => setTouring(true)}><HelpIcon width={13} height={13} /> Show me around</button>
+        <button type="button" className="small tour-open" disabled={!canTour} onClick={() => setTouring(true)}><HelpIcon width={13} height={13} /> Show me around</button>
       </section>
       {error && <div className="error-banner">{error}</div>}
       {open && <ContinueRound round={open} onEnd={() => setEnding(true)} />}

@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { SnowToggle } from "./Snow";
-import { makeFlakes, moveFlake } from "./snowModel";
+import { firstSnow, makeFlakes, moveFlake, SNOWS_UNTIL } from "./snowModel";
 
 describe("snow", () => {
   it("spreads flakes over the window, with a limit for large ones and none for an empty one", () => {
@@ -23,8 +23,25 @@ describe("snow", () => {
   });
 
   it("tells screen readers whether it is on", () => {
-    const html = (on: boolean) => renderToStaticMarkup(createElement(SnowToggle, { on, onToggle: () => {} }));
+    const html = (on: boolean) => renderToStaticMarkup(createElement(SnowToggle, { snow: { on, note: false, toggle: () => {}, noteDone: () => {} } }));
     expect(html(true)).toContain('aria-pressed="true"');
     expect(html(false)).toContain('aria-pressed="false"');
+  });
+
+  it("is on by default until the end date, and says once where to turn it off", () => {
+    expect(firstSnow(null, false, SNOWS_UNTIL - 1, false)).toEqual({ on: true, note: true });
+    expect(firstSnow(null, true, SNOWS_UNTIL - 1, false)).toEqual({ on: true, note: false });
+    expect(firstSnow(null, false, SNOWS_UNTIL, false)).toEqual({ on: false, note: false });
+  });
+
+  it("keeps the person's own choice, before and after the end date, without the note", () => {
+    for (const now of [SNOWS_UNTIL - 1, SNOWS_UNTIL]) {
+      expect(firstSnow("off", false, now, false)).toEqual({ on: false, note: false });
+      expect(firstSnow("on", false, now, true)).toEqual({ on: true, note: false });
+    }
+  });
+
+  it("does not start by itself for somebody who asks for less motion", () => {
+    expect(firstSnow(null, false, SNOWS_UNTIL - 1, true)).toEqual({ on: false, note: false });
   });
 });

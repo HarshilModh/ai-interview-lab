@@ -7,7 +7,8 @@ import { ArrowIcon, ChatIcon, CheckIcon, ClockIcon, CloseIcon, EyeIcon, GaugeIco
 import { Wordmark } from "./Logo";
 import { EndRoundDialog, LastDayNotice, LIMIT_NOTICE_ID, LimitNotice, roundsLeftText } from "./Limits";
 import { ContinueRound, roundToContinue } from "./MyRounds";
-import { PickerTour, tourSteps } from "./PickerTour";
+import { tourSteps } from "./PickerTour";
+import { Tour } from "./Tour";
 import { PromoCodeDialog } from "./PromoCode";
 import { StackChoice } from "./StackChoice";
 import { ThemeToggle } from "./ThemeToggle";
@@ -545,7 +546,7 @@ export function ChallengePicker({ disabled, ready, theme, onToggleTheme, account
         </div>
       </dl>
     </main>
-    {touring && templates && <PickerTour steps={tourSteps(templates, limits !== null && limits.roundsLeft !== null)} onClose={() => setTouring(false)} />}
+    {touring && templates && <Tour steps={tourSteps(templates, limits !== null && limits.roundsLeft !== null)} onClose={() => setTouring(false)} />}
     {promo && <PromoCodeDialog onUsed={setLimits} onClose={() => setPromo(false)} />}
     {ending && open && (
       <EndRoundDialog

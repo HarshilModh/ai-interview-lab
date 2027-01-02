@@ -1,5 +1,19 @@
 /* Snow over the whole window while working in a round; the switch is in the top bar. */
 .snow-toggle[aria-pressed="true"] { background: var(--fill-2); color: var(--ink); }
+.snow-spot { position: relative; display: inline-flex; align-items: center; margin: 0 -10px; }
+
+/* Says once where to turn the snow off, then fades by itself and gives its room back. It takes no clicks. */
+.snow-note { max-width: 170px; overflow: hidden; padding: 0 6px 0 10px; color: var(--muted); font-size: var(--text-xs); white-space: nowrap; pointer-events: none; animation: snow-note 12s ease-in-out both; }
+@keyframes snow-note {
+  0%, 6% { opacity: 0; max-width: 170px; }
+  10%, 92% { opacity: 1; max-width: 170px; }
+  96% { opacity: 0; max-width: 170px; }
+  100% { opacity: 0; max-width: 0; padding-inline: 0; }
+}
+/* No room in the bar: under the button instead. */
+@media (max-width: 980px) {
+  .snow-note { position: absolute; top: calc(100% + 4px); right: 0; padding: 3px 9px; border-radius: var(--rounded-sm); background: var(--surface); box-shadow: var(--shadow-win); }
+}
 
 /* Above the panels, below the editor's own popups (40) and the dialogs (50).
    Faint enough to read code through. */

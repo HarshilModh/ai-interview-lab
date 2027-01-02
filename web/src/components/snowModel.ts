@@ -1,21 +1,41 @@
-/** Where the choice is kept. Snow is off until the candidate turns it on. */
+/** Where the choice is kept. Without one, it snows until SNOWS_UNTIL and not after. */
 const SNOW_KEY = "rehearse.snow";
+/** Set once the note beside the switch has been shown. */
+const NOTE_KEY = "rehearse.snow-note";
 
-export function storedSnow(): boolean {
+/** The end of 6 January 2027 in New York: snow is on by default for the first days of the year. */
+export const SNOWS_UNTIL = Date.parse("2027-01-07T00:00:00-05:00");
+
+function read(key: string): string | null {
   try {
-    return window.localStorage.getItem(SNOW_KEY) === "on";
+    return window.localStorage.getItem(key);
   } catch {
-    return false; // storage blocked: use the default
+    return null; // storage blocked: use the default
   }
 }
 
-export function rememberSnow(on: boolean) {
+/**
+ * Whether it snows when a round opens. The person's own choice always wins. Somebody who asks for
+ * less motion gets no snow they did not choose. `note`: nobody chose it, so say once where to turn it off.
+ */
+export function firstSnow(stored: string | null, noteShown: boolean, now: number, lessMotion: boolean): { on: boolean; note: boolean } {
+  if (stored === "on" || stored === "off") return { on: stored === "on", note: false };
+  const on = now < SNOWS_UNTIL && !lessMotion;
+  return { on, note: on && !noteShown };
+}
+
+export const snowNow = () =>
+  firstSnow(read(SNOW_KEY), read(NOTE_KEY) !== null, Date.now(), window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+function write(key: string, value: string) {
   try {
-    window.localStorage.setItem(SNOW_KEY, on ? "on" : "off");
+    window.localStorage.setItem(key, value);
   } catch {
-    /* storage blocked: the choice lasts for this session */
+    /* storage blocked: it lasts for this session */
   }
 }
+export const rememberSnow = (on: boolean) => write(SNOW_KEY, on ? "on" : "off");
+export const rememberNote = () => write(NOTE_KEY, "shown");
 
 export interface Flake {
   x: number;

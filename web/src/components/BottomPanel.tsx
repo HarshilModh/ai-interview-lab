@@ -48,7 +48,7 @@ export function BottomPanel(props: Props) {
   const nextId = TERMINAL_IDS.find((n) => !terminals.includes(n)); // undefined once both are open
 
   return (
-    <section className="bottom">
+    <section className="bottom" data-tour="output">
       <div className="bottom-tabs" role="tablist">
         <button role="tab" aria-selected={tab === "tests"} className={tab === "tests" ? "on" : ""} onClick={() => setTab("tests")}>
           Tests

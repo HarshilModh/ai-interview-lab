@@ -1,4 +1,4 @@
-/* The tour of the challenge page: a light on one part of the page, and a card beside it. */
+/* The tours of the challenge page and the workspace: a light on one part of the page, and a card beside it. */
 .tour-open { align-self: center; }
 .tour { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; box-sizing: border-box; margin: 0; padding: 0; border: 0; background: none; color: inherit; overflow: hidden; }
 .tour::backdrop { background: none; }

@@ -1,10 +1,10 @@
 import type { Attempt } from "../api";
 import type { ThemeName } from "../theme/tokens";
 import { AccountMenu, type Account } from "./AccountMenu";
-import { ChatIcon, ClockIcon, SlidersIcon } from "./Icons";
+import { ChatIcon, ClockIcon, HelpIcon, SlidersIcon } from "./Icons";
 import { countdownState, formatCountdown, scoreWords } from "./rounds";
 import { Logo } from "./Logo";
-import { SnowToggle } from "./Snow";
+import { SnowToggle, type SnowSwitch } from "./Snow";
 import { ThemeToggle } from "./ThemeToggle";
 
 interface Props {
@@ -18,8 +18,9 @@ interface Props {
   theme: ThemeName;
   onToggleTheme: () => void;
   /** Snow over the workspace; the switch is not shown once the round has ended. */
-  snow: boolean;
-  onToggleSnow: () => void;
+  snow: SnowSwitch;
+  /** Opens the tour of the workspace, while the round can be worked on. */
+  onTour: () => void;
   /** Who plays, in hosted mode. */
   account?: Account | null;
   /** Asked before a link of the account menu leaves the round. */
@@ -30,7 +31,7 @@ interface Props {
   onOpenSettings: () => void;
 }
 
-export function TopBar({ attempt, secondsLeft, timeUp, engineUp, running, theme, onToggleTheme, snow, onToggleSnow, account, mayLeave, onRun, onFinish, onBack, onOpenSettings }: Props) {
+export function TopBar({ attempt, secondsLeft, timeUp, engineUp, running, theme, onToggleTheme, snow, onTour, account, mayLeave, onRun, onFinish, onBack, onOpenSettings }: Props) {
   const ended = attempt.status === "ended";
   const finishing = attempt.status === "finishing";
   const frozen = ended || finishing;
@@ -62,6 +63,7 @@ export function TopBar({ attempt, secondsLeft, timeUp, engineUp, running, theme,
             aria-live={clock === "normal" ? "off" : "polite"}
             title={clock === "up" ? "Time is up. The attempt is being finished." : "When it reaches zero the attempt finishes by itself."}
             data-testid="countdown"
+            data-tour="clock"
           >
             <ClockIcon width={13} height={13} />
             <span className="countdown-label">{clock === "up" ? "Time is up" : "Time left"}</span>
@@ -106,7 +108,12 @@ export function TopBar({ attempt, secondsLeft, timeUp, engineUp, running, theme,
             <SlidersIcon width={16} height={16} />
           </button>
         )}
-        {!ended && <SnowToggle on={snow} onToggle={onToggleSnow} />}
+        {!frozen && (
+          <button type="button" className="icon-button" onClick={onTour} aria-label="Show me around" title="Show me around">
+            <HelpIcon width={16} height={16} />
+          </button>
+        )}
+        {!ended && <SnowToggle snow={snow} />}
         <ThemeToggle theme={theme} onToggle={onToggleTheme} />
         {ended ? (
           <button onClick={onBack}>Back to challenges</button>
@@ -114,10 +121,10 @@ export function TopBar({ attempt, secondsLeft, timeUp, engineUp, running, theme,
           <span className="muted">Explain step</span>
         ) : (
           <>
-            <button className="primary" onClick={onRun} disabled={running || !engineUp || timeUp || timeUsed}>
+            <button className="primary" data-tour="run" onClick={onRun} disabled={running || !engineUp || timeUp || timeUsed}>
               {running ? "Running…" : "Run tests"}
             </button>
-            <button onClick={onFinish} disabled={running || !engineUp || timeUp}>
+            <button data-tour="finish" onClick={onFinish} disabled={running || !engineUp || timeUp}>
               Finish
             </button>
           </>

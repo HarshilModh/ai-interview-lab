@@ -38,7 +38,7 @@ export function TaskPanel({ attempt, assistant, assistantBusy = false, showStage
     stageRef.current.focus();
   }, [showStage, shown, collapsed]);
   return (
-    <aside className={collapsed ? "task collapsed" : "task"} aria-label="Task">
+    <aside className={collapsed ? "task collapsed" : "task"} aria-label="Task" data-tour="task">
       {collapsed ? (
         <button className="small" onClick={() => setCollapsed(false)} aria-label="Show task">
           <ChevronIcon width={12} height={12} style={{ transform: "rotate(180deg)" }} /> {LABEL[shown]}

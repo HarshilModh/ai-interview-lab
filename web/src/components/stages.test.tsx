@@ -30,7 +30,7 @@ const bugfix = (over: Partial<Attempt> = {}) => attempt([], {
 });
 const topBar = (a: Attempt) => createElement(TopBar, {
   attempt: a, secondsLeft: null, timeUp: false, engineUp: true, running: false, theme: "dark",
-  onToggleTheme: none, onRun: none, onFinish: none, onBack: none, onOpenSettings: none,
+  onToggleTheme: none, snow: false, onToggleSnow: none, onRun: none, onFinish: none, onBack: none, onOpenSettings: none,
 });
 const explain = (a: Attempt) => createElement(ExplainStep, { attempt: { ...a, status: "finishing" }, busy: false, error: null, onSubmit: none, onSkip: none });
 
@@ -41,6 +41,10 @@ describe("the top bar", () => {
   it("names the tech stack", () => {
     expect(text(topBar(bugfix({ stack: "Django + pytest", stackName: "Django" })))).toMatch(/Maze Django /);
     expect(text(topBar(bugfix({ stack: "Django + pytest", stackName: null })))).toContain("Django + pytest");
+  });
+  it("has the snow switch while the round is open, and not after it ended", () => {
+    expect(html(topBar(bugfix()))).toContain('aria-label="Snow"');
+    expect(html(topBar(bugfix({ status: "ended" })))).not.toContain('aria-label="Snow"');
   });
 });
 

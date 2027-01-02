@@ -19,6 +19,12 @@ export const ChevronIcon = (p: SVGProps<SVGSVGElement>) => (
     <path d="M6 3.5L10.5 8 6 12.5" />
   </svg>
 );
+export const SnowflakeIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base({ strokeWidth: 1.3, ...p })}>
+    <path d="M8 1.75v12.5M2.59 4.88l10.82 6.24M13.41 4.88L2.59 11.12" />
+    <path d="M6.4 2.6L8 4.2l1.6-1.6M6.4 13.4L8 11.8l1.6 1.6" />
+  </svg>
+);
 export const TrashIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}>
     <path d="M2.75 4.25h10.5M6.25 4V2.75h3.5V4M4 4.5l.6 8.1a1 1 0 0 0 1 .9h4.8a1 1 0 0 0 1-.9l.6-8.1M6.75 7v4M9.25 7v4" />

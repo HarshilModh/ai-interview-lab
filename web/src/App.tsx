@@ -15,6 +15,7 @@ import { Replay } from "./components/Replay";
 import { parseRoute, reportHash } from "./components/replayModel";
 import { Report } from "./components/Report";
 import { whenBack } from "./components/reconnect";
+import { Snow, useSnow } from "./components/Snow";
 import { TaskPanel } from "./components/TaskPanel";
 import { TopBar } from "./components/TopBar";
 import { secondsLeftAt, stageNews } from "./components/rounds";
@@ -90,6 +91,7 @@ export function App({ theme, onToggleTheme: toggleTheme, account }: Props) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   // The panel sizes the candidate dragged to (Splitter.tsx), remembered on this browser.
   const { layout, set: setPanelSize } = useLayout();
+  const snow = useSnow();
   const [settingsVersion, setSettingsVersion] = useState(0);
   /** What is selected in the editor, for the chat (the text in a ref, the line count in state for the screen). */
   const selectionRef = useRef("");
@@ -664,6 +666,8 @@ export function App({ theme, onToggleTheme: toggleTheme, account }: Props) {
         timeUp={timeUp && attempt.status === "active"}
         theme={theme}
         onToggleTheme={toggleTheme}
+        snow={snow.on}
+        onToggleSnow={snow.toggle}
         account={account}
         mayLeave={() => dirty.size === 0 || window.confirm("Leave this round? Changes you have not saved are lost.")}
         engineUp={engineUp}
@@ -835,6 +839,7 @@ export function App({ theme, onToggleTheme: toggleTheme, account }: Props) {
         )}
       </div>
       )}
+      {snow.on && !ended && <Snow theme={theme} />}
       {settingsDialog}
       {conflict && (
         <div className="blocking" role="dialog" aria-label="File changed on disk">

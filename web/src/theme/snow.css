@@ -1,0 +1,6 @@
+/* Snow over the whole window while working in a round; the switch is in the top bar. */
+.snow-toggle[aria-pressed="true"] { background: var(--fill-2); color: var(--ink); }
+
+/* Above the panels, below the editor's own popups (40) and the dialogs (50).
+   Faint enough to read code through. */
+.snow { position: fixed; inset: 0; z-index: 12; width: 100%; height: 100%; pointer-events: none; opacity: 0.5; }

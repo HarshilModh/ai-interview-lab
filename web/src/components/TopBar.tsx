@@ -4,6 +4,7 @@ import { AccountMenu, type Account } from "./AccountMenu";
 import { ChatIcon, ClockIcon, SlidersIcon } from "./Icons";
 import { countdownState, formatCountdown, scoreWords } from "./rounds";
 import { Logo } from "./Logo";
+import { SnowToggle } from "./Snow";
 import { ThemeToggle } from "./ThemeToggle";
 
 interface Props {
@@ -16,6 +17,9 @@ interface Props {
   running: boolean;
   theme: ThemeName;
   onToggleTheme: () => void;
+  /** Snow over the workspace; the switch is not shown once the round has ended. */
+  snow: boolean;
+  onToggleSnow: () => void;
   /** Who plays, in hosted mode. */
   account?: Account | null;
   /** Asked before a link of the account menu leaves the round. */
@@ -26,7 +30,7 @@ interface Props {
   onOpenSettings: () => void;
 }
 
-export function TopBar({ attempt, secondsLeft, timeUp, engineUp, running, theme, onToggleTheme, account, mayLeave, onRun, onFinish, onBack, onOpenSettings }: Props) {
+export function TopBar({ attempt, secondsLeft, timeUp, engineUp, running, theme, onToggleTheme, snow, onToggleSnow, account, mayLeave, onRun, onFinish, onBack, onOpenSettings }: Props) {
   const ended = attempt.status === "ended";
   const finishing = attempt.status === "finishing";
   const frozen = ended || finishing;
@@ -102,6 +106,7 @@ export function TopBar({ attempt, secondsLeft, timeUp, engineUp, running, theme,
             <SlidersIcon width={16} height={16} />
           </button>
         )}
+        {!ended && <SnowToggle on={snow} onToggle={onToggleSnow} />}
         <ThemeToggle theme={theme} onToggle={onToggleTheme} />
         {ended ? (
           <button onClick={onBack}>Back to challenges</button>
